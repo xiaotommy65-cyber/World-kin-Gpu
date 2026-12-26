@@ -940,11 +940,12 @@ export const univ: UnivShape = {
   },
   // 人口分布：從顯示卡讀回來，再換算成每一格住多少人
   *census(p) {
-    let sum = 0;
+    let sum = 0,
+      left = 190; // 十六條一共最多等幾幀，再久就會拖到抵達
     scars.torn = false;
     for (let s = 0; s < 16; s++) {
       const r = scars.ask(p, s, 16);
-      for (let i = 0; i < 40 && !r.ok && !scars.rush; i++) yield; // 通常一兩幀就好；真的沒回音才當場讀，那會停下來等顯示卡做完手上所有的事
+      for (let i = 0; i < 40 && left > 0 && !r.ok && !scars.rush; i++, left--) yield; // 通常一兩幀就好；真的沒回音才當場讀，那會停下來等顯示卡做完手上所有的事
       sum += scars.take(r);
       yield;
     }

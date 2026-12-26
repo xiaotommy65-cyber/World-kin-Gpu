@@ -31,6 +31,7 @@ export * from './fort';
 export * from './mark';
 export { KINDS, SQUADS } from '../data/foes';
 export { FLAG, PARTS } from '../data/flagship';
+export * from './light';
 export * from './moon';
 export * from './moonskin';
 export * from './glide';

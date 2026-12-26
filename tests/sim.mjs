@@ -35,6 +35,14 @@ const S0 = starsNear(Sim), before = S0.map(s => Sim.planetsOf(s));
   const at = T => { const s = new Set(); for (let i = 0, d = T.low.data; i < d.length; i += Sim.STRIDE) s.add([d[i], d[i + 1], d[i + 2]].join()); return s; }, full = at(run(P('metro', 'tide'))), few = at(run(P('metro', 'tide'), .25)); let kin = 0; for (const k of few) if (full.has(k)) kin++;
   ok(few.size < full.size * .45 && kin / few.size > .3, '低畫質樓變少，但不是另一座城', `${few.size}／${full.size}，原位 ${(kin / few.size * 100).toFixed(0)}%`);
   ok(!Sim.civOf(P('gas')) && Sim.civOf(P('terra')).id === 'colony', '氣態星沒有城，類地行星是海岸城市'); }
+{ // 共用的光：粗糙面讀的二次式，和老實把整個天空加總的結果一樣；星球那團柔光的總能量等於真的星球圓盤
+  const F = Sim.field(), v = (x, y, z) => ({ x, y, z }), O = v(0, 0, 0), all = { on: true, sunC: v(1, 1, 1), glow: O, emb: O, air: O, ring: 0, fd: O, fill: O }; let bad = 0, flux = 0;
+  for (const d of [1.1, 1.7, 3.4]) for (const c of [1, .1, -.8]) {
+    Sim.light(F, { ...all, at: v(0, d, 0), sun: v(Math.sqrt(1 - c * c), c, 0), gnd: v(.4, .3, .2), air: v(.2, .4, .8), ring: 1 }); const H = F.sh, sky = (x, y, z) => { const t = .5 + .5 * (x * F.base[8] + y * F.base[9] + z * F.base[10]); let s = F.base[4] + (F.base[0] - F.base[4]) * t; for (let i = 0; i < 12; i += 4) s += F.col[i] * Math.exp(F.dir[i + 3] * (x * F.dir[i] + y * F.dir[i + 1] + z * F.dir[i + 2] - 1)); return s; };
+    for (const [x, y, z] of [[1, 0, 0], [0, 1, 0], [0, -1, 0], [.6, -.48, .64]]) { let s = 0; const N = 6000; for (let i = 0; i < N; i++) { const h = 1 - (2 * i + 1) / N, r = Math.sqrt(1 - h * h), a = i * 2.399963, X = Math.cos(a) * r, Z = Math.sin(a) * r, k = X * x + h * y + Z * z; if (k > 0) s += sky(X, h, Z) * k * 4 / N; } bad = Math.max(bad, Math.abs(s - (H[0] * x + H[1] * y + H[2] * z + H[3] + H[12] * x * y + H[13] * y * z + H[14] * z * z + H[15] * z * x + H[24] * (x * x - y * y)))); } }
+  for (const d of [1.1, 2, 6]) { Sim.light(F, { ...all, at: v(0, d, 0), sun: O, gnd: O, glow: v(1, 1, 1) }); flux = Math.max(flux, Math.abs(F.col[0] * Sim.lobe(F.dir[3]) / (2 * Math.PI * (1 - Math.sqrt(1 - 1 / d / d))) - 1)); }
+  ok(bad < .004 && flux < 1e-5, '共用的光：明暗加總正確、能量守恆', `最大誤差 ${bad.toFixed(4)}`);
+  Sim.light(F, { ...all, on: false, at: O, sun: v(0, 1, 0), gnd: O, fd: v(0, 1, 0), fill: v(1, 1, 1) }); ok([F.sh, F.dir, F.col, F.base].every(a => a.every(Number.isFinite)), '沒有星球時，共用的光也都是正常的數字'); }
 { // 坑洞與傷害：沒有顯示卡，用固定的人口分布就能算
   const F = new Sim.CraterField(), b = new Uint8Array(Sim.DW * Sim.DH * 4).fill(128), total = 8e9; F.popK = total / F.field(b, 0, 1);
   const g = { integrity: 100, alive: total, total }, r = F.stamp({ x: 0, y: 0, z: 1 }, { r: .3 }), o = Sim.settle(g, r, 0, 1);

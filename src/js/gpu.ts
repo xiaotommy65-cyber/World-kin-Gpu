@@ -66,6 +66,26 @@ export const gpu = {
     }
     return ok;
   },
+  /* 編好不等於能用：手機的驅動到第一次真的拿來畫時才做完最後一步，而且我們會同時去問它有哪些參數，
+     問的那一刻要等前面排隊的事全做完。換星系時停 0.2 秒、又沒有新著色器，最像是這個。所以先畫一次極小的 */
+  tiny: new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }),
+  prime(m: any, rt?: any) {
+    if (!this.has(m)) return;
+    const was = renderer.getRenderTarget();
+    renderer.setRenderTarget(rt || this.tiny);
+    const o = new THREE.Mesh(quad.geometry, m);
+    o.frustumCulled = false;
+    const S = new THREE.Scene();
+    S.add(o);
+    renderer.render(S, camera);
+    renderer.setRenderTarget(was);
+  },
+  /** 場景裡的零件不方便單獨畫，只先問好參數 */
+  ask(m: any) {
+    const p = (renderer.properties.get(m) as any).currentProgram;
+    p?.getUniforms();
+    p?.getAttributes();
+  },
   // 這型星球的這幾層編好了嗎？還沒送出就送出
   baked(p: any, ks: any) {
     if (!this.side) return this.drop(ks.map((k: any) => bakeMat(typeOf(p).surface, k)));
@@ -158,14 +178,21 @@ export const gpu = {
       make = async (o: any) => {
         if (!o.material || this.has(o.material)) return;
         await calm();
+        old();
         this.send([o]);
+        // 下一次輪到時才畫，不在同一刻等它編完
+        old = o.name === 'q' ? () => this.prime(o.material, rt) : () => this.ask(o.material);
         this.made++;
       },
-      Q = (m: any) => new THREE.Mesh(quad.geometry, m);
-    for (const [i, m] of skins.all.entries()) {
-      await make(Q(m));
-      if (i) skins.ok[i] = true;
-    }
+      Q = (m: any) => Object.assign(new THREE.Mesh(quad.geometry, m), { name: 'q' });
+    let old = () => {},
+      rt: any = post.rt;
+    for (const m of skins.all) await make(Q(m));
+    await calm();
+    old();
+    old = () => {};
+    skins.ok.fill(true);
+    rt = this.tiny;
     // 眼前的恆星系、附近幾個，最後才是其他型
     const near = [univ.star, ...stars.near(univ.gal, 6).map((x: any) => x.s)].flatMap((s: any) => systemOf(s)),
       T = new Set([...near, ...PLANETS].map((p: any) => (p.surface ?? typeOf(p).surface) as number));
@@ -174,9 +201,14 @@ export const gpu = {
     for (const p of [asteroids, gates, bombs, shells, holes, rods, hoops, piles, ropes, lances])
       if (!p.idle.length) p.put(p.get());
     const L: any[] = [];
+    old();
+    old = () => {};
+    rt = post.rt;
     scene.traverse(o => L.push(o));
     for (const k in EXO) L.push(Q((EXO as any)[k].m));
     for (const o of L) await make(o);
+    await calm();
+    old();
     this.full = true;
   },
   // 各種星球的烘焙著色器趁空檔一種一種編好，之後躍遷到沒去過的星球種類也不必等。一次只編一種，免得搶走太多時間
@@ -193,6 +225,10 @@ export const gpu = {
       while (this.lost || rig.mode === 'warp' || !L.every(m => this.ready(m))) {
         if (this.lost) return; // 復原後 warm() 會再叫一次
         await new Promise(r => setTimeout(r, 60));
+      }
+      for (const m of L) {
+        this.prime(m);
+        await new Promise(r => setTimeout(r, 30));
       }
     }
     this.full = true;
@@ -242,6 +278,54 @@ export const gpu = {
       s[1]++;
       s[2] = Math.max(s[2], v);
     }
+  },
+  /* 效能測試時才開：哪些呼叫會停下來等顯示卡，各等了多久。手機量不到顯示卡的時間，卡頓只能從這裡找原因 */
+  spent: {} as Record<string, number>,
+  watch(on: boolean) {
+    const gl = renderer.getContext() as any;
+    for (const [name, F] of Object.entries({
+      問著色器: [
+        'getProgramParameter',
+        'getActiveUniform',
+        'getActiveAttrib',
+        'getUniformLocation',
+        'getAttribLocation',
+      ],
+      編著色器: ['compileShader', 'linkProgram', 'getShaderParameter'],
+      讀回: ['readPixels', 'getBufferSubData', 'clientWaitSync'],
+      上傳: [
+        'texImage2D',
+        'texSubImage2D',
+        'texImage3D',
+        'texSubImage3D',
+        'texStorage2D',
+        'bufferData',
+        'bufferSubData',
+      ],
+      畫: ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'blitFramebuffer', 'clear'],
+    }))
+      for (const k of F) {
+        delete gl[k];
+        if (!on) continue;
+        const f = gl[k];
+        gl[k] = (...a: any[]) => {
+          const t = performance.now(),
+            r = f.apply(gl, a);
+          this.spent[name] = (this.spent[name] || 0) + performance.now() - t;
+          return r;
+        };
+      }
+    this.spent = {};
+  },
+  /** 上次問到現在各等了多久，5 毫秒以上才列 */
+  waits() {
+    const s = Object.entries(this.spent)
+      .filter(e => e[1] >= 5)
+      .sort((a, b) => b[1] - a[1])
+      .map(([n, v]) => `，${n} ${v.toFixed(0)}`)
+      .join('');
+    this.spent = {};
+    return s;
   },
   say(s: string) {
     $('#bootmsg').textContent = s;

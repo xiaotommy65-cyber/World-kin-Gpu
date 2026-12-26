@@ -173,7 +173,7 @@ export const gpu = {
   async drip() {
     const calm = async () => {
         do await new Promise(r => setTimeout(r, this.eager ? 30 : 150));
-        while (this.lost || !(this.eager || ui.on || map.on));
+        while (this.lost || this.leaving || !(this.eager || ui.on || map.on));
       },
       make = async (o: any) => {
         if (!o.material || this.has(o.material)) return;
@@ -221,12 +221,14 @@ export const gpu = {
     const T = [...new Set([...univ.planets, ...PLANETS].map(p => (p.surface ?? typeOf(p).surface) as number))];
     for (const t of T) {
       const L = [0, 1, 2, 3].map(k => bakeMat(t, k)).filter(m => !(renderer.properties.get(m) as any).currentProgram);
+      while (this.leaving) await new Promise(r => setTimeout(r, 500));
       if (L.length) this.send(L.map(m => new THREE.Mesh(quad.geometry, m)));
       while (this.lost || rig.mode === 'warp' || !L.every(m => this.ready(m))) {
         if (this.lost) return; // 復原後 warm() 會再叫一次
         await new Promise(r => setTimeout(r, 60));
       }
       for (const m of L) {
+        while (this.leaving) await new Promise(r => setTimeout(r, 500));
         this.prime(m);
         await new Promise(r => setTimeout(r, 30));
       }
@@ -234,6 +236,12 @@ export const gpu = {
     this.full = true;
   },
   full: false, // 全部編好了沒
+  /* 正要重新整理或離開：先別再送新的著色器。剛好在換頁那一刻第一次用到一支，舊頁面偶爾會整個卡死、換不過去。
+     有些連結會問要不要離開、最後卻沒走，所以只停十秒，不是永遠停 */
+  gone: -1e9,
+  get leaving() {
+    return performance.now() - this.gone < 10000;
+  },
   // 分段計時（效能測試時才開）。多數手機瀏覽器不開放這個功能，報告會寫明量不到
   tm: null as any,
   mark(n?: any) {
@@ -332,6 +340,7 @@ export const gpu = {
     $('#boot').classList.remove('off');
   },
   init() {
+    addEventListener('beforeunload', () => (this.gone = performance.now()));
     canvas.addEventListener('webglcontextlost', (e: any) => {
       e.preventDefault();
       this.lost = true;

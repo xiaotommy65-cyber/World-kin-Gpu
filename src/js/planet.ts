@@ -115,6 +115,7 @@ export const U = {
   uLava: { value: 0 },
   uCloud: { value: 1 },
   uIce: { value: 0 },
+  uThru: { value: 0 },
   uWA: { value: vec4s(NW) },
   uWB: { value: vec4s(NW) },
   uLA: { value: vec4s(NL) },
@@ -378,6 +379,7 @@ interface RingUShape {
   uLava: any;
   uCloud: any;
   uIce: any;
+  uThru: any;
   uWA: any;
   uWB: any;
   uLA: any;

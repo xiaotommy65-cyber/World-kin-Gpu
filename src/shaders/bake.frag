@@ -11,14 +11,14 @@ float edge(vec3 p){vec3 i=floor(p),f=fract(p);float a=9.,b=9.;
  return sqrt(b)-sqrt(a);}
 float crackle(vec3 p){vec3 w=vec3(vn(p*5.),vn(p*5.+9.),vn(p*5.-9.))-.5;
  return clamp(min(edge(p*4.2+w*.9)*1.5,edge(p*11.+w*1.6)*1.7+.07),0.,1.);}
-// 花椰菜狀的對流胞：每一格一團，中間高、邊緣低
-float puffs(vec3 p){vec3 i=floor(p),f=p-i;float a=1.;for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){vec3 g=vec3(x,y,z),r=g+h33(i+g)-f;a=min(a,dot(r,r));}return 1.-sqrt(a);}
+// 花椰菜狀的對流胞：每一格一團，中間高、邊緣低。圓心只在格子中間那一半晃，最近的一定在周圍八格裡，不必找二十七格
+float puffs(vec3 p){vec3 i=floor(p-.5),f=p-i;float a=.75;for(int k=0;k<8;k++){vec3 g=vec3(k&1,(k>>1)&1,k>>2),r=g+.25+.5*h33(i+g)-f;a=min(a,length(r));}return 1.-a;}
 // 一片雲的濃淡與雲頂高低。x 是大尺度的雲系（座標扭曲過），細節一律留在原位長出來：細節也跟著扭，會被拉成一條條油畫筆刷。
 // 邊緣用對流胞啃出缺口，雲系中心留得比較平；薄的地方是成片的層積雲。c 是繞過氣旋的座標，晴空不必往下算
 vec2 deck(float x,vec3 c,vec3 p,vec3 k){if(x<.35)return vec2(0.,.4);
- float f1=fbr(c*8.+k*2.+uSeed,${GFX.map > 2048 ? 6 : 5}),f2=fbr(p*41.+uSeed,${GFX.map > 2048 ? 5 : 3}),bl=puffs(c*19.+k*2.+(f1-.5)*3.)*.5+puffs(p*53.+(f2-.5)*3.)*.5,co=smoothstep(.52,.72,x);
- float cv=smoothstep(${GFX.real ? '.50,.74' : '.52,.78'},x+(f1-.5)*.34+(f2-.5)*.20+(bl-.45)*.10),ar=smoothstep(.44,.62,fbm(c*2.7+uSeed+40.,3))*smoothstep(.36,.48,x);
- return vec2(max(cv*(.80+.55*(f1-.5)+.30*(bl-.45)),smoothstep(.50,.82,f2*.75+bl*.35+(f1-.5)*.9)*ar*${GFX.real ? '.60' : '.45'}),clamp(.46+(f1-.5)*1.1+(bl-.45)*.42*(1.-.8*co)+(f2-.5)*.35*(1.-.5*co),0.,1.));}
+ float f1=fbr(c*8.+k*2.+uSeed,${GFX.map > 2048 ? 6 : 5}),f2=fbr(p*41.+uSeed,${GFX.map > 2048 ? 4 : 3}),bl=puffs(c*19.+k*2.+(f1-.5)*3.)*.5+puffs(p*53.+(f2-.5)*3.)*.5,co=smoothstep(.52,.72,x);
+ float cv=smoothstep(${GFX.real ? '.50,.74' : '.52,.78'},x+(f1-.5)*.34+(f2-.5)*.20+(bl-.49)*.10),ar=smoothstep(.44,.62,fbm(c*2.7+uSeed+40.,3))*smoothstep(.36,.48,x);
+ return vec2(max(cv*(.80+.55*(f1-.5)+.30*(bl-.49)),smoothstep(.50,.82,f2*.75+bl*.35+(f1-.5)*.9)*ar*${GFX.real ? '.60' : '.45'}),clamp(.46+(f1-.5)*1.1+(bl-.49)*.42*(1.-.8*co)+(f2-.5)*.35*(1.-.5*co),0.,1.));}
 // 晶胞：xyz 是這一塊的亂數、w 是到邊界的距離；dl 是相對晶心的位置，用來讓每一塊斜向不同方向
 vec4 cell(vec3 p,out vec3 dl){vec3 i=floor(p),f=fract(p);float a=9.,b=9.;vec3 id=i;
  for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){vec3 g=vec3(x,y,z),r=g+h33(i+g+uSeed)-f;float d=dot(r,r);if(d<a){b=a;a=d;id=i+g;dl=r;}else if(d<b)b=d;}return vec4(h33(id+3.7+uSeed),sqrt(b)-sqrt(a));}
@@ -74,7 +74,7 @@ void main(){
   vec3 c=p;for(int i=0;i<6;i++){vec3 a=normalize(h33(uSeed+float(i)*3.7)-.5);float d=1.-dot(c,a);
    float t=(i%2==0?1.:-1.)*2.6*exp(-d*70.);c=c*cos(t)+cross(a,c)*sin(t)+a*dot(a,c)*(1.-cos(t));}
   vec3 u=vec3(c.x,c.y*1.9,c.z)*2.1+uSeed*2.;vec3 k=vec3(fbm(u,4),fbm(u+5.,4),fbm(u-5.,4))-.5;
-  float x=fbr(u*1.4+k*2.2,5)+(fbr(c*1.7+uSeed,3)-.5)*.5,ci=smoothstep(.50,.90,fbr(vec3(c.x*5.,c.y*17.,c.z*5.)+k*3.+uSeed*3.,${GFX.map > 2048 ? 7 : 5})+(x-.5)*.6)*.36; // ci：外圍順著風的卷雲
+  float x=fbr(u*1.4+k*2.2,5)+(fbr(c*1.7+uSeed,3)-.5)*.5,ci=smoothstep(.50,.90,fbr(vec3(c.x*5.,c.y*17.,c.z*5.)+k*3.+uSeed*3.,5)+(x-.5)*.6)*.36; // ci：外圍順著風的卷雲
   vec2 d=deck(x,c,p,k);gl_FragColor=vec4(max(d.x,ci),d.y,tilt(p));return;}
  float c=fbm(q+w*1.5,8)+(uType==0?uVar*.05:0.),ck=crackle(p+uSeed);vec3 al;float h,wat=0.,pop=0.,city=0.,turn=1.;
  float clus=smoothstep(.5,.68,fbr(p*5.5+uSeed*2.,4)),pts=pow(vn(p*170.),5.)*2.4+pow(vn(p*90.+5.),7.)*2.;

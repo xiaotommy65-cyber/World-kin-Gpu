@@ -248,6 +248,15 @@ export interface Crust {
   ember: number;
   glow: [number, number, number];
 }
+/** 太空裡抓到的石頭 */
+export const STRAY: Crust = {
+  name: '流浪隕石',
+  tip: '太空裡到處都是，甩滿再砸出去',
+  mass: 1,
+  col: [0.15, 0.14, 0.13],
+  ember: 0.12,
+  glow: [0, 0, 0],
+};
 export const CRUSTS: Crust[] = [
   { name: '岩層', tip: '砸得扎實', mass: 1, col: [0.17, 0.13, 0.11], ember: 0.25, glow: [0, 0, 0] },
   {

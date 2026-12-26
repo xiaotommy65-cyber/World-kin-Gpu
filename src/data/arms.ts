@@ -78,6 +78,7 @@ export const ARMS = {
     fly: 0.3,
     back: 0.46,
     through: 0.5,
+    air: 5.5, // 對著空中擲出去，飛多遠炸開
     foe: { near: 0.2, hurt: 140, more: 150, jab: 120, jabR: 0.16 },
     lunge: { near: 0.3, hurt: 200, more: 120, r: 0.42, end: 240, endMore: 220 },
   },
@@ -94,6 +95,7 @@ export const ARMS = {
     reap: 0.12, // 旗艦核心剩下幾成血以下可以整艘拖走，每段多這麼多
     hulk: 2.05, // 旗艦墜落多久（要比 fort.ts 斷開的 1.9 秒長）
     moon: [3.8, 2.2], // 衛星被扯下來後墜落多久：甩兩段、甩滿
+    stray: [0.12, 0.34], // 太空石頭：小於後面這個半徑就整顆拖走，再大就扯下一塊
     frost: 0.16, // 冰層砸下去凍住多大一片（弧度）
     // 重量：一塊地殼是 1（各種地殼在 hits.ts 的 CRUSTS）。沒寫到的照血量推
     mass: { seeker: 0.25, swarm: 0.35, jet: 0.7, mech: 1.5, boat: 1.8, aegis: 2.1 },
@@ -112,7 +114,7 @@ export const ARMS = {
     long: [0.3, 1.5], // 裂谷往兩邊各多長
     r: [0.017, 0.031], // 裂谷多寬
     base: [0.6, 4.4],
-    foe: { near: 0.17, flick: 85, hurt: 95, more: 92 },
+    foe: { near: 0.17, flick: 85, hurt: 95, more: 92, rock: 16 }, // rock：太空石頭多遠以內一起裂開
   },
   fist: {
     tap: 0.18, // 比這短就是輕點：抓、捏
@@ -140,6 +142,7 @@ export const ARMS = {
       thru: 0.4,
       shove: 2.4,
       reach: 1.7,
+      gust: 3.4, // 對著空中揮：拳風推多遠
       push: 2.6,
       fly: [3, 6.5],
       time: 0.7,
@@ -163,6 +166,7 @@ export const ARMS = {
       touch: 0.14,
       first: 1.35, // 放電時第一下跳多遠、之後每一下跳多遠
       reach: 1.6,
+      stone: 0.45, // 太空石頭看起來近一半多：它們本來就離得遠
       lure: 0.5, // 護盾艦看起來近一半
       crack: 1.8,
       max: 20,

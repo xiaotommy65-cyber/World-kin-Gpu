@@ -6,7 +6,6 @@ import { $, PI, TUNE, V3, clamp, lerp } from './core';
 import { game } from './state';
 import { camera, canvas, scene } from './render';
 import { U } from './planet';
-import { toLocal } from './fx';
 import { rig, univ } from './universe';
 import { soon } from './moves';
 import { ship } from './ship';
@@ -15,11 +14,11 @@ import { flight } from './flight';
 import { rack } from './rack';
 import { WEAPONS, charger, unwind } from './weapons';
 import { blade } from './blade';
-import { foes, whereIs } from './foes';
 import { fist } from './fist';
 import { arcweb } from './arcweb';
 import { grapple } from './grapple';
 import { rift } from './rift';
+import { target } from './target';
 import { lance } from './lance';
 import { sfx } from './sound';
 import { askRebuild } from './ruin';
@@ -215,6 +214,8 @@ export const pause = () => {
   const w = WEAPONS[game.weapon];
   return w.hold / (TUNE.rate * range.mods.scale(w.id).rate);
 };
+/** 什麼都沒指到時打多遠（以機體為 1），沒寫就用 AHEAD */
+const FAR: Record<string, number> = { gatling: 6, freeze: 14 };
 export function fire() {
   if (rig.mode === 'warp' || ship.stun > 0) return;
   if (blade.act) {
@@ -229,24 +230,15 @@ export function fire() {
     { fresh } = input;
   input.fresh = false;
   if (fresh && w.id === 'arc' && arcweb.pop()) return; // 電漿球還在飛：這一下是叫它放電，按住連射的不算
-  if (game.mode === 'void' && game.weapon && rig.mode === 'flight') {
-    hud.tip('附近沒有星球，這裡只有光束打得到東西');
-    return;
-  }
-  if (game.mode !== 'play' || !game.weapon) return;
+  if (!range.ok || !game.weapon) return;
   if (w.id === 'lance') return lance.begin(); // 按下只是開始蓄力，放開時才決定怎麼出手
   if (w.id === 'grapple') return grapple.begin();
   if (w.id === 'rift') return rift.begin();
   if (w.id === 'fist') return fist.begin();
-  const f = foes.find(input.x, input.y),
-    h = f ? whereIs(f) : hitAt(input.x, input.y);
-  if (h) {
-    const n: any = toLocal(h);
-    if (f) n.foe = f;
-    emit('weapon.fire', { id: w.id });
-    rack.shot();
-    range.by(w.id, () => w.fire!(n));
-  }
+  const n = target(1, FAR[w.id]);
+  emit('weapon.fire', { id: w.id, sky: !!n.foe?.D.mark });
+  rack.shot();
+  range.by(w.id, () => w.fire!(n));
 }
 addEventListener('keyup', e => {
   const k = e.key.toLowerCase();

@@ -18,9 +18,9 @@ export const conducts = (surface: number) => surface === 5 || surface === 4;
 export function nextHop(R: Range, w: P3, reach: number, skip: Set<Foe>): Foe | null {
   let best: Foe | null = null,
     near = reach * R.foes.a;
-  for (const o of R.foes.targets()) {
+  for (const o of [...R.foes.targets(), ...R.foes.rocks]) {
     if (skip.has(o) || o.hp <= 0) continue;
-    const d = o.w.distanceTo(w) * (o.kind === 'aegis' ? T.foe.lure : 1);
+    const d = (o.rock ? T.foe.stone * R.foes.near(o, w) : o.w.distanceTo(w)) * (o.kind === 'aegis' ? T.foe.lure : 1);
     if (d < near) {
       near = d;
       best = o;
@@ -79,7 +79,7 @@ export class ArcBall extends Strike {
     p.addScaledVector(d, Math.min(go, Math.max(0, far - gap)));
     P.copy(R.out(p));
     if (far - gap - go < T.foe.touch) {
-      this.foe = R.foes.live(n.foe) ? n.foe : null;
+      this.foe = R.foes.live(n.foe) && (n.foe.rock || !n.foe.D.mark) ? n.foe : null;
       return this.end('hit');
     }
     return this.t > T.foe.life ? this.end('hit') : true;
@@ -258,8 +258,10 @@ export function discharge(R: Range, b: ArcBall, surface: number, show: Construct
   const c = new ArcChain(R, b.P, b.foe, show),
     hit = !!b.foe || !!nextHop(R, b.P, T.foe.first, new Set());
   if (hit) return c;
-  if (!R.ok || b.n.foe?.D.moon) return null;
+  // 對著天空放的不劈地：低空時球就在眼前，劈下去整片發白
+  if (!R.ok || !R.planet || b.n.foe?.D.moon || b.n.foe?.D.mark) return null;
+  const air = b.air;
   const n: Aim = b.n.foe || b.air ? R.local(b.P) : b.n;
-  if (!b.air) R.impact(n, HITS.arc);
-  return R.ok ? new ArcCreep(R, n, surface, b.air) : null;
+  if (!air) R.impact(n, HITS.arc);
+  return R.ok ? new ArcCreep(R, n, surface, air) : null;
 }

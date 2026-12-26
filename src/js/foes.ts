@@ -28,6 +28,7 @@ import { moon } from './moon';
 import { sfx } from './sound';
 import { clock } from './loop';
 import { dirt } from './weapons';
+import { belt } from './belt';
 import { aimAt, input, mid } from './input';
 import { vfx } from './vfx';
 import { latch } from './latch';
@@ -532,6 +533,7 @@ export const foes = new (class extends Sim.Squad {
       moved: (o, dt) => foes.trail(o, dt),
       moonHit: (o, d) => moon.hit(o, d),
       moonBroke: o => moon.broke(o),
+      rockBroke: o => belt.broke(o),
     });
     const mat = (() => {
       return new THREE.ShaderMaterial({

@@ -113,7 +113,7 @@ export const arcweb = {
       if ((look -= rd) <= 0) {
         look = 0.1;
         near.length = 0;
-        for (const f of foes.targets()) if (f.w.distanceTo(o.P) < reach) near.push(f);
+        for (const f of [...foes.targets(), ...foes.rocks]) if (f.w.distanceTo(o.P) < reach) near.push(f);
         near.sort((x, y) => x.w.distanceTo(o.P) - y.w.distanceTo(o.P)).splice(3);
         snd?.vol?.(0.4 + 0.12 * near.length);
       }
@@ -155,7 +155,34 @@ export const arcweb = {
     else {
       vfx.play('arcBurst', () => ({ p, d: p.clone().normalize(), s: 0.38 * z }));
       if (w) this.chain(w);
+      else this.fizz(p, z);
     }
+  },
+  /** 附近什麼都沒有：往四面八方空放一次 */
+  fizz(p: V3, z: number) {
+    let t = 0;
+    const D = Array.from({ length: 7 }, () =>
+      rvec(1)
+        .normalize()
+        .multiplyScalar(rnd(0.6, 1.25) * z),
+    );
+    emit('arc.over', { n: 1, at: p as any });
+    entities.push((dt: number) => {
+      t += dt;
+      const x = t / 0.42;
+      if (x >= 1) return false;
+      D.forEach((d, i) =>
+        bolt(
+          1,
+          (j, q) => q.copy(p).addScaledVector(d, j * sstep(0, 0.2, x)),
+          0.026 * z,
+          1.5 * (1 - x) ** 1.5,
+          0.8,
+          i + 60,
+          0.2,
+        ),
+      );
+    });
   },
   chain(o: Sim.ArcChain) {
     const at: V3[] = [];

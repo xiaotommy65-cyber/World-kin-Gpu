@@ -11,7 +11,7 @@ import type { P3 } from './math';
 type Nothing = Record<string, never>;
 export interface GameEvents {
   /** 玩家開火；id 是武器（光刃是 blade） */
-  'weapon.fire': { id: string };
+  'weapon.fire': { id: string; sky?: boolean };
   /** 換了武器，零件開始重組；rate 是換裝聲的高低 */
   'weapon.swap': { id: string; rate: number };
   /** 光刃砍中：step 是第幾刀（0–2） */

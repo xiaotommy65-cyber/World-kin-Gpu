@@ -82,11 +82,14 @@ export const tuner = {
     }
   },
 };
-// 固定流程：靜止 5 秒 → 介面 2 秒（3D 停著不畫，只看瀏覽器自己要花多少）→ 顯示卡實測 → 快速縮放 4 秒 → 轟炸 9 秒 → 躍遷到下一顆行星 → 抵達後 2 秒 → 低空 5 秒 → 小行星帶 5 秒 → 換到隔壁恆星系 → 飛回來。低空之後也實測一次。
+// 固定流程：靜止 5 秒 → 介面 2 秒（3D 停著不畫，只看瀏覽器自己要花多少）→ 顯示卡實測 → 快速縮放 4 秒 → 轟炸 9 秒，最後特效還在時實測 → 躍遷到下一顆行星 → 抵達後 2 秒 → 低空 5 秒 → 小行星帶 5 秒 → 換到隔壁恆星系 → 飛回來。低空之後也實測一次。
 // 記錄每一幀的實際間隔、繪圖指令數，以及換星系前後的著色器、模型與貼圖數量
 export const bench = {
   report: undefined as any,
   prep: 0,
+  /** 上一幀停下來等顯示卡的時間，見 gpu.watch */
+  wait: '',
+  was: '',
   play: 0,
   mem: undefined as any,
   z0: undefined as any,
@@ -124,6 +127,8 @@ export const bench = {
       return tuner.say('請先環繞一顆完整度 60% 以上的星球');
     hud.time(1);
     gpu.time(true);
+    gpu.watch(true);
+    this.wait = this.was = '';
     this.on = true;
     this.f = [];
     this.ph = '靜止';
@@ -160,7 +165,12 @@ export const bench = {
     // 第一幀的時間從按下按鈕之前算起，報告也不收它；慢機器可能一幀就好幾秒，算進去「靜止」會整段消失
     if (this.f.length) this.t += ms / 1000;
     this.all += ms / 1000;
-    this.f.push([this.ph, ms, c, this.all, renderer.info.render.calls, renderer.info.programs!.length]);
+    const W = this.wait;
+    this.wait = gpu.waits();
+    // 實測的最後一次會算進下一幀，那不是卡頓，記在實測頭上
+    const ph = this.was.endsWith('實測') ? this.was : this.ph;
+    this.was = this.ph;
+    this.f.push([ph, ms, c, this.all, renderer.info.render.calls, renderer.info.programs!.length, W]);
     renderer.info.reset();
     if (!this.ph.endsWith('實測')) this.play += ms / 1000; // 慢的機器光是實測就要好幾分鐘，不算進時限
     if (this.play > 240) return this.end('測試超時，已取消');
@@ -175,9 +185,15 @@ export const bench = {
         probe.start('軌道');
         this.next('實測');
       }
-    } else if (this.ph === '實測' || this.ph === '低空實測') {
+    } else if (this.ph.endsWith('實測')) {
       if (!probe.step()) return;
       if (this.ph === '實測') return this.next('縮放');
+      if (this.ph === '轟炸實測') {
+        const L = univ.planets;
+        univ.aim(L[(L.indexOf(univ.focus) + 1) % L.length]);
+        univ.jump();
+        return this.next('躍遷');
+      }
       this.belt();
     } else if (this.ph === '縮放') {
       // 一秒一趟，從遠處衝到貼近再拉開
@@ -196,10 +212,8 @@ export const bench = {
         if (h && game.mode === 'play') WEAPONS[w].fire!(toLocal(h));
       }
       if (this.t > 9) {
-        const L = univ.planets;
-        univ.aim(L[(L.indexOf(univ.focus) + 1) % L.length]);
-        univ.jump();
-        this.next('躍遷');
+        probe.start('轟炸');
+        this.next('轟炸實測');
       }
     } else if (this.ph === '躍遷') {
       if (rig.mode === 'orbit') this.next('抵達');
@@ -263,6 +277,7 @@ export const bench = {
     renderer.info.autoReset = true;
     $('#tbench').disabled = false;
     const G = gpu.time(false);
+    gpu.watch(false);
     if (err) {
       lab.done('', err + '。按「結束」回到遊戲後可以再試一次。');
       return tuner.say(err);
@@ -297,7 +312,8 @@ export const bench = {
         ? '最大的卡頓：' +
             w
               .map(
-                (f: number[]) => `${f[0]} ${f[3].toFixed(1)} 秒處 ${f[1].toFixed(0)} ms（程式 ${f[2].toFixed(0)} ms）`,
+                (f: number[]) =>
+                  `${f[0]} ${f[3].toFixed(1)} 秒處 ${f[1].toFixed(0)} ms（程式 ${f[2].toFixed(0)} ms${f[6]}）`,
               )
               .join('；')
         : '沒有超過 50 ms 的卡頓',

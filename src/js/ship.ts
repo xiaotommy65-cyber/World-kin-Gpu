@@ -9,7 +9,7 @@ import { CALM, GFX, PI, TAU, TUNE, V3, clamp, lerp, rnd, rvec, sstep, typeOf } f
 import { game, pilot } from './state';
 import { GLOW, SUN, camera, eye, fxTex, renderer, scene, setStage } from './render';
 import { U, scars } from './planet';
-import { lightU } from './space';
+import { lightU, worldLight } from './space';
 import { K, fx, parts, rocks, toLocal, toWorld } from './fx';
 import { store } from './store';
 import { FOV, rig, skyU, univ } from './universe';
@@ -323,7 +323,10 @@ export const ship = new (class {
     u.uSkyM.value = skyU.uMix.value;
     const C = camera.position;
     u.uC0.value.set(C.x, C.y, C.z, on ? 1 : 0);
-    if (!on) return;
+    const sky = this.sky;
+    sky.on = !!on;
+    sky.ring = U.uRing.value;
+    if (!on) return Sim.light(worldLight, sky);
     const G = typeOf(f).ground,
       t = f.tint || [1, 1, 1],
       s = 1 - U.uFrac.value * 0.5,
@@ -331,7 +334,23 @@ export const ship = new (class {
     u.uGnd.value.set(G[0] * t[0] * s, G[1] * t[1] * s, G[2] * t[2] * s);
     u.uGlow.value.set(G[3] + d * 0.22, G[4] + d * 0.055, G[5] + d * 0.008);
     u.uAirC.value.set(...f.atm).multiplyScalar(typeOf(f).look.air * 0.8);
+    sky.emb.copy(u.uEmb.value).multiplyScalar(3);
+    Sim.light(worldLight, sky);
   }
+  /** 全場共用的光（sim/light.ts）要看的東西，大多直接指向著色器的輸入 */
+  sky = {
+    at: camera.position,
+    on: false,
+    sun: SUN,
+    sunC: lightU.uSunC.value,
+    gnd: lightU.uGnd.value,
+    glow: lightU.uGlow.value,
+    air: lightU.uAirC.value,
+    emb: new V3(),
+    ring: 0,
+    fd: lightU.uFd.value,
+    fill: lightU.uFill.value,
+  };
   /* 岩漿的反光：星球裂得越開、腳下的傷痕越燙，艦腹與座艙就映上越亮的暗紅，像呼吸一樣起伏。
      放進 uEmb，著色器把它染在朝向星球的面與輪廓上，不必多畫任何東西 */
   hotK = 0;

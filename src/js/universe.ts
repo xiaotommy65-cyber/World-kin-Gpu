@@ -944,7 +944,7 @@ export const univ: UnivShape = {
     scars.torn = false;
     for (let s = 0; s < 16; s++) {
       const r = scars.ask(p, s, 16);
-      for (let i = 0; i < 12 && !r.ok && !scars.rush; i++) yield; // 通常一兩幀就好；等太久就當場讀
+      for (let i = 0; i < 40 && !r.ok && !scars.rush; i++) yield; // 通常一兩幀就好；真的沒回音才當場讀，那會停下來等顯示卡做完手上所有的事
       sum += scars.take(r);
       yield;
     }

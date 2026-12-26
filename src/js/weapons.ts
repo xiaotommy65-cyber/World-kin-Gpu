@@ -122,7 +122,8 @@ export const missiles = {
         Z = lerp(o.l.z, o.p.z, f),
         drift = (v: number) => [rnd(-v, v), rnd(-v, v), rnd(-v, v)] as [any, any, any];
       parts.emit(K.FIRE, X, Y, Z, ...drift(0.03 * z), rnd(0.14, 0.3), rnd(0.012, 0.02) * g, 3.4, 1.9, 0.7);
-      if (k % 2) parts.emit(K.SMOKE, X, Y, Z, ...drift(0.02 * z), rnd(0.5, 1.1), rnd(0.012, 0.02) * g, 0.12, 0.115, 0.11);
+      if (k % 2)
+        parts.emit(K.SMOKE, X, Y, Z, ...drift(0.02 * z), rnd(0.5, 1.1), rnd(0.012, 0.02) * g, 0.12, 0.115, 0.11);
     }
   },
   update(dt: number) {

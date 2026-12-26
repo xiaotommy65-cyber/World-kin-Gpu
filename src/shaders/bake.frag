@@ -11,6 +11,14 @@ float edge(vec3 p){vec3 i=floor(p),f=fract(p);float a=9.,b=9.;
  return sqrt(b)-sqrt(a);}
 float crackle(vec3 p){vec3 w=vec3(vn(p*5.),vn(p*5.+9.),vn(p*5.-9.))-.5;
  return clamp(min(edge(p*4.2+w*.9)*1.5,edge(p*11.+w*1.6)*1.7+.07),0.,1.);}
+// 花椰菜狀的對流胞：每一格一團，中間高、邊緣低
+float puffs(vec3 p){vec3 i=floor(p),f=p-i;float a=1.;for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){vec3 g=vec3(x,y,z),r=g+h33(i+g)-f;a=min(a,dot(r,r));}return 1.-sqrt(a);}
+// 一片雲的濃淡與雲頂高低。x 是大尺度的雲系（座標扭曲過），細節一律留在原位長出來：細節也跟著扭，會被拉成一條條油畫筆刷。
+// 邊緣用對流胞啃出缺口，雲系中心留得比較平；薄的地方是成片的層積雲。c 是繞過氣旋的座標，晴空不必往下算
+vec2 deck(float x,vec3 c,vec3 p,vec3 k){if(x<.35)return vec2(0.,.4);
+ float f1=fbr(c*8.+k*2.+uSeed,${GFX.map > 2048 ? 6 : 5}),f2=fbr(p*41.+uSeed,${GFX.map > 2048 ? 5 : 3}),bl=puffs(c*19.+k*2.+(f1-.5)*3.)*.5+puffs(p*53.+(f2-.5)*3.)*.5,co=smoothstep(.52,.72,x);
+ float cv=smoothstep(${GFX.real ? '.50,.74' : '.52,.78'},x+(f1-.5)*.34+(f2-.5)*.20+(bl-.45)*.10),ar=smoothstep(.44,.62,fbm(c*2.7+uSeed+40.,3))*smoothstep(.36,.48,x);
+ return vec2(max(cv*(.80+.55*(f1-.5)+.30*(bl-.45)),smoothstep(.50,.82,f2*.75+bl*.35+(f1-.5)*.9)*ar*${GFX.real ? '.60' : '.45'}),clamp(.46+(f1-.5)*1.1+(bl-.45)*.42*(1.-.8*co)+(f2-.5)*.35*(1.-.5*co),0.,1.));}
 // 晶胞：xyz 是這一塊的亂數、w 是到邊界的距離；dl 是相對晶心的位置，用來讓每一塊斜向不同方向
 vec4 cell(vec3 p,out vec3 dl){vec3 i=floor(p),f=fract(p);float a=9.,b=9.;vec3 id=i;
  for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){vec3 g=vec3(x,y,z),r=g+h33(i+g+uSeed)-f;float d=dot(r,r);if(d<a){b=a;a=d;id=i+g;dl=r;}else if(d<b)b=d;}return vec4(h33(id+3.7+uSeed),sqrt(b)-sqrt(a));}
@@ -47,11 +55,11 @@ void main(){
  vec3 p=dirOf(vUv),q=p*1.55+uSeed;float lat=abs(p.y);
  vec3 w=vec3(fbm(q*1.3,4),fbm(q*1.3+7.7,4),fbm(q*1.3-5.1,4))-.5;
  if(uPass==2&&uType==5){ // 海洋星的雲：五個橫跨數千公里的螺旋風暴，中間有清楚的風眼
-  vec3 u=vec3(p.x,p.y*2.,p.z)*2.3+uSeed*2.,k=vec3(fbm(u,4),fbm(u+5.,4),fbm(u-5.,4))-.5;float v=smoothstep(.55,.82,fbr(u*1.5+k*2.4,8)+(fbm(p*1.7+uSeed,3)-.5)*.5)*.8,ey=1.;
+  vec3 u=vec3(p.x,p.y*2.,p.z)*2.3+uSeed*2.,k=vec3(fbm(u,4),fbm(u+5.,4),fbm(u-5.,4))-.5;vec2 dk=deck(fbr(u*1.5+k*2.4,5)+(fbm(p*1.7+uSeed,3)-.5)*.5-.06,p,p,k);float v=dk.x*.9,ey=1.,st=0.;
   for(int i=0;i<5;i++){vec3 h=h33(uSeed+float(i)*3.7);float sg=i%2==0?1.:-1.,lo=float(i)*1.2566+h.x*.7,la=sg*(.16+.42*h.y),R=i==0?.50:.20+.24*h.z;vec3 a=vec3(cos(lo)*cos(la),sin(la),sin(lo)*cos(la)),X=normalize(cross(a,vec3(0.,1.,0.))),Y=cross(X,a);
    float r=acos(clamp(dot(p,a),-1.,1.))/R;if(r>1.7)continue;r*=1.+(fbm(p*9.+k*2.,4)-.5)*.35;float th=atan(dot(p,Y),dot(p,X))*sg,sp=th*2.+log(r+.03)*5.2+(fbm(p*16.+k*3.,5)-.5)*2.6,arm=.5+.5*cos(sp),fine=fbm(vec3(cos(th+log(r+.03)*2.6)*3.,sin(th+log(r+.03)*2.6)*3.,r*16.),5);
-   float den=exp(-r*r*2.1)*mix(1.,smoothstep(.15,.95,arm),smoothstep(.10,.55,r))*(.55+.8*fine);v=max(v*smoothstep(.5,1.4,r),smoothstep(.10,.62,den));ey=min(ey,smoothstep(.035,.075,r));}
-  gl_FragColor=vec4(v*ey,clamp(fbm(u*6.+k,5)*.7+v*.35,0.,1.),tilt(p));return;}
+   float den=exp(-r*r*2.1)*mix(1.,smoothstep(.15,.95,arm),smoothstep(.10,.55,r))*(.55+.8*fine);den=smoothstep(.10,.62,den);st=max(st,den);v=max(v*smoothstep(.5,1.4,r),den);ey=min(ey,smoothstep(.035,.075,r));}
+  gl_FragColor=vec4(v*ey,mix(dk.y,clamp(fbm(u*6.+k,5)*.7+v*.35,0.,1.),st),tilt(p));return;}
  if(uPass==2&&uType==3){gl_FragColor=vec4(0.,.5,tilt(p));return;} // 荒岩星沒有雲
 #if uPass==2&&uType==9
  {float y=p.y+(fbm(p*2.2+uSeed,5)-.5)*.16,b=fbm(vec3(p.x*2.,y*9.,p.z*2.)+uSeed+w*2.,6),f=fbm(p*vec3(9.,30.,9.)+w*8.,5);gl_FragColor=vec4(clamp(.66+.42*(b-.5)+.20*(f-.5)+.10*lat,0.,1.),clamp(.5+(f-.5)*.7,0.,1.),tilt(p));return;} // 甲烷星的霧：整片蓋住，只有淡淡的橫紋
@@ -66,13 +74,8 @@ void main(){
   vec3 c=p;for(int i=0;i<6;i++){vec3 a=normalize(h33(uSeed+float(i)*3.7)-.5);float d=1.-dot(c,a);
    float t=(i%2==0?1.:-1.)*2.6*exp(-d*70.);c=c*cos(t)+cross(a,c)*sin(t)+a*dot(a,c)*(1.-cos(t));}
   vec3 u=vec3(c.x,c.y*1.9,c.z)*2.1+uSeed*2.;vec3 k=vec3(fbm(u,4),fbm(u+5.,4),fbm(u-5.,4))-.5;
-  float v=fbr(u*1.4+k*2.2,8),m=fbr(c*1.7+uSeed,3);
-#if ${GFX.real}
-  // 極致畫質：雲系邊緣拉出絲狀的卷雲，洋面上另有一粒一粒的積雲；G 是雲頂的高低起伏
-  vec3 z=c*vec3(8.,19.,8.)+k*7.+uSeed;float f=rdg(z+(fbm(z*.7,4)-.5)*2.4,7),x=v+(m-.5)*.5,cv=smoothstep(.47,.80,x+(f-.42)*.17),cel=fbr(c*46.+k*20.,6),ar=smoothstep(.44,.62,fbm(c*2.7+uSeed+40.,4));
-  float pop2=smoothstep(.54,.74,cel)*ar*smoothstep(.34,.50,x)*.75,vl=smoothstep(.40,.62,x)*smoothstep(.30,.75,f)*.28;gl_FragColor=vec4(max(max(cv*(.72+.5*(cel-.3)),pop2),vl),clamp(fbm(u*7.+k,6)*.55+cel*.5,0.,1.),tilt(p));return;
-#endif
-  gl_FragColor=vec4(smoothstep(.49,.8,v+(m-.5)*.5),fbm(u*6.+k,5),tilt(p));return;}
+  float x=fbr(u*1.4+k*2.2,5)+(fbr(c*1.7+uSeed,3)-.5)*.5,ci=smoothstep(.50,.90,fbr(vec3(c.x*5.,c.y*17.,c.z*5.)+k*3.+uSeed*3.,${GFX.map > 2048 ? 7 : 5})+(x-.5)*.6)*.36; // ci：外圍順著風的卷雲
+  vec2 d=deck(x,c,p,k);gl_FragColor=vec4(max(d.x,ci),d.y,tilt(p));return;}
  float c=fbm(q+w*1.5,8)+(uType==0?uVar*.05:0.),ck=crackle(p+uSeed);vec3 al;float h,wat=0.,pop=0.,city=0.,turn=1.;
  float clus=smoothstep(.5,.68,fbr(p*5.5+uSeed*2.,4)),pts=pow(vn(p*170.),5.)*2.4+pow(vn(p*90.+5.),7.)*2.;
  vec4 er4=vec4(0.);vec3 eg=vec3(0.);float rl=0.,st=0.,rv=0.,vl=0.,ao=1.;bool wr=uWear>0.;if(wr){rl=relief(p,er4,eg);st=smoothstep(1.4,4.2,length(eg));rv=smoothstep(.195,.24,er4.g)*smoothstep(0.,.004,er4.a);vl=smoothstep(.08,.17,er4.g);ao=1.+clamp(er4.b*4.,-.34,.24);} // 坡度、河、河邊的谷地、谷底暗山脊亮

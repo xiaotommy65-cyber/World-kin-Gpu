@@ -1,4 +1,4 @@
-precision highp float;varying float vM,vH;varying vec3 vO,vW,vQ,vN,vG;varying vec4 vE;uniform vec3 uSunW,uSunC,uFill,uFd;uniform float uTime,uLiv;${NOISE}${METAL}
+precision highp float;varying float vM,vH;varying vec3 vO,vW,vQ,vN,vG;varying vec4 vE;uniform vec3 uSunW,uSunC;uniform float uTime,uLiv;${NOISE}${WORLDLIGHT}${METAL}
 #ifdef DENT
 varying float vK;
 #endif
@@ -21,8 +21,8 @@ void main(){vec3 V=-normalize(vW);float id=floor(vM+.5),tn=(vM-id)*2.86,px=lengt
  al=mix(al,vec3(.115,.100,.095),wr*.9);F0=mix(F0,.42,wr);ro=mix(ro,.40,wr);met=wr*.6;}
  if(uLiv>1.5)al*=1.-.7*smoothstep(.9,1.,vQ.z);
  al=mix(al,vec3(.62,.80,.92)*(.8+.4*w),vQ.y*.85);ro=mix(ro,.12,vQ.y);met*=1.-vQ.y;al*=(1.-.55*vQ.z*smoothstep(.35,.65,w))*(1.-.5*ln);
- float nl=max(dot(n,uSunW),0.),nv=max(dot(n,V),.02),a=specA(n,ro),fr=F0+(1.-F0)*pow(1.-nv,5.)*(1.-ro*.6);vec3 h=normalize(uSunW+V),R=reflect(-V,n),tint=mix(vec3(1.),al*2.4+.25,met);
- vec3 c=al*(1.-met)*(uSunC*nl*2.2+uFill*(pow(max(.5+.5*dot(n,uFd),0.),2.)*1.15+.10)+vec3(.060,.058,.062)+vec3(.13,.125,.12)*nv)+uSunC*min(ggx(max(dot(n,h),0.),a)*fr*nl*.42,.9)*tint+(envLight(R,ro)+studio(R,V)*met*1.4)*fr*tint;
+ float nl=max(dot(n,uSunW),0.),nv=max(dot(n,V),.02);vec3 h=normalize(uSunW+V),R=reflect(-V,n),f0=F0*mix(vec3(1.),al*2.4+.25,met),kd,ks,hf=f0+(1.-f0)*pow(1.-max(dot(V,h),0.),5.),gs=worldMultiScatterGGX_F(n,V,uSunW,sqrt(specA(n,ro)),f0,hf,kd)*5.3*nl*smoothstep(0.,.22,nl),fe=worldEnvBRDF(nv,ro,f0,ks);
+ vec3 c=al*(1.-met)*(uSunC*nl*2.2+worldDiffuse(uE*n)*2.7+vec3(.13,.125,.12)*nv*.75)+uSunC*min(gs,.10+.8*smoothstep(0.,.35,nv))+(envRough(R,envLight(R,ro),ro)+eyeLight(R,V)*met*1.5)*fe;
  c+=mix(uLiv<.5?vec3(.55,.26,.16):vec3(.40,.38,.33),vec3(.35,.8,1.1),vQ.y)*pow(1.-nv,3.)*.42;                                                                                         // 輪廓光：在黑暗中也看得出敵人在哪
  if(id==2.)c=vec3(2.6,1.05,.30)*(1.-vQ.y*.85);if(id==3.)c=mix(vec3(1.7,1.25,.45),vec3(4.2,1.3,.35)*(1.2+.5*sin(uTime*40.)),vQ.x)*(1.-vQ.y*.8);
  

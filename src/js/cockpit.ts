@@ -16,6 +16,7 @@ import { rig, univ } from './universe';
 import { motion } from './motion';
 import { mecha } from './mecha';
 import { ship } from './ship';
+import { worldLight } from './space';
 import { rack } from './rack';
 import { blade } from './blade';
 import { sfx } from './sound';
@@ -78,6 +79,7 @@ export const cockpit = new (class {
       uWL_SGDir: S.uWL_SGDir,
       uWL_SGCol: S.uWL_SGCol,
       uWL_Base: S.uWL_Base,
+      uWL_In: { value: worldLight.room },
       uCh: S.uCh,
       uTime: S.uTime,
       uWarn: { value: 0 },

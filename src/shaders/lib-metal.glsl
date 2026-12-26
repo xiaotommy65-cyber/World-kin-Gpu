@@ -8,6 +8,8 @@ vec3 envLight(vec3 R,float ro){vec3 r=uE*R,s=uE*uSunW,c=min(starSky(r),vec3(1.5)
 // 自陰影：3×3 取樣，但依照落在格子的哪裡給不同份量，影子的邊才是平順的，不會一格一格。面越斜，容許的誤差越大
 float selfSh(vec3 v,float nl){if(uShOn<.5||max(max(abs(v.x),abs(v.y)),abs(v.z))>.98)return 1.;vec2 g=(v.xy*.5+.5)/.0021-1.,i=floor(g),f=g-i;float z=.5-v.z*.5+.0030+.0042*min(sqrt(max(1.-nl*nl,0.))/max(nl,.05),4.),s=0.;for(int y=0;y<3;y++)for(int x=0;x<3;x++)s+=(x==0?1.-f.x:x==1?1.:f.x)*(y==0?1.-f.y:y==1?1.:f.y)*smoothstep(-.0030,.0015,z-texture2D(tSh,(i+vec2(x,y)+.5)*.0021).r);return s*.25;}
 float ggx(float nh,float a){float d=nh*nh*(a*a-1.)+1.;return a*a/(d*d);}
+// 直射光的高光：f0 正面反射幾成、g 是 worldGain、a 是 specA。結果已含斜射變暗，再乘陽光顏色即可
+vec3 glint(vec3 f0,vec3 g,float nh,float nl,float nv,float vh,float a){float f=1.-vh,f2=f*f;return (f0+(1.-f0)*f2*f2*f)*g*(ggx(nh,a)*.5/mix(2.*nl*nv,nl+nv,a)*nl*smoothstep(0.,.22,nl));}
 // 補光：從鏡頭後方照過來的一點柔光。只靠真實的光，正對鏡頭的金屬在夜面會變成一塊黑
 vec3 eyeLight(vec3 R,vec3 V){float f=dot(R,V)*.5+.5;return vec3(.13,.137,.147)*f*f*f;}
 // 機體反射的環境：光滑的面用清楚的倒影 E，粗糙的面用全場共用的柔光

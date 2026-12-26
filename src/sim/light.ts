@@ -22,12 +22,14 @@ export type Around = {
   fd: V;
   fill: V;
 };
-export type Field = { sh: Float32Array; dir: Float32Array; col: Float32Array; base: Float32Array };
+/** room：正對星球的面收到多少光。座艙用它當作從窗外灑進來、在艙內來回反彈的光 */
+export type Field = { sh: Float32Array; dir: Float32Array; col: Float32Array; base: Float32Array; room: Float32Array };
 export const field = (): Field => ({
   sh: new Float32Array(28),
   dir: new Float32Array(12),
   col: new Float32Array(12),
   base: new Float32Array(12),
+  room: new Float32Array(3),
 });
 /** 太空本身的微光：上方（背向星球）與下方。原本寫死在各著色器裡，現在只有這一份 */
 const TOP = [0.046, 0.053, 0.063],
@@ -195,5 +197,17 @@ export function light(F: Field, o: Around) {
       H[b + 3] += c * 2 * q * x * z;
       H[24 + j] += c * q * (x * x - y * y) * 0.5;
     }
+  }
+  const x = -ux,
+    y = -uy,
+    z = -uz;
+  for (let j = 0; j < 3; j++) {
+    const a = j * 4,
+      b = 12 + a,
+      e = H[a] * x + H[a + 1] * y + H[a + 2] * z + H[a + 3];
+    F.room[j] = Math.max(
+      e + H[b] * x * y + H[b + 1] * y * z + H[b + 2] * z * z + H[b + 3] * z * x + H[24 + j] * (x * x - y * y),
+      0,
+    );
   }
 }

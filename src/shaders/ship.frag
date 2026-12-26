@@ -35,9 +35,9 @@ void main(){vec3 V=-normalize(vW),n;float id=floor(vM+.5),tn=(vM-id)*2.86,px=len
  vec3 burn=mix(vec3(1.),mix(vec3(1.15,.90,.62),mix(vec3(.78,.62,.70),vec3(.50,.60,.76),smoothstep(.42,.68,so)),smoothstep(.20,.45,so)),smoothstep(.04,.22,so)*met);float sk=smoothstep(.62,1.05,so)+so*(1.-met)*.8;al*=1.-.75*min(sk,1.);F0*=1.-.55*min(sk,1.);ro=mix(ro,.60,min(sk,1.));cc*=1.-min(so,1.);
  // 接縫與內側變暗：艦身越靠近主梁越少光，機甲用組模型時照實際形狀算好的 vA（facet.ts 的 shade），縫裡另外積一點灰
  float ao=mech?mix(.16,1.,vA*vA*.35+vA*.65):mix(.62,1.,smoothstep(.010,.052,length(vO.xy)));ao*=1.-.66*ln;al*=1.-.45*ln;if(mech)al*=mix(.5,1.,vA);
- float nl=max(dot(n,uSunW),0.),nv=max(dot(n,V),.02),sh=selfSh(vS,nl);vec3 h=normalize(uSunW+V),R=reflect(-V,n),tint=mix(vec3(1.),(al*2.2+.24)*burn,met),f0=F0*tint,E=envLight(R,ro),kd,ks;float nh=max(dot(n,h),0.),f5=pow(1.-nv,5.),fc=(.04+.90*f5)*cc;
+ float nl=max(dot(n,uSunW),0.),nv=max(dot(n,V),.02),sh=selfSh(vS,nl);vec3 h=normalize(uSunW+V),R=reflect(-V,n),tint=mix(vec3(1.),(al*2.2+.24)*burn,met),f0=F0*tint,E=envLight(R,ro);float nh=max(dot(n,h),0.),f5=pow(1.-nv,5.),fc=(.04+.90*f5)*cc;
  // 陽光、環境各算一次「反射幾成」；粗糙金屬多次反彈的光也算，不必再補假燈
- vec3 hf=f0+(1.-f0)*pow(1.-max(dot(V,h),0.),5.),gs=worldMultiScatterGGX_F(n,V,uSunW,sqrt(specA(n,ro)),f0,hf,kd)*2.4*KEY*nl*sh*smoothstep(0.,.22,nl),fe=worldEnvBRDF(nv,ro,f0,ks);
+ vec2 e2=ggxDirAlbedo(nv,ro);vec3 gs=glint(f0,worldGain(f0,e2.x),nh,nl,nv,max(dot(V,h),0.),specA(n,ro))*(.76*KEY*sh),fe=worldEnv(f0,e2);
  vec3 c=al*(1.-met)*(uSunC*nl*sh*KEY+(worldDiffuse(uE*n)*FILL+vec3(.15,.155,.16)*EYE*nv)*ao)+uSunC*min(gs,.10+3.1*smoothstep(0.,.35,nv))*GLINT+(envRough(R,E,ro)+eyeLight(R,V)*met*1.6)*fe*mix(.35,1.,ao);
  c=c*(1.-fc*.6)+(uSunC*min(ggx(nh,specA(n,.20))*nl*sh*.42,9.)*GLINT+(E+eyeLight(R,V))*ao)*fc; // 保護漆：漆面上再一層又薄又亮的反光
  {vec3 L=uTip.xyz-vW;float d=dot(L,L);c+=(al*2.+F0*tint)*uTipC*max(dot(n,L)*inversesqrt(d+1e-9),0.)*ao*uTip.w/(uTip.w+d);} // 蓄力時槍尖的光

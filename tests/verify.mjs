@@ -878,7 +878,10 @@ const PARTS = {
     ok(land.mode === 'play' && land.focus && !land.bad.length, '貼著星球抬頭看天空，17 把也都開得了火', JSON.stringify(land)); ok(!land.hurt.length, '打向天空不會傷到腳下的星球（獵機除外，它們自己找地面打）', land.hurt.join());
     await ev(() => out(1.25)); const dry = await shoot(); ok(await ev(() => WORLDKILN.game.mode === 'void') && !dry.length, '太空航行中 17 把武器都開得了火', dry.join());
     const calm = await ev(() => { const W = WORLDKILN; go(12); return { list: W.foes.list.length, n: W.missiles?.logic?.list?.length ?? 0, fin: W.mecha.M.every(m => m.elements.every(Number.isFinite)) }; }); ok(!calm.list && calm.fin, '打完一輪之後太空恢復乾淨，眼前的一點不算敵人', JSON.stringify(calm));
-    const rocks = await ev(() => { const W = WORLDKILN, b = W.belt, r = {}; for (const id of ['missile', 'rod', 'cutter', 'antimatter', 'asteroid', 'gatling', 'lance', 'fist', 'rift']) { out(1); const f = b.list.filter(o => o.g > .8 && o.R > .25 && o.R < 1.2 && o.p0.length() < 11).sort((x, y) => x.p0.length() - y.p0.length()).find(o => { W.camera.lookAt(o.p0); go(1 / 60); return W.belt.under(innerWidth / 2, innerHeight / 2)?.R === o.R; }); /* 前面沒有別顆擋著的 */ if (!f) { r[id] = '附近沒有石頭'; continue; } W.camera.lookAt(f.p0); go(.1); const n = b.gone.size; let shots = 0; while (b.gone.size === n && shots++ < 8) use(id, () => W.camera.lookAt(f.p0)); if (b.gone.size === n) r[id] = '打不碎'; b.gone.clear(); } return r; });
+    const rocks = await ev(() => { const W = WORLDKILN, b = W.belt, r = {}, mid = () => b.under(innerWidth / 2, innerHeight / 2)?.R;
+      // 前面沒有別顆擋著的、最近的一顆；帶子會轉，石頭離開視野就換一個新的，所以每次出手都重找
+      const next = () => b.list.filter(o => o.g > .8 && o.R > .25 && o.R < 1.2 && o.p0.length() < 11).sort((x, y) => x.p0.length() - y.p0.length()).find(o => { W.camera.lookAt(o.p0); go(1 / 60); return mid() === o.R * o.g; });
+      for (const id of ['missile', 'rod', 'cutter', 'antimatter', 'asteroid', 'gatling', 'lance', 'fist', 'rift']) { out(1); let shots = 0, f; while (!b.gone.size && shots++ < 8 && (f = next())) use(id, () => W.camera.lookAt(f.p0)); if (!b.gone.size) r[id] = f ? '打不碎' : '附近沒有石頭'; b.gone.clear(); } return r; });
     ok(!Object.keys(rocks).length, '小行星帶的石頭打得碎：飛彈、穿甲棒、切割環、反物質、小行星、機砲、長槍、鐵拳、次元斬', JSON.stringify(rocks));
     await g.close('太空武器');
   },

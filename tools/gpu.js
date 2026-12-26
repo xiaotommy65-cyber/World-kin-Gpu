@@ -171,6 +171,7 @@
         for (let i = 0; i < s * 60; i++) W.advance(1 / 60);
       },
       q = u.planets[planet];
+    W.skins.pick = window.PICK ||= W.skins.pick;
     bake();
     if (u.focus !== q) {
       u.dropFocus();
@@ -220,6 +221,8 @@
       clouds = (window.clouds = find('push+=')),
       hull = W.ship.hull,
       un = (window.un = globe.material.uniforms);
+    // 遊戲每畫一張都會重挑一次地表材質（planet.ts 的 skins）：不鎖住，換上去的會馬上被換回來，量到的永遠一樣快
+    W.skins.pick = () => globe.material;
     if (sha) {
       un.uHurt ||= { value: 0 };
       un.tN ||= { value: grain(32) };

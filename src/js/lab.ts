@@ -53,29 +53,26 @@ const half = () => {
   post.size(Math.round(w * Math.SQRT1_2), Math.round(h * Math.SQRT1_2), s.x, s.y);
   return () => post.size(w, h, s.x, s.y);
 };
-const keep = () => {
-  post.toss = false;
-  return () => (post.toss = true);
-};
 // 不用拿掉多餘部分的地表著色器，回到什麼都會畫的那一支
 const plain = () => {
   const m = globe.material;
   globe.material = skins.all[0];
   return () => (globe.material = m);
 };
-// 特效之前先合併抗鋸齒：電腦已經採用，手機要看這個數字再決定
-const part = () => {
+// 特效之前先合併抗鋸齒（render.ts 的 split）：2 沒有特效也分，0 有特效也不分
+const part = (n: number) => () => {
   const was = post.part;
-  post.part = 2;
+  post.part = n;
   return () => (post.part = was);
 };
-// 場景每個像素的資料量減半。轟炸時看得出差別，沒有採用，這裡只留個數字
+// 實體的色彩用 4 或 8 位元組：量和現在相反的那一種
 const slim = () => {
-  const was = post.thin;
-  post.thinner(!was);
-  return () => post.thinner(was);
+  post.slim = !post.slim;
+  return () => (post.slim = !post.slim);
 };
-const CASES: [string, () => () => unknown][] = [
+const COLOR = post.slim ? '完整色彩' : '色彩減半';
+type Case = [string, () => () => unknown];
+const CASES: Case[] = [
   ['全部', () => () => 0],
   ['像素減半', half],
   ['不畫地表', hide(globe)],
@@ -83,13 +80,15 @@ const CASES: [string, () => () => unknown][] = [
   ['不畫天邊大氣', hide(atmo)],
   ['不畫機體', hide(ship.g)],
   ['不抗鋸齒', msaa(0)],
-  ['深度不先丟', keep],
   ['通用地表', plain],
-  ['色彩減半', slim],
-  ['分段畫特效', part],
+  [COLOR, slim],
+  ['分段畫特效', part(2)],
   ['連同影子與大氣表', () => ((full = true), () => (full = false))],
 ];
+/** 特效滿天飛的那一刻只量和特效有關的 */
+const FIRE: Case[] = [CASES[0], ['特效不分段', part(0)], [COLOR, slim], ['不抗鋸齒', msaa(0)]];
 export const probe = {
+  list: CASES,
   i: 0,
   at: '',
   out: [] as [string, string[]][],
@@ -97,12 +96,13 @@ export const probe = {
   start(at: string) {
     this.at = at;
     this.i = 0;
+    this.list = at === '轟炸' ? FIRE : CASES;
     WORLDKILN.hold = true; // 每種情況都畫同一刻
     this.out.push([at, []]);
   },
   /** 每幀量一種情況，全部量完回傳 true。一律用這個畫質的完整解析度量，每台才比得起來 */
   step() {
-    const c = CASES[this.i++];
+    const c = this.list[this.i++];
     if (!c) {
       WORLDKILN.hold = false;
       resize();

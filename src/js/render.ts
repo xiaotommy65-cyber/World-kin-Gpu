@@ -103,8 +103,14 @@ export const mapOpt = (mip = true) => ({
 
 export const _mq = new THREE.Quaternion(),
   NOLOOK = { con: 1.04, sat: 1.06 };
+const PHONE = matchMedia('(pointer:coarse)').matches;
 export const post = new (class {
   declare rt: RT;
+  /** 完整精度、不抗鋸齒的一張，實體用 4 位元組畫時特效疊在這裡。用到才會佔記憶體 */
+  declare full: RT;
+  /** 這一幀畫好的場景在哪一張，後製都從這裡讀 */
+  declare pic: RT;
+  declare copy: ShaderMat;
   declare mips: RT;
   declare down: ShaderMat;
   declare up: ShaderMat;
@@ -121,11 +127,13 @@ export const post = new (class {
   /** 合併抗鋸齒之前先丟掉深度，合併完再丟掉大圖。順序很重要：手機的顯示卡一開始合併，就會把還留著的東西全寫回記憶體。
       關掉只為了比較（lab.ts），畫面一樣 */
   toss = true;
-  /** 場景的色彩每點 4 位元組（平常 8），只給一鍵測試比較，沒有採用：手機每張省 2.6～3.8 毫秒，平靜的畫面幾乎一樣，
-      但特效一層層疊上去時誤差會累積，轟炸中有四分之一的點差到 3／255 以上，最多 22 */
+  /** 手機：實體（星球、星空、機體）的色彩每點用 4 位元組畫，平常是 8。真手機每張省 5～6 毫秒，畫面差不到看得出來。
+      特效一層層疊上去時誤差會累積（轟炸中最多差 22／255），所以特效一定畫在完整精度的 full 上，見 split。
+      座艙時不能分兩段，整張改回完整精度；極致畫質也不用 */
+  slim = PHONE && !GFX.real;
+  /** 現在的 rt 是不是 4 位元組的 */
   thin = false;
   thinner(on: boolean) {
-    if (on && !renderer.extensions.has('EXT_color_buffer_float')) return;
     this.thin = on;
     const r = this.rt as unknown as THREE.WebGLRenderTarget;
     r.dispose();
@@ -150,9 +158,8 @@ export const post = new (class {
      這是一個什麼都不畫的物件，排在特效前面，輪到它時換畫布，所以繪圖順序完全不變。 */
   fold = new THREE.Mesh(new THREE.BufferGeometry());
   folding = false;
-  /** 0 不分段；1 有特效時才分；2 一定分（一鍵測試量成本用）。
-      手機的顯示卡在晶片裡就把抗鋸齒做完了，中途合併反而可能更貴，還沒有真機數據，先不開 */
-  part = matchMedia('(pointer:coarse)').matches ? 0 : 1;
+  /** 0 不分段；1 有特效時才分；2 一定分（一鍵測試量成本用） */
+  part = 1;
   split() {
     const gl = renderer.getContext() as WebGL2RenderingContext,
       { width: w, height: h } = this.rt,
@@ -164,6 +171,16 @@ export const post = new (class {
     gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, P.__webglFramebuffer);
     this.folding = true;
+    if (!this.thin) return;
+    // 實體是 4 位元組的：抄到完整精度的那張，深度也帶過去，特效從這裡開始疊
+    renderer.setRenderTarget(this.full);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, P.__webglFramebuffer);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, (renderer.properties as any).get(this.full).__webglFramebuffer);
+    this.copy.uniforms.t.value = this.rt.texture;
+    blit(this.copy, this.full, 0, true);
+    this.pic = this.full;
   }
   /** 把抗鋸齒的大圖合併成一般的圖 */
   merge() {
@@ -189,6 +206,12 @@ export const post = new (class {
       samples: GFX.msaa,
       resolveDepthBuffer: false,
     });
+    this.pic = this.rt;
+    this.full = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+    this.copy = pass(
+      'precision highp float;uniform sampler2D t;void main(){gl_FragColor=vec4(texelFetch(t,ivec2(gl_FragCoord.xy),0).rgb,1.);}',
+      { t: { value: null } },
+    );
     this.mips = [0, 1, 2, 3, 4, 5].map(() => new THREE.WebGLRenderTarget(4, 4, hf)) as any;
     this.down = pass(
       `precision highp float;varying vec2 vUv;uniform sampler2D t;uniform vec2 px;uniform float th;
@@ -270,21 +293,25 @@ export const post = new (class {
     this.upx.uniforms.uPx.value.set(1 / w, 1 / h);
     this.upx.uniforms.uSz.value.set(w, h);
     this.rt.setSize(w, h);
+    this.full.setSize(w, h);
     (this.mips as any).forEach((m: any, i: number) => m.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1))));
     this.comp.uniforms.uAsp.value = w / h;
     this.comp.uniforms.uPx.value.set(1 / w, 1 / h);
   }
   render(scene: any, cam: any, rd = 0) {
     this.mark('場景');
+    const x = renderer.extensions,
+      own = this.rt.samples > 0 && !x.has('WEBGL_multisampled_render_to_texture'),
+      slim = this.slim && own && !this.over.k && x.has('EXT_color_buffer_float');
+    if (slim !== this.thin) this.thinner(slim);
+    this.pic = this.rt;
     renderer.setRenderTarget(this.rt);
     renderer.clear();
     this.folding = false;
-    this.fold.visible =
-      !this.over.k && this.rt.samples > 0 && (this.part > 1 || (this.part > 0 && this.soft.some(m => m.visible)));
+    this.fold.visible = own && !this.over.k && (this.part > 1 || (this.part > 0 && this.soft.some(m => m.visible)));
     if (this.fold.visible) this.fold.material = this.soft[0].material; // 借現成的材質，不必多編一支
     // Three.js 每畫一趟就把抗鋸齒的大圖整張合併一次。samples 暫時設 0 讓它不要做，全部畫完（座艙要三趟）再自己合併
-    const samples = this.rt.samples,
-      own = samples > 0 && !renderer.extensions.has('WEBGL_multisampled_render_to_texture');
+    const samples = this.rt.samples;
     if (own) this.rt.samples = 0;
     if (this.over.k > 0) {
       this.over.prep(cam);
@@ -292,10 +319,14 @@ export const post = new (class {
       this.over.draw();
     } else renderer.render(scene, cam);
     this.rt.samples = samples;
-    if (own && !this.folding) this.merge();
+    if (this.folding) {
+      // 特效也畫完了，深度不必寫回記憶體
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
+    } else if (own) this.merge();
     this.lens(cam);
     this.mark('光暈');
-    let src = this.rt;
+    let src = this.pic;
     const D = this.down.uniforms,
       U = this.up.uniforms;
     (this.mips as any).forEach((m: any, i: any) => {
@@ -314,10 +345,10 @@ export const post = new (class {
     }
     this.mark('調色與放大');
     const C = this.comp.uniforms;
-    C.t.value = this.rt.texture;
+    C.t.value = this.pic.texture;
     C.b.value = (this.mips as any)[0].texture;
     const M = this.meter.uniforms;
-    M.t.value = this.rt.texture;
+    M.t.value = this.pic.texture;
     M.uPrev.value = (this.eye as any)[this.ei].texture;
     M.uRate.value = this.fresh ? 1 : 1 - Math.exp(-rd * 1.5);
     this.fresh = false;

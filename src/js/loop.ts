@@ -35,7 +35,8 @@ import { models } from './models';
 import { music } from './music';
 import { sfx } from './sound';
 import { ruin } from './ruin';
-import { aim, fire, hitAt, input, mid, pause, reticle, thrust } from './input';
+import { belt } from './belt';
+import { aim, aimAt, fire, hitAt, input, mid, pause, reticle, thrust } from './input';
 import { hud } from './hud';
 import { TALL, ui } from './ui';
 import { guide } from './guide';
@@ -345,7 +346,7 @@ export function advance(rd: number) {
           : input.over && !input.touch
             ? hitAt(input.x, input.y)
             : null;
-  aim.tick(rd, fly, h || foes.lock);
+  aim.tick(rd, fly, h || foes.lock || belt.under(...(aimAt() as [number, number])));
   thrust.tick(rd);
   mark.tick(rd);
   reticle.visible = !!h && !(fly && flight.low > 0.6) && !shot.play;

@@ -8,20 +8,21 @@ import * as Sim from '../sim/index';
 import { ARMS } from '../data/arms';
 import { CALM, PI, TUNE, V3, clamp, lerp, rnd, rvec, sstep } from './core';
 import { game } from './state';
-import { K, fx, parts, toLocal, toWorld } from './fx';
+import { K, fx, parts, toWorld } from './fx';
 import { rig } from './universe';
 import { moves } from './moves';
 import { entities, range } from './range';
 import { ship } from './ship';
 import { blade } from './blade';
-import { foes, whereIs } from './foes';
+import { foes } from './foes';
 import { ink } from './ink';
 import { P, plasma } from './plasma';
 import { RACK } from './rack';
 import { eye, post } from './render';
 import { sfx } from './sound';
 import { WEAPONS } from './weapons';
-import { aimAt, hitAt, input } from './input';
+import { aimAt, input } from './input';
+import { target } from './target';
 import { shot } from './shot';
 import { vfx } from './vfx';
 
@@ -119,12 +120,7 @@ export const rift = new (class {
   }
   /** 裂谷從哪裡開始：準心指著的東西 */
   private aim(): any {
-    const f = foes.find(input.x, input.y),
-      h = f ? whereIs(f) : hitAt(...(aimAt() as [number, number]));
-    if (!h) return null;
-    const n: any = toLocal(h);
-    if (f) n.foe = f;
-    return n;
+    return target(1, 0, aimAt() as [number, number]);
   }
   update(dt: number, rd: number) {
     const live = dt > 0 && fx.stop <= 0; // 暫停與停格時不蓄力
@@ -142,7 +138,7 @@ export const rift = new (class {
     if (this.on && live) this.charge(rd);
   }
   private fit() {
-    return game.mode === 'play' && ship.stun <= 0 && !blade.act && ['orbit', 'flight'].includes(rig.mode);
+    return range.ok && ship.stun <= 0 && !blade.act && ['orbit', 'flight'].includes(rig.mode);
   }
   private charge(rd: number) {
     const was = this.lv;
@@ -245,12 +241,12 @@ export const rift = new (class {
     emit('rift.split', { e, n: hit.length, ground: o.ground });
     const at = o.ground
       ? toWorld(_p.copy(o.arms[0][0] as any)).clone()
-      : new V3().copy((hit[0]?.w || new V3().copy(S.eye as any).addScaledVector(S.d as any, 3)) as any);
+      : new V3().copy(((hit[0] || o.rocks[0])?.w || new V3().copy(S.eye as any).addScaledVector(S.d as any, 3)) as any);
     if (full) ink.fire(at);
     if (full) shot.to('rift', 'fly', at);
     else if (shot.id === 'rift') shot.end();
     // 線上的敵人：各自沿著線的方向濺開
-    hit.slice(0, 8).forEach((f, i) => {
+    [...hit, ...o.rocks].slice(0, 8).forEach((f, i) => {
       const p = new V3().copy(f.c || f.w),
         s = f.c ? f.R * 1.2 : foes.a * (0.5 + 0.12 * e);
       if (i < 5 && vfx.room()) vfx.play('riftHit', () => ({ p, d: S.x as any, s }));

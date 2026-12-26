@@ -24,7 +24,7 @@ const js = {
   universe: 'camera universe seed course exotic wards lean save flight pulse',
   'course nav': 'course wards pulse universe fit',
   'map trace': 'universe course phone touch fit',
-  belt: 'exotic lean',
+  belt: 'exotic space lean',
   comet: 'exotic lean photo course',
   tracks: 'wards lean render',
   // 機體
@@ -67,7 +67,8 @@ const js = {
   'music stream': 'music models files',
   'feel radio haptics': 'feel react fingers',
   // 操作與介面
-  input: 'view flight latch weapons thumbs fingers rack fit',
+  input: 'view flight latch weapons space thumbs fingers rack fit',
+  target: 'space weapons lance grapple rift fist arc lean',
   touch: 'touch thumbs fingers phone latch',
   gyro: 'gyro photo',
   'keys forge': 'touch phone thumbs fingers lance menu',
@@ -91,7 +92,8 @@ const sim = {
   shots: 'weapons arsenal rack foes',
   'crater carve damage pack': 'weapons collapse arsenal save render',
   'planet-type events check': 'react seed collapse',
-  foes: 'foes fort latch',
+  foes: 'foes fort latch space',
+  mark: 'space weapons grapple rift fist arc',
   fort: 'fort foes',
   erode: 'wear render',
   galaxy: 'seed universe exotic wards course',

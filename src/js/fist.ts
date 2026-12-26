@@ -8,22 +8,23 @@ import * as Sim from '../sim/index';
 import { CALM, PI, V3, clamp, lerp, rnd, rvec, sstep } from './core';
 import { game } from './state';
 import { hud } from './hud';
-import { K, fx, parts, toLocal, toWorld } from './fx';
+import { K, fx, parts, toWorld } from './fx';
 import { camera, eye } from './render';
 import { rig } from './universe';
 import { moves, soon } from './moves';
-import { nearK, range } from './range';
+import { entities, nearK, range } from './range';
 import { ship } from './ship';
 import { cockpit } from './cockpit';
 import { blade } from './blade';
-import { foes, whereIs } from './foes';
+import { foes } from './foes';
 import { ink } from './ink';
 import { plasmaC } from './plasma';
 import { METAL } from './metal';
 import { sfx } from './sound';
 import { tap } from './haptics';
 import { WEAPONS } from './weapons';
-import { hitAt, input, ray } from './input';
+import { input, ray } from './input';
+import { target } from './target';
 import { vfx } from './vfx';
 
 /** 這個名字現在播的是錄音，不是合成的頂替音 */
@@ -95,12 +96,7 @@ export const fist = new (class extends Sim.Knuckle {
     return this.on || !!this.p || (!!this.g && !this.g.held) || this.cd > 0 || !!blade.act;
   }
   aim(): any {
-    const f = foes.find(input.x, input.y),
-      h = f ? whereIs(f) : hitAt(input.x, input.y);
-    if (!h) return null;
-    const n: any = toLocal(h);
-    if (f) n.foe = f;
-    return n;
+    return target(1, 0);
   }
   override begin() {
     if (!ship.mech || ship.m < 1) {
@@ -201,6 +197,7 @@ export const fist = new (class extends Sim.Knuckle {
             else this.star('fistHit', w, (0.35 + 0.12 * e) * nearK(w as any), 1, true);
             if (full) ink.fire(w);
           },
+          gust: (o, far) => this.gust(o, far, e),
           thru: n => {
             const p = new V3().copy(toWorld(n) as any);
             vfx.play('fistHit', () => ({ p, d: p, s: 0.8 * nearK(p) }));
@@ -227,6 +224,34 @@ export const fist = new (class extends Sim.Knuckle {
       }));
     }
   }
+  /** 蓄了力卻沒打到東西：一圈圈拳風往前推出去，越推越開 */
+  private gust(o: Sim.Punch, far: number, e: number) {
+    const from = new V3().copy(o.T as any),
+      d = new V3().copy(o.dir as any);
+    emit('fist.hit', { e, foe: true });
+    this.star('fistHit', from, (0.45 + 0.15 * e) * foes.a);
+    for (let i = 0; i <= Math.floor(e + 1e-6); i++) {
+      let t = -0.06 * i;
+      entities.push((dt: number) => {
+        const was = t;
+        t += dt;
+        if (was <= 0 && t > 0) {
+          const t0 = t;
+          vfx.play('fistAir', () => ({
+            p: _p
+              .clone()
+              .copy(from)
+              .addScaledVector(d, far * sstep(0, 0.3, t - t0) * (0.85 - 0.12 * i)),
+            d,
+            s: (1.6 + 1.1 * e + 2.4 * sstep(0, 0.3, t - t0)) * foes.a,
+          }));
+        }
+        return t < 0.4;
+      });
+    }
+    foes.sparks(from, 20 + 16 * e, ICE);
+    fx.punch(0.3 + 0.16 * e, 0.03, 0.04);
+  }
   /** 在 w 播一次特效，方向是出拳的方向；up 是打在地面，往外噴 */
   private star(id: 'fistHit' | 'fistGrab', w: any, s: number, k = 1, up = false) {
     const p = new V3().copy(w),
@@ -248,7 +273,7 @@ export const fist = new (class extends Sim.Knuckle {
     const have = WEAPONS[game.weapon].id === 'fist',
       ok =
         have &&
-        game.mode === 'play' &&
+        range.ok &&
         !(ship.stun > 0) &&
         !blade.act &&
         ship.mech &&
@@ -273,7 +298,7 @@ export const fist = new (class extends Sim.Knuckle {
         if (!quick) this.punch(e);
         else if (!this.g?.crush()) {
           const n = this.aim();
-          if (n?.foe) this.grab(n);
+          if (n?.foe && !n.foe.D.mark) this.grab(n);
           else this.punch(0);
         }
       }

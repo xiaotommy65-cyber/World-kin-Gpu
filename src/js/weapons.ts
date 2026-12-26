@@ -111,16 +111,18 @@ export const missiles = {
     launch('missile');
   },
   trail(o: any) {
-    const g = lerp(0.4, 1, sstep(0, 0.45, o.x)),
-      c = Math.min(8, Math.ceil(o.p.distanceTo(o.l) / 0.028));
+    // 追空中的目標時都在眼前打轉，尾焰跟著機體縮小，低空才不會糊滿畫面
+    const z = o.fw ? clamp(foes.a, 0.08, 1) : 1,
+      g = lerp(0.4, 1, sstep(0, 0.45, o.x)) * z,
+      c = Math.min(8, Math.ceil(o.p.distanceTo(o.l) / (0.028 * z)));
     for (let k = 0; k < c; k++) {
       const f = k / c,
         X = lerp(o.l.x, o.p.x, f),
         Y = lerp(o.l.y, o.p.y, f),
         Z = lerp(o.l.z, o.p.z, f),
         drift = (v: number) => [rnd(-v, v), rnd(-v, v), rnd(-v, v)] as [any, any, any];
-      parts.emit(K.FIRE, X, Y, Z, ...drift(0.03), rnd(0.14, 0.3), rnd(0.012, 0.02) * g, 3.4, 1.9, 0.7);
-      if (k % 2) parts.emit(K.SMOKE, X, Y, Z, ...drift(0.02), rnd(0.5, 1.1), rnd(0.012, 0.02) * g, 0.12, 0.115, 0.11);
+      parts.emit(K.FIRE, X, Y, Z, ...drift(0.03 * z), rnd(0.14, 0.3), rnd(0.012, 0.02) * g, 3.4, 1.9, 0.7);
+      if (k % 2) parts.emit(K.SMOKE, X, Y, Z, ...drift(0.02 * z), rnd(0.5, 1.1), rnd(0.012, 0.02) * g, 0.12, 0.115, 0.11);
     }
   },
   update(dt: number) {

@@ -148,7 +148,7 @@ const gun = {
   // 命中時的演出
   hit: (big: any) => (w: any, o: any) => {
     if (o.f) {
-      if (o.live) foes.sparks(w, big ? 9 : 3);
+      if (o.live && (o.f.rock || !o.f.D.mark)) foes.sparks(w, big ? 9 : 3);
       return;
     }
     spit(w, big ? ARMS.gatling.hot.r : ARMS.gatling.round.r);
@@ -165,7 +165,7 @@ export function gatling(n: any) {
   const G = gun.logic,
     z = ship.rs,
     e = new V3(1, 0, 0).applyQuaternion(ship.g.quaternion),
-    { A, big } = G.fire(n, n.foe || foes.find(input.x, input.y, 1.7), e, gun.hit);
+    { A, big } = G.fire(n, (!n.foe?.D.mark && n.foe) || foes.find(input.x, input.y, 1.7) || n.foe, e, gun.hit);
   hold(gun.run);
   hold(tracers.run);
   ship.ch = Math.max(ship.ch, 0.3);
@@ -495,7 +495,7 @@ export function flare(n: any) {
       a = foes.a;
     if (F) {
       // 電弧跳到旁邊的敵人身上
-      for (const e of foes.list)
+      for (const e of foes.all)
         if (e !== o.prey && e.w.distanceTo(w) < ARMS.flare.foe.near * a && Math.random() < dt * 30) {
           _s.lerpVectors(w, e.w as any, Math.random()).add(rvec(0.05 * a));
           parts.emit(K.MOTE, _s.x, _s.y, _s.z, 0, 0, 0, rnd(0.1, 0.25), 0.014 * a, 3.6, 1.7, 0.5);

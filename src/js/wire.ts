@@ -54,13 +54,17 @@ const live: ConstructorParameters<typeof Sim.Range>[0] = {
     return foes;
   },
   get ok() {
-    return game.mode === 'play';
+    // 星際空間、炸掉的星球旁邊：飛行中一樣能開火，只是沒有地面可以打
+    return game.mode === 'play' || (['void', 'dead'].includes(game.mode) && rig.mode === 'flight');
   },
   get free() {
-    return game.mode === 'play' && rig.mode !== 'warp';
+    return range.ok && rig.mode !== 'warp';
+  },
+  get home() {
+    return game.mode === 'play' ? univ.focus : game.mode;
   },
   get planet() {
-    return !!univ.focus;
+    return !!univ.focus && game.mode !== 'void' && game.mode !== 'dead';
   },
   get flying() {
     return rig.mode === 'flight';

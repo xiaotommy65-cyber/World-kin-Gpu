@@ -51,6 +51,11 @@ function cross(R: Range, S: Plane, span: number, o: Foe) {
 }
 /** 線上有誰。span 是線往兩邊各張開多少弧度 */
 export const onLine = (R: Range, S: Plane, span: number): Foe[] => R.foes.list.filter(o => cross(R, S, span, o) >= 0);
+/** 線上的太空石頭，由近到遠 */
+const stones = (R: Range, S: Plane, span: number) =>
+  R.foes.rocks
+    .filter(o => R.foes.near(o, S.eye) < ARMS.rift.foe.rock && cross(R, S, span, o) >= 0)
+    .sort((a, b) => R.foes.near(a, S.eye) - R.foes.near(b, S.eye));
 /** 自動轉到能壓到最多敵人的角度。a 是現在的角度，差不多好的話就不換；一架都壓不到就回傳 null */
 export function lean(R: Range, eye: P3, d: P3, up: P3, a: number, span: number): number | null {
   const S = plane(eye, d, up, 0),
@@ -101,6 +106,8 @@ export class Rift extends Strike {
   x = 0;
   /** 收刀那一刻線上的人：之後飛開也躲不掉 */
   marks: Foe[];
+  /** 線上的太空石頭：一起裂開，但不算敵人 */
+  rocks: Foe[] = [];
   /** 裂谷（星球座標），從準心往兩邊；沒切到星球就是空的 */
   arms: [Vec3[], Vec3[]] = [[], []];
   /** 等多久才裂開 */
@@ -215,13 +222,15 @@ export class Rift extends Strike {
   private split() {
     const { foes } = this.R;
     this.marks = [...new Set([...this.marks, ...onLine(this.R, this.plane(), this.span)])].filter(o => foes.live(o));
+    this.rocks = stones(this.R, this.plane(), this.span);
     this.show.split?.(this, this.marks);
   }
   /** 線上的敵人先錯開、再一次全炸，才看得到是被切開的 */
   private fell() {
     const { foes } = this.R,
       T = ARMS.rift.foe;
-    for (const o of this.marks) if (foes.live(o)) foes.hurt(o, this.e > 0 ? T.hurt + T.more * this.e : T.flick, true);
+    for (const o of [...this.marks, ...this.rocks])
+      if (foes.live(o)) foes.hurt(o, this.e > 0 ? T.hurt + T.more * this.e : T.flick, true);
   }
   private carve() {
     const { R } = this,

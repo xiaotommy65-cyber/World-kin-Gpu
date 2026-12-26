@@ -6,7 +6,7 @@ import { $, PLANETS, typeOf } from './core';
 import { bakeMat, camera, canvas, post, quad, renderer, scene } from './render';
 import { air, detail, skins } from './planet';
 import { store } from './store';
-import { EXO, far, rig, skyBake, stars, systemOf, univ } from './universe';
+import { EXO, far, heaven, rig, skyBake, stars, systemOf, univ } from './universe';
 import { ui } from './ui';
 import { map } from './map';
 import { ship } from './ship';
@@ -81,7 +81,20 @@ export const gpu = {
   async first(p: any) {
     if (!this.side) return;
     const q = (m: any) => new THREE.Mesh(quad.geometry, m),
-      L = [detail.m, air.m, air.v, air.h, air.b, skyBake, post.down, post.up, post.meter, post.comp, post.upx].map(q);
+      L = [
+        detail.m,
+        air.m,
+        air.v,
+        air.h,
+        air.b,
+        skyBake,
+        heaven.m,
+        post.down,
+        post.up,
+        post.meter,
+        post.comp,
+        post.upx,
+      ].map(q);
     for (const k of [0, 1, 2, 3]) L.push(q(bakeMat(typeOf(p).surface, k)));
     L.push(far.mesh as any);
     scene.traverseVisible(o => (o as any).material && L.push(o as any));

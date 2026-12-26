@@ -31,6 +31,7 @@ import {
   kepler,
   niceDir,
   rig,
+  heaven,
   skyJob,
   stars,
   systemOf,
@@ -39,6 +40,7 @@ import {
 } from './universe';
 import { belt } from './belt';
 import { city } from './city';
+import { drift } from './drift';
 import { comet } from './comet';
 import { moves, soon } from './moves';
 import { motion } from './motion';
@@ -143,6 +145,7 @@ cockpit.set(store.s.fpv as number);
   camera.position.copy(niceDir(p)).multiplyScalar(fit(p));
   if (!m) univ.aim(univ.planets[0]); // 新遊戲先帶去熔岩星；之後由領航決定
   univ.update(0, 0);
+  heaven.bake();
   skyJob.update(univ.gal, 0, true);
 }
 await ui.worn; // 介面的材質圖換好了才掀開
@@ -289,6 +292,7 @@ window.WORLDKILN = {
   systems,
   info,
   belt,
+  drift,
   comet,
   ODD,
   kepler,

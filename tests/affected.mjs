@@ -25,6 +25,7 @@ const js = {
   'course nav': 'course wards pulse universe fit',
   'map trace': 'universe course phone touch fit',
   belt: 'exotic lean',
+  drift: 'exotic lean flight',
   comet: 'exotic lean photo course',
   tracks: 'wards lean render',
   // 機體
@@ -142,7 +143,7 @@ const shaders = {
   'lib-air lib-noise lib-ramp lib-sky lib-grain': LOOK + ' photo wards',
   'swarm': LOOK + ' collapse lean',
   dof: 'cine render',
-  'comet lib-nebula': LOOK + ' photo',
+  'comet lib-nebula lib-heaven': LOOK + ' photo',
   'lib-metal ship prop': LOOK + ' ship mecha models lean',
   'lib-plasma plasma': LOOK + ' lance lean',
   foe: LOOK + ' foes fort models',
@@ -154,7 +155,7 @@ const shaders = {
   ruin: LOOK + ' collapse',
   cockpit: LOOK + ' flight helm',
   helm: 'helm',
-  'accretion air-bake atmosphere bake blackhole clouds detail dwarf gate limb magnetar meter particle planet post-final puff pulsar ring sky-bake sky stars sun-glow sun upscale': LOOK,
+  'accretion air-bake atmosphere bake blackhole clouds detail dwarf gate limb magnetar meter particle planet post-final puff pulsar ring sky-bake sky-detail sky stars sun-glow sun upscale': LOOK,
 };
 const table = new Map();
 const add = (o, name) => { for (const [k, v] of Object.entries(o)) for (const f of k.split(' ')) for (const p of name(f)) table.set(p, v); };

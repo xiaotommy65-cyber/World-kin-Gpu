@@ -7,6 +7,7 @@ import * as Sim from '../sim/index';
 import { CALM, GFX, PI, QUALITY, TAU, TUNE, V3, clamp, lerp, prng, sstep, typeOf } from './core';
 import { game } from './state';
 import { AB, NOISE, STREAK } from './glsl';
+import { drift } from './drift';
 import { GLOW, SUN, bake, blit, camera, mapOpt, mapRT, orbit, pass, post, renderer, scene, setStage } from './render';
 import { U, air, body, detail, ring, ringMat, ringU, scars, surf, land, vec4s, world } from './planet';
 import { CZ, quadGeo, starU, sunF, sunLight, sunT, viewU } from './space';
@@ -42,6 +43,7 @@ import FAR_PLANET_FRAG from '../shaders/far-planet.frag';
 import MAGNETAR_FRAG from '../shaders/magnetar.frag';
 import PULSAR_FRAG from '../shaders/pulsar.frag';
 import SKY_BAKE_FRAG from '../shaders/sky-bake.frag';
+import SKY_DETAIL_FRAG from '../shaders/sky-detail.frag';
 import SKY_FRAG from '../shaders/sky.frag';
 import STARS_VERT from '../shaders/stars.vert';
 import SUN_GLOW_FRAG from '../shaders/sun-glow.frag';
@@ -319,6 +321,8 @@ void main(){int l=int(aA.w+.5);vec3 r=fract(aA.xyz-uO[l])-.5;float D=length(r),k
       s = Math.log(Math.max(sp, 1e-3)) / Math.log(8) + 0.35,
       i = Math.floor(s),
       f = s - i;
+    // 貼著星球飛時已經有風的線條，太空塵會變成一根根長針，收掉
+    const near = univ.focus ? 0.1 + 0.9 * sstep(0.4, 4, camera.position.length() - 1) : 1;
     for (let k = 0; k < 2; k++) {
       const box = 8 ** (i + k),
         slot = (((i + k) % 2) + 2) % 2,
@@ -331,7 +335,7 @@ void main(){int l=int(aA.w+.5);vec3 r=fract(aA.xyz-uO[l])-.5;float D=length(r),k
       o.set(o.x - Math.floor(o.x), o.y - Math.floor(o.y), o.z - Math.floor(o.z));
       this.u.uO.value[slot].copy(o);
       this.u.uS.value[slot].copy(v).multiplyScalar(1 / 40 / box);
-      this.u.uAl.value[slot] = (k ? f : 1 - f) * sstep(0.02, 0.4, sp);
+      this.u.uAl.value[slot] = (k ? f : 1 - f) * sstep(0.02, 0.4, sp) * near;
     }
   }
 })();
@@ -360,13 +364,38 @@ export const skyBake = pass(
   },
   { defines: { BAKE: 1 } },
 );
-export const skyU = { ...viewU, t0: { value: skies[0].texture }, t1: { value: skies[1].texture }, uMix: { value: 0 } };
+/* 天空的細節圖：六面、方向固定，開場烤一次。底圖跟著飛船的位置重烤，只能做得很粗；細的部分全部放在這裡 */
+export const heaven = {
+  rt: new THREE.WebGLCubeRenderTarget(GFX.star, {
+    depthBuffer: false,
+    generateMipmaps: true,
+    minFilter: THREE.LinearMipmapLinearFilter,
+    magFilter: THREE.LinearFilter,
+  }),
+  m: pass(SKY_DETAIL_FRAG, { uFace: { value: 0 }, uW: { value: W2G } }, { defines: { BAKE: 1 } }),
+  bake() {
+    const T = this.rt.texture;
+    for (let i = 0; i < 6; i++) {
+      T.generateMipmaps = i === 5; // 六面都畫完才縮小一次
+      this.m.uniforms.uFace.value = i;
+      blit(this.m, this.rt, i);
+    }
+    renderer.setRenderTarget(null);
+  },
+};
+export const skyU = {
+  ...viewU,
+  tK: { value: heaven.rt.texture },
+  uDeep: { value: 1 },
+  t0: { value: skies[0].texture },
+  t1: { value: skies[1].texture },
+  uMix: { value: 0 },
+};
 const sky = new THREE.Mesh(
   new THREE.SphereGeometry(1, 32, 16),
   new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
-    defines: GFX === QUALITY.low ? {} : { NEB: 1 },
     uniforms: skyU,
     vertexShader: `varying vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=p.xyww;}`,
     fragmentShader: SKY_FRAG,
@@ -389,7 +418,7 @@ export const skyJob = {
     this.row = 0;
     const L = Sim.nebulaeNear(g).slice(0, 3),
       u = skyBake.uniforms;
-    this.N = L.length ? 16 : 8;
+    this.N = (L.length ? 16 : 8) * Math.max(1, (SKYW / 1024) ** 2); // 每條的像素數固定，貼圖大就多分幾幀
     this.far = Math.min(
       150 + Math.abs(g.y) * 0.03,
       ...L.map(({ n, d }) => Math.max(n.R * 0.05, Math.abs(d - n.R) * 0.07)),
@@ -421,6 +450,7 @@ export const skyJob = {
     }
   },
   update(g: any, rd: number, all?: any) {
+    skyU.uDeep.value = TUNE.deep as any;
     if (this.fade < 1) {
       this.fade = Math.min(1, this.fade + rd * 5);
       skyU.uMix.value = this.cur ? this.fade : 1 - this.fade;
@@ -1008,6 +1038,7 @@ export const univ: UnivShape = {
       for (const _ of this.census(baked));
       city.p = null;
     }
+    heaven.bake();
     skyJob.row = -1;
     skyJob.at.set(1e9, 0, 0);
     skyJob.update(this.gal, 0, true);
@@ -1442,6 +1473,7 @@ export const univ: UnivShape = {
       ship.hotK = 0;
     }
     belt.update(dt);
+    drift.update(rd, dt);
     lane.update(rd);
     if (lane.a > 0.01 && !f) {
       su.uFd.value.set(0, 1, -0.3).applyQuaternion(camera.quaternion).normalize();

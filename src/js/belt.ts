@@ -437,7 +437,11 @@ export const belt = new (class {
     }
     F.visible = true;
     this.fu.uB.value.set(b.R, b.w, b.h, this.ang);
-    this.fu.uK.value = 1;
+    this.fu.uK.value =
+      0.4 +
+      0.6 *
+        sstep(1.6, 1, Math.hypot(rig.pos.x, rig.pos.z) / b.R) *
+        sstep(0.4, 1, Math.hypot(rig.pos.x, rig.pos.z) / b.R); // 離得遠時只是淡淡一條，不要像一排白點
     const s = this.spot;
     o.copy(s.pos).sub(rig.pos);
     const l = o.length() || 1;

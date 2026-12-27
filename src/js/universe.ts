@@ -1469,6 +1469,8 @@ export const univ: UnivShape = {
     if (!this.focus && cd < 58 && baked === c) this.setFocus(c);
     this.hang += rd;
     this.step();
+    // 最短的航程只有三秒多：幀數低時一幀做兩步，不然剩下的會擠在抵達那一幀，停一下
+    if (rd > 1 / 45 && rig.mode === 'warp' && rig.w.T < 4 && this.job?.big) this.step();
     const f = this.focus;
     if (f) camera.position.copy(R.pos).sub(f.pos).divideScalar(f.R);
     else camera.position.set(0, 0, 0);

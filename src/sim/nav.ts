@@ -40,6 +40,12 @@ export function footprints(been: Record<string, number>, planets: Iterable<strin
   for (const k of planets) L.add(k.slice(0, k.lastIndexOf('/')));
   return L;
 }
+/** 這個恆星系的城市是哪一版：1 是舊的，2 是沿著河長。去過或留下紀錄的永遠維持當時那一版，沒去過的才用新的 */
+export function cityEra(been: Record<string, number>, star: string, planets: Iterable<string>): 1 | 2 {
+  if (been[star]) return been[star] === 2 ? 2 : 1;
+  for (const k of planets) if (k.slice(0, k.lastIndexOf('/')) === star) return 1;
+  return 2;
+}
 const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 /** 哪幾對連在一起，以及最遠的兩顆相距多少光年 */
 export function realm(l: Spot[]): { links: [number, number][]; wide: number } {

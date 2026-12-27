@@ -44,11 +44,11 @@ export class ScarField extends Sim.CraterField {
     this.clear();
   }
   // 讀回 GPU 烘焙的雜訊與人口密度，分條帶做。ask 先請顯示卡準備，不停下來等；ok 變成 true 之後用 take 收下
-  ask(p: any, s: any, n: any) {
+  ask(p: any, s: any, n: any, er: any = null) {
     const h = DH / n;
     this.rb ||= mapRT(DW, DH, false);
     this.buf ||= new Uint8Array(DW * h * 4);
-    bake(this.rb, p, 3, s, n);
+    bake(this.rb, p, 3, s, n, 0, er, !!er);
     const r = { s, n, b: this.buf, ok: false };
     if (!this.rush)
       renderer.readRenderTargetPixelsAsync(this.rb, 0, s * h, DW, h, r.b).then(

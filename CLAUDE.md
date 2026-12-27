@@ -76,7 +76,7 @@
 - 遠方行星最多十二顆（行星八、伴星三），由 `far` 一起畫，`p.mesh` 只是記位置的空物件。改數量要連 `far-planet.frag`、`tracks.vert` 的陣列一起改。
 - 伴星（`p.host` 是它的巨行星）排在 `univ.planets` 最後面，`a`、`e`、`inc` 是相對於巨行星的：要位置用 `kepler()`，不要直接用 `orbitAt()`；要照順序列出來用 `Sim.tourOf()`。巨行星與伴星離得近，「最近的天體」可能不是腳下那顆，要問腳下用 `univ.held()`。
 
-- **地形沖刷**：河谷在 `sim/erode.ts` 算、`wear.ts` 排隊、`bake.frag` 的 `relief()` 畫。`eroder` 只准用加減乘除、`Math.floor`、`Math.sqrt`，否則不同裝置會長出不同的河；它的雜訊和 `lib-noise.glsl` 是同一條，兩邊要一起改。`bake.frag` 第 3 層（人口、傷痕用）不能讀沖刷結果。地表貼圖一律經過 `land.on`，坡度在雲圖的 B、A。
+- **地形沖刷**：河谷在 `sim/erode.ts` 算、`wear.ts` 排隊、`bake.frag` 的 `relief()` 畫。`eroder` 只准用加減乘除、`Math.floor`、`Math.sqrt`，否則不同裝置會長出不同的河；它的雜訊和 `lib-noise.glsl` 是同一條，兩邊要一起改。`bake.frag` 第 3 層的坑洞雜訊不能讀沖刷結果，人口只有沿河的城市（`banks()`）可以；改 `banks()` 會讓已經去過的新星球換一座城，要改就在 `nav.ts` 的 `cityEra` 加一版。地表貼圖一律經過 `land.on`，坡度在雲圖的 B、A。
 
 ## 坑：機體與動作
 - 星艦與機甲是同一個網格，骨頭數量在 `bones.ts`（著色器都讀它，手機上限約 46 根），編號寫在網格裡，不要重排，新的接在後面；機甲的零件一定排在星艦之後（`ship.cut`）。裝甲是閒的時候分段建的（`ship.idle()`），要用到完整造型先呼叫 `ship.arm()`。

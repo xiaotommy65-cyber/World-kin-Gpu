@@ -54,6 +54,7 @@ const bakeU = {
   tE: { value: null as any },
   uWear: { value: 0 },
   uCell: { value: 0.006 },
+  uRiv: { value: 0 },
   uHub: { value: Array.from({ length: HUBS }, () => new THREE.Vector4(0, 0, 0, 0)) },
   uCiv: { value: new V3() },
   uToneA: { value: new V3() },
@@ -67,11 +68,12 @@ export function bakeMat(t: any, k: any) {
   return (bakeMats[t + '.' + k] ||= pass(BAKE_FRAG, bakeU, { defines: { BAKE: 1, uType: t, uPass: k } }));
 }
 // 分條帶烘焙：s/n 指定第幾條，讓一張大貼圖分攤到多個影格
-// er：沖刷算好的六面圖，沒有就畫原本的地形（遠方小小的行星都是這樣）
-export function bake(rt: any, p: any, k: any, s = 0, n = 1, layer = 0, er: any = null) {
+// er：沖刷算好的六面圖，沒有就畫原本的地形（遠方小小的行星都是這樣）。river：城市沿著河長（只有第一次去的恆星系，見 universe.ts 的 riverside）
+export function bake(rt: any, p: any, k: any, s = 0, n = 1, layer = 0, er: any = null, river = false) {
   const u = bakeU;
   u.tE.value = er;
   u.uWear.value = er ? 1 : 0;
+  u.uRiv.value = er && river ? 1 : 0;
   if (er) u.uCell.value = PI / 2 / er.image[0].image.width;
   u.uSeed.value.set(...(p.seed as [number, number, number]));
   u.uTint.value.set(...(p.tint as [number, number, number]));

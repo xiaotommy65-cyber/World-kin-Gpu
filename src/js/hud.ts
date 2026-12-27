@@ -20,7 +20,9 @@ import { hush } from './hush';
 import { bay } from './bay';
 import { hand, pwa, stick, taps, wheel } from './touch';
 import { course } from './course';
-import { openDrone, openReplay } from './late';
+import { input } from './input';
+import { tap } from './haptics';
+import { late, openDrone, openReplay, snapView } from './late';
 import { trace } from './trace';
 
 export const fmt = (n: number) =>
@@ -47,6 +49,7 @@ interface HudShape {
   fan(): void;
   arm(i: any, silent?: any): void;
   time(t: any): void;
+  camera(): void;
   mute(): void;
   planet(): void;
   hit(): void;
@@ -76,6 +79,7 @@ export const hud: HudShape = {
     this.bar();
     ui.init();
     $('#bShot').onclick = () => openDrone();
+    this.camera();
     $('#bFilm').onclick = $('#reel').onclick = () => openReplay();
     foes.init();
     taps.init();
@@ -349,6 +353,44 @@ export const hud: HudShape = {
     if (t) this.lastT = t;
     sfx.pause(!t);
     document.querySelectorAll<any>('#time [data-t]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.t === t));
+  },
+  /** 機甲的拍照鍵：點一下拍眼前的風景；按住外圈繞滿就放出無人機，中途放開算拍照，滑出去算取消 */
+  camera() {
+    const b = $('#bCam');
+    let t = 0,
+      at = [0, 0];
+    const stop = () => {
+      clearTimeout(t);
+      t = 0;
+      b.classList.remove('lap');
+    };
+    b.addEventListener('pointerdown', (e: PointerEvent) => {
+      if (e.button > 0) return;
+      e.preventDefault();
+      input.touch = e.pointerType === 'touch';
+      late.drone.load().catch(() => {}); // 趁手指還沒放開先備好，快門才跟手
+      stop();
+      at = [e.clientX, e.clientY];
+      b.classList.add('lap');
+      t = +setTimeout(() => {
+        stop();
+        tap(24);
+        openDrone();
+      }, 440);
+    });
+    b.addEventListener('pointermove', (e: PointerEvent) => {
+      if (t && Math.hypot(e.clientX - at[0], e.clientY - at[1]) > 40) stop();
+    });
+    b.addEventListener('pointerup', () => {
+      if (!t) return;
+      stop();
+      snapView();
+    });
+    b.addEventListener('pointercancel', stop);
+    b.oncontextmenu = (e: Event) => e.preventDefault();
+    b.onclick = (e: MouseEvent) => {
+      if (!e.detail) snapView();
+    };
   },
   mute() {
     const m = $('#mute'),

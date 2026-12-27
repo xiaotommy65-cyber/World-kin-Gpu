@@ -31,6 +31,8 @@ export interface PlanetType {
   lava?: number;
   /** 雨水（或熔岩、冰河）怎麼刻地形，欄位在 sim/erode.ts。沒寫就不沖刷；只有地表畫法 0、1、2、3、5 看得懂 */
   wear?: Wear;
+  /** 城市沿著河長。只用在沒去過的恆星系 */
+  banks?: boolean;
   /** 半徑（地球＝1）、人口 */
   R: Span;
   pop: Span;

@@ -129,6 +129,11 @@ export const kepler = (p: any, t: number): V3 => {
   return p.pos.copy(Sim.placeAt(p, t));
 };
 
+/** 這顆星球的城市要不要沿著河長。網址 ?river=0、1 強制，拍照與比較用 */
+const riverside = (p: any): boolean =>
+  !!typeOf(p).banks &&
+  (Q.has('river') ? Q.get('river') === '1' : Sim.cityEra(store.s.been, p.star.id, store.pl.keys()) === 2);
+
 /* 恆星場：每層一段實例緩衝；速度越快，小尺度層淡出（速度 LOD）；光行差與都卜勒在頂點著色器計算 */
 export const stars = new (class {
   declare L: any;
@@ -989,7 +994,7 @@ export const univ: UnivShape = {
     for (let k = 0; k < 3; k++) {
       const c = n * (er ? (GFX.map === 4096 ? [4, 2, 4] : [2, 1, 4]) : GFX.map === 4096 ? [2, 2, 1] : [1, 1, 1])[k]; // 坡度要把高度算三次；大張的切細一點，每一幀的工作量才和小張的差不多
       for (let s = 0; s < c; s++) {
-        bake(L[k], p, k, s, c, 0, er);
+        bake(L[k], p, k, s, c, 0, er, riverside(p));
         yield;
       }
     }
@@ -1002,6 +1007,11 @@ export const univ: UnivShape = {
       this.relief();
     }
     land.trim();
+    // 燈火換到河邊了，住人的地方與樓房也要跟著換
+    if (baked === p && riverside(p)) {
+      yield* this.census(p);
+      city.p = null;
+    }
   },
   relief() {
     U.uWear.value = washed ? RELIEF : 0;
@@ -1010,9 +1020,10 @@ export const univ: UnivShape = {
   *census(p) {
     let sum = 0,
       left = 190; // 十六條一共最多等幾幀，再久就會拖到抵達
+    const er = washed === p && riverside(p) ? wear.of(p) : null; // 和地表的燈火照同一份河
     scars.torn = false;
     for (let s = 0; s < 16; s++) {
-      const r = scars.ask(p, s, 16);
+      const r = scars.ask(p, s, 16, er);
       for (let i = 0; i < 40 && left > 0 && !r.ok && !scars.rush; i++, left--) yield; // 通常一兩幀就好；真的沒回音才當場讀，那會停下來等顯示卡做完手上所有的事
       sum += scars.take(r);
       yield;
@@ -1078,7 +1089,8 @@ export const univ: UnivShape = {
     far.big.p = null;
     const B: any = baked;
     if (B?.host) for (const _ of far.close(B.host));
-    if (baked) for (let k = 0; k < 3; k++) bake(land.on[k], baked, k, 0, 1, 0, washed ? wear.of(baked) : null);
+    if (baked)
+      for (let k = 0; k < 3; k++) bake(land.on[k], baked, k, 0, 1, 0, washed ? wear.of(baked) : null, riverside(baked));
     // 讀人口分布時顯示卡剛好不在，讀到的是空的，要重讀
     if (baked && scars.torn) {
       scars.rush = true;
@@ -1099,7 +1111,7 @@ export const univ: UnivShape = {
     this.settle();
     this.focus = p;
     if (this.target === p) this.picked = false;
-    store.s.been[p.star.id] = 1;
+    store.s.been[p.star.id] = Sim.cityEra(store.s.been, p.star.id, store.pl.keys());
     game.planet = p;
     reach();
     surf.load(p.st);

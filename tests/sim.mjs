@@ -302,6 +302,9 @@ const battle = (p, integrity, on, tick, sec) => { const pilot = new Sim.Pilot(),
   const f = Sim.footprints({ home: 1, '0:1:0:2:3': 1 }, ['home/0', 'home/6', '2:-4:0:9:1/2']), at = (x, z = 0) => ({ x, y: 0, z }), r = Sim.realm([at(0), at(10), at(100)]), h = Sim.heaps([at(0), at(10), at(100)], 30);
   ok([...f].join() === 'home,0:1:0:2:3,2:-4:0:9:1' && r.links.join() === '0,1' && r.wide === 100 && h.length === 2 && h[0].n === 2 && h[0].x === 5 && h[1].n === 1 && !Sim.realm([]).wide, '銀河足跡：代號、連線、最遠距離與分堆都對', `${h.length} 堆`);
 }
+{ // 城市沿著河長只用在沒去過的恆星系
+  const f = Sim.cityEra;
+  ok(f({}, 'a', []) === 2 && f({ a: 1 }, 'a', []) === 1 && f({ a: 2 }, 'a', ['a/0']) === 2 && f({}, 'a', ['a/3']) === 1 && f({}, '2:-4', ['2:-4:1/3']) === 2, '城市的版本：去過的、有紀錄的維持當時那一版'); }
 { // 統計存兩份：挑哪一份
   const f = Sim.pickMeta, A = { v: 2, w: 5 }, B = { v: 2, w: 9 }, old = { v: 2 };
   ok(f(A, B) === B && f(B, A) === B && f(A, undefined) === A && f(null, A) === A && f({ v: 2, w: 5 }, A) !== A && f(old, B) === old && f(null, null) === null, '兩份統計挑新的；讀不懂就用另一份；沒有時間的舊存檔以主要那份為準'); }

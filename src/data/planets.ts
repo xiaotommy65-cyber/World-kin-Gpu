@@ -17,6 +17,7 @@ export const PLANETS: PlanetType[] = [
     town: ['colony'],
     cloud: 1,
     wear: { cut: 1, soft: 1, age: 1, high: 0.3 },
+    banks: true,
     R: [0.7, 0.8],
     pop: [1.2e9, 1.1e10],
   },

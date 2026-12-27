@@ -36,7 +36,7 @@ float pits(vec3 p){float k=crat(p,3.,.55)+crat(p,7.,.6)*.5+crat(p,16.,.7)*.25+cr
 #endif
  return k;}
 // ── 沖刷（uWear=1 時）。tE 是背景執行緒算好的六面圖：R 高度、G 河有多大、B 離谷底多高、A 離水面多遠；uCell 是它一格的弧度
-uniform samplerCube tE;uniform float uWear,uCell;
+uniform samplerCube tE;uniform float uWear,uCell,uRiv;
 vec4 er(vec3 p){vec3 a=abs(p);return textureCube(tE,atan(p/max(a.x,max(a.y,a.z)))*1.2732395);}
 // 大河之間的細溝：順著坡往下的條紋，坡越陡刻得越深，一層比一層細。g 是沿著球面的坡度，每加一層就跟著更新，細的溝才會流進粗的溝
 float relief(vec3 p,out vec4 e,out vec3 g){vec3 E=normalize(vec3(p.z,1e-5,-p.x)),N=cross(p,E);float d=uCell*1.3;e=er(p);
@@ -45,6 +45,14 @@ float relief(vec3 p,out vec4 e,out vec3 g){vec3 E=normalize(vec3(p.z,1e-5,-p.x))
   for(int k=0;k<8;k++){vec3 o=vec3(k&1,(k>>1)&1,k>>2),w=mix(1.-u,u,o);float a=(dot(f-o,sd)*1.7+(h31(c+o)-.5)*.35)*6.2831853;v+=w.x*w.y*w.z*vec2(cos(a),sin(a));}
   float m=length(v),a=l*.11*min(s,9.)*on;v/=max(m,.55);h+=a*(v.x-.35);g-=sd*(a*v.y*6.2831853/l);l*=.47;}
  return h;}
+// 沿河的聚落（uRiv=1）。x 這裡有多熱鬧、y 其中多少是大城。大城寬、小鎮窄，中間一段一段沒有人；河口最容易長成大城。只看固定的距離，各檔畫質才會一樣
+vec2 banks(vec3 p,vec4 e,float st){
+ float n=fbr(p*6.5+uSeed*1.3+9.,3),reg=smoothstep(.37,.52,fbr(p*3.6+uSeed+40.,3)),hub=smoothstep(.52,.66,n),town=smoothstep(.42,.70,vn(p*31.+uSeed));
+ hub=max(hub,smoothstep(.045,.004,e.a)*.6*smoothstep(.42,.56,n))*(.3+.7*reg);
+ vec3 E=normalize(vec3(p.z,1e-5,-p.x)),N=cross(p,E);float w=.00614*mix(1.,2.7,hub),g=e.a>0.?e.g:0.; // 海裡存的是固定值，不算
+ for(int k=0;k<16;k++){float t=float(k)*.7853982+(k>7?.39:0.),o=k>7?1.6:.8;vec4 q=er(p+(E*cos(t)+N*sin(t))*w*o);if(q.a>.002)g=max(g,q.g*(k>7?.80:.93));}
+ float big=smoothstep(.15,.30,g),dry=smoothstep(0.,.004,e.a)*(1.-.8*st)*(1.-.94*smoothstep(.195,.24,e.g));
+ return vec2(big*dry*max(hub*1.15,(.30+.70*big)*(.10+.90*reg)*(.45+.60*town)),big*dry*hub);}
 // 沖刷後的坡度（東、北），存進雲圖沒用到的 B、A。對最後的高度重新取差，不用 relief 沿路累加的那個，光影才準
 float ground(vec3 p){vec4 e;vec3 g;float h=relief(p,e,g);
 #if uType==3
@@ -93,7 +101,12 @@ void main(){
    l=mix(l,vec3(.17,.14,.115),smoothstep(.10,.28,rl)*.65);l=mix(l,vec3(.80,.85,.89),smoothstep(.20,.30,rl+lat*.12+(n4-.5)*.12)*(1.-.45*st));l*=(.72+.5*n4)*ao;}
   al=mix(sea,l,land);al=mix(al,vec3(.76,.85,.9)*(.85+.2*fbm(p*30.,3)),ice);
   h=mix(.3,.36+e*.5+mt*e*.55,land);if(wr){h=mix(.3,.345+rl,land);al=mix(al,vec3(.012,.075,.095),rv*land*(1.-ice));}h=mix(h,.42+.05*fbm(p*20.,4)+(wr?rl*.5:0.),ice);wat=(1.-land*(1.-rv))*(1.-ice);
-  float liv=land*(1.-ice)*(1.-dry*.75)*exp(-e*1.1);pop=liv*(.05+clus);city=liv*(clus*(pts+road*.5)+pts*.10);
+  float liv=land*(1.-ice)*(1.-dry*.75)*exp(-e*1.1);
+  #if uPass==1||uPass==3
+  if(uRiv>0.&&wr){vec2 bk=banks(p,er4,st);float rich=smoothstep(0.,.3,bk.x);liv=land*(1.-ice)*mix((1.-dry*.75)*exp(-e*1.1),1.,rich);clus=clus*.24+bk.x;
+   pop=liv*(.02+clus);city=liv*(clus*(pts*.9+road*.1)+bk.x*(.15+.36*bk.x)+bk.y*bk.y*.16+pts*.03);}else
+  #endif
+  {pop=liv*(.05+clus);city=liv*(clus*(pts+road*.5)+pts*.10);}
  }else if(uType==1){
   float mt=rdg(q*3.+w,7),sea=1.-smoothstep(.435,.45,c);float riv=1.-smoothstep(.02,.14,ck+(mt-.4)*.3);
   al=mix(vec3(.032,.024,.024),vec3(.15,.045,.024),smoothstep(.4,.7,fbm(q*2.4+9.,6)));al=mix(al,vec3(.2,.15,.12),smoothstep(.6,.9,mt)*.6);

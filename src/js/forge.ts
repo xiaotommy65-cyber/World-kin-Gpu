@@ -172,11 +172,8 @@ let done = false;
 export function skin() {
   if (done || !FAN.matches) return;
   done = true;
-  // 壓成圖片交給瀏覽器在背景做，開場不會為它停下來
+  // 壓成圖片交給瀏覽器在背景做，開場不會為它停下來。
+  // 只放 blob 網址：直接放圖片內容的話，11 張共五十萬字，每次換樣式都要整串重讀（見 RENDERING.md）
   for (const k in FACES)
-    FACES[k]().toBlob(b => {
-      const r = new FileReader();
-      r.onload = () => document.documentElement.style.setProperty(k, `url(${r.result})`);
-      r.readAsDataURL(b!);
-    });
+    FACES[k]().toBlob(b => document.documentElement.style.setProperty(k, `url(${URL.createObjectURL(b!)})`));
 }

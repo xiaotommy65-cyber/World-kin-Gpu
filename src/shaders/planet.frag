@@ -77,7 +77,7 @@ void ground(){
  *(1.-b.g*(1.-d.r)*(1.-uLava));
  g*=1.-gas*smoothstep(2.7,1.5,length(uCam)); // 氣態星沒有地形，貼近時只看得到雲
  // 細節有輕重：陡坡是裸岩，又碎又粗；平地與積雪平滑。每一處都疊一樣深的紋路，看起來就是一張皮
- vec3 a2=a.rgb*a.rgb;float steep=smoothstep(.12,.62,length(g)),snow=smoothstep(.22,.5,min(a2.r,min(a2.g,a2.b)))*(1.-uLava),amp=mix(1.,mix(.30+.35*low,1.25,steep)*(1.-.65*snow),(1.-cty)*(1.-step(5.5,uLook.w)*.6));
+ vec3 a2=a.rgb*a.rgb;float veg=smoothstep(.004,.03,a2.g-a2.r)*(1.-uLava)*(1.-b.g),steep=smoothstep(.12,.62,length(g)),snow=smoothstep(.22,.5,min(a2.r,min(a2.g,a2.b)))*(1.-uLava),amp=mix(1.,mix(.30+.35*max(low,veg),1.25,steep)*(1.-.65*snow),(1.-cty)*(1.-step(5.5,uLook.w)*.6));
  // 比四周高還是低：山谷照不到多少天光，稜線全照得到
 #ifdef AFAR
  const float cav=0.;
@@ -93,7 +93,7 @@ void ground(){
 #endif
  vec3 N=normalize(p-E*g.x*1.25-No*g.y*1.25-bump),V=normalize(uCam-vP);
  float ck=b.a,water=b.g*(1.-uLava)*(1.-smoothstep(.1,.5,d.r));
- vec3 al=a.rgb*a.rgb*(.86+.28*n3);al=pow(al,vec3(mix(uLook.y,1.12,cl)))*uLook.x*(1.-cl*.25);if(nr>.01){float v=mix((m2-.5)*.5+(m3-.5)*.9+(m1-.5)*.6,(dv-.42)*1.5+(m1-.5)*.35+(m3-.5)*.7,min(amp,1.));al*=max(1.+nr*v*(1.-water*.9)*(1.-gas*.7),.15);al=mix(al,al*vec3(1.22,1.,.78),nr*(1.-water)*clamp((m2-.5)*1.5+(m1-.5)*.8,-.4,.5)*(1.-gas)*(1.-cty));
+ vec3 al=a.rgb*a.rgb*(.86+.28*n3);al=pow(al,vec3(mix(uLook.y,1.12,cl)))*uLook.x*(1.-cl*.25);if(nr>.01){float v=mix((m2-.5)*.5+(m3-.5)*.9+(m1-.5)*.6,(dv-.42)*1.5+(m1-.5)*.35+(m3-.5)*.7,min(amp,1.))+veg*((m3-.5)*1.5+(m2-.5)*1.1);al*=max(1.+nr*v*(1.-water*.9)*(1.-gas*.7),.15);al=mix(al,al*vec3(1.22,1.,.78),nr*(1.-water)*clamp((m2-.5)*1.5+(m1-.5)*.8,-.4,.5)*(1.-gas)*(1.-cty));
   al/=1.+nr*.9*max(dot(al,vec3(.33))-.25,0.);al*=mix(1.,.35+1.25*dv,cty*nr);}
  if(cl>.01){vec3 q=p*vec3(7.,30.,7.)+vec3(uTime*.012,0.,0.);vec3 z=vec3(fbm(q,3),fbm(q+9.,3),fbm(q-9.,3))-.5;float f=fbm(p*vec3(16.,62.,16.)+z*5.,4),e=fbm(p*vec3(60.,150.,60.)+z*11.+f*2.,3);al*=1.+cl*((f-.47)*1.9+(e-.47)*.9);al=mix(al,al*vec3(1.2,1.02,.8),cl*clamp((f-.5)*3.,-.5,.7));} // 氣態星：貼近時改看流動的雲絮
  vec3 ash=mix(vec3(.013,.011,.012),vec3(.052,.044,.041),n1*n3*1.5+smoothstep(.75,.35,d.r)*.35);
@@ -113,7 +113,7 @@ void ground(){
 #endif
  // 山影：從這一點朝太陽走，看遠處的山有沒有高過光線。越走越遠、讀越糊的一層，影子邊緣自然變軟；太陽高的時候沒有影子，整段跳過
  float shad=0.;if(gas<.5&&sd>-.04&&sd<.55){vec2 o=vec2(dot(uSun,E),dot(uSun,No));float l=max(length(o),.02),sl=max(sd,0.)/l,z=a.a*RELIEF;o*=vec2(.15915494/s,.31830989)/l;
-  for(int i=1;i<SHADE;i++){float x=${GFX.real?'.0034+.0011*float(i*i)':'.004+.0026*float(i*i)'};shad=max(shad,(textureLod(tA,uv+o*x,log2(x*${(GFX.map/6.2832).toFixed(1)})-1.6).a*RELIEF-z-sl*x-.0004)/(.0022+x*.09));}shad=clamp(shad,0.,1.)*smoothstep(.55,.40,sd);sh*=1.-.9*shad;}
+  for(int i=1;i<SHADE;i++){float x=${GFX.real?'.0034+.0011*float(i*i)':'.004+.0026*float(i*i)'};shad=max(shad,(textureLod(tA,uv+o*x,log2(x*${(GFX.map/6.2832).toFixed(1)})-1.1).a*RELIEF-z-sl*x-.0004)/(.0022+x*.09));}shad=clamp(shad,0.,1.)*smoothstep(.55,.40,sd);sh*=1.-.9*shad;}
  if(uRing>0.&&uSun.y*p.y<0.){float rr=length((p-uSun*(p.y/uSun.y)).xz),x=(rr-1.34)/.91;sh*=1.-uRing*.78*smoothstep(0.,.06,x)*smoothstep(1.,.86,x)*smoothstep(.0,.03,abs(x-.56)-.022)*(.55+.45*vn(vec3(rr*26.,1.,2.)));}
  vec3 sunc=mix(vec3(1.5,.55,.2),vec3(1.55,1.45,1.32),smoothstep(-.02,.35,sd))*uSunC;
 #if REAL

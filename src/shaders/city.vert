@@ -1,5 +1,5 @@
-precision highp float;${UNI}
-attribute vec4 iA,iB,iC;attribute vec3 aN;uniform float uRise,uGrow,uStorey,uPx,uWear;
+precision highp float;${UNI}${LIFT}
+attribute vec4 iA,iB,iC;attribute vec3 aN;uniform float uRise,uGrow,uStorey,uPx;
 varying vec3 vP,vN,vUp;varying vec4 vF;flat varying vec4 vK;varying vec3 vE;
 // iA、iB、iC 的意思寫在 sim/city.ts 的 STRIDE。vF：牆面上的橫、直位置，這一塊從上到下的比例，離地多高（後兩個以外都是樓層單位）；vK：外牆種類、亂數、亮窗比例、毀損；vE：飛車的顏色或熱度（負的是結凍）
 vec2 at(vec3 p){return vec2(fract(atan(p.z,-p.x)/6.2831853),1.-acos(clamp(p.y,-1.,1.))/3.14159265);}
@@ -16,7 +16,7 @@ void main(){vec3 P=position;float sk=floor(iC.y+.001),sd=(iC.y-sk)/.98;vE=vec3(0
  for(int i=0;i<${NW};i++){if(i>=uAny.z)break;if(uWB[i].w<=0.)continue;float x=(acos(clamp(dot(n,uWA[i].xyz),-1.,1.))-uWA[i].w)/uWB[i].w;ln+=exp(-x*x)*.10*min(length(uWB[i].rgb),2.)*(fract(sd*5.1)-.3);}
  float gone=step(.30,d.g);for(int i=0;i<8;i++){if(i>=uAny.x)break;if(uBore[i].w>0.&&acos(clamp(abs(dot(n,uBore[i].xyz)),-1.,1.))<uBore[i].w*1.1)gone=1.;}
  float tp=mix(1.,iC.x,P.y),sink=iB.w<=0.?.0022:0.;vec3 q=vec3(P.x*iB.x*tp,P.y*(H+sink)-sink,P.z*iB.y*tp);float cl=cos(ln),sl=sin(ln);q=vec3(q.x*cl+q.y*sl,q.y*cl-q.x*sl,q.z);
- float h=textureLod(tA,uv,uWear>0.?2.8:0.).a,g=1.+(h-.3)*(uWear>0.?.034:.022)-d.g*.05;if(gone>.5||H<=0.)q=vec3(0.,-.05,0.);
+ float g=1.+lift(uv)-d.g*.05;if(gone>.5||H<=0.)q=vec3(0.,-.05,0.);
  vP=n*(g+y0+q.y)+X*q.x+Z*q.z;for(int i=0;i<3;i++){if(uBH[i].w<=0.)continue;vec3 b=uBH[i].xyz-vP;float l=length(b);vP+=b/l*uBH[i].w*.075*exp(-l*l*9.);}
  float bat=(1.-iC.x)*(abs(aN.x)*iB.x+abs(aN.z)*iB.y)*.5/max(iB.z,1e-5);vec3 m=normalize(vec3(aN.x,aN.y+(aN.y>.5?0.:bat),aN.z));m=vec3(m.x*cl+m.y*sl,m.y*cl-m.x*sl,m.z);vN=X*m.x+n*m.y+Z*m.z;vUp=n;
  vF=vec4(vec2(aN.y>.5?P.x*iB.x:(abs(aN.x)>.5?P.z*iB.y:P.x*iB.x),aN.y>.5?P.z*iB.y:P.y*H+y0)/uStorey,P.y,(y0+P.y*H)/uStorey);

@@ -454,6 +454,7 @@ function frame(now: number) {
   ink.draw(shakeCam, rd);
   post.render(scene, shakeCam, rd);
   if (D?.on) D.done(shakeCam);
+  else D?.peek(shakeCam);
   pace.rest ? perf.relax() : perf.tick(raw, performance.now() - c0);
   if (!WORLDKILN.hold && !pace.rest && !D?.on) swarm.guard(raw, pace.goal());
   deck.tick(rd, scale / GFX.scale);

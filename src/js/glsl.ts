@@ -1,4 +1,5 @@
 /* ───────────── GLSL 共用 ───────────── */
+import { GFX } from './core';
 import LIB_AIR_GLSL from '../shaders/lib-air.glsl';
 import LIB_BLAST_CLOUDS_GLSL from '../shaders/lib-blast-clouds.glsl';
 import LIB_EMBER_GLSL from '../shaders/lib-ember.glsl';
@@ -38,6 +39,15 @@ vec2 fy(vec2 u){return vec2(u.x,1.-u.y);}
 vec2 uvAt(vec3 n){return vec2(atan(n.z,-n.x)*.15915494,.5+asin(clamp(n.y,-1.,1.))*.31830989);}
 vec3 dent(vec2 u){return uHurt>0.?textureLod(tD,fy(u),0.).rgb:vec3(0.);}
 vec2 glow(vec2 u){return uHurt>0.?textureLod(tH,fy(u),0.).rg:vec2(0.);}`;
+// 地面隆起多高：planet.vert 與 city.vert 共用，樓房才會剛好站在地上。網格蓋住從鏡頭看得到的那一片（CAP 弧度），一邊 GRID 幾格：
+// 貼地用密的、其他用疏的，在 DENSE 個半徑處換；離遠還用密的話三角形太小，抗鋸齒很貴（UHD 770 拉近時多 3 毫秒）。
+// 高度讀和網格一樣粗細的那一層，網格跟著鏡頭滑動時山才不會抖；換網格之前先慢慢過渡，才不會跳一下
+export const GRID = [144, 96],
+  DENSE = 1.35,
+  RELIEF = 0.05;
+export const LIFT = `uniform float uWear;
+#define CAP(d) (acos(1./max(d,1.004))+.24)
+float lift(vec2 u){float d=length(uCam),l=log2(CAP(d)*${(GFX.map / Math.PI).toFixed(3)}/mix(${GRID[0]}.,${GRID[1]}.,smoothstep(1.2,${DENSE},d)))+.4;return (textureLod(tA,u,l).a-.3)*(uWear>0.?${RELIEF.toFixed(3)}:.022);}`;
 /* 把「只跑前 uAny 個」的迴圈攤開成一段一段，結果完全一樣。用變數當編號去讀 uniform 陣列，在 Intel 顯示卡上很慢：
    猛轟時震波、光源、坑洞同時有好幾個，攤開後地表與雲合計每格省約 2.7 毫秒（UHD 770）。
    continue 仍然有效，因為每一段都包成只跑一次的迴圈 */

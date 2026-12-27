@@ -67,6 +67,12 @@ export const openDrone = () =>
     m => m.drone.open(),
     () => emit('part.miss', {}),
   );
+/** 不放無人機，直接拍下眼前的風景（機甲的拍照鍵） */
+export const snapView = () =>
+  late.drone.load().then(
+    m => m.drone.glance(),
+    () => emit('part.miss', {}),
+  );
 /** 重播剛才的毀滅（Y 或「看重播」）。主迴圈從 late.drone 找鏡頭，所以兩塊都要載好 */
 export const openReplay = () =>
   Promise.all([late.replay.load(), late.drone.load()]).then(

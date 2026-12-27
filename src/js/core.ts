@@ -93,7 +93,7 @@ export const QUALITY = {
     pit: 1,
     aniso: 4,
     swarm: 0,
-    map: 2048,
+    map: 4096,
     wear: 256,
     town: 0.6,
     cars: 6,

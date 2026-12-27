@@ -154,6 +154,8 @@ interface Finger {
   y0: number;
   move: boolean;
 }
+/** 照片裡不疊座艙、手臂與面罩 */
+const BARE = { k: 0, ready: false, prep() {}, draw() {}, top() {} };
 export const drone = {
   on: false,
   el: null as HTMLElement | null,
@@ -741,7 +743,8 @@ export const drone = {
   print(cam: THREE.PerspectiveCamera) {
     const cb = this.snap!;
     this.snap = null;
-    const [x, y, w, h] = this.crop(),
+    const [x, y, w, h] = this.on ? this.crop() : [0, 0, innerWidth, innerHeight],
+      v = cam.view?.enabled ? { ...cam.view } : null, // 遊戲鏡頭可能為了讓開介面平移過，照片保持一樣的構圖
       long = Math.min(GFX === QUALITY.low ? 1920 : 2560, renderer.capabilities.maxTextureSize),
       k = long / Math.max(w, h),
       W = Math.round(w * k),
@@ -759,7 +762,7 @@ export const drone = {
     renderer.setDrawingBufferSize(W, H, 1);
     post.size(W, H, W, H);
     this.res(innerHeight * k);
-    cam.setViewOffset(innerWidth, innerHeight, x, y, w, h);
+    cam.setViewOffset(innerWidth, innerHeight, x + (v?.offsetX ?? 0), y + (v?.offsetY ?? 0), w, h);
     C.uMB.value = 0;
     C.uSharp.value = 0.16;
     post.render(scene, cam, 0);
@@ -768,10 +771,10 @@ export const drone = {
     renderer.setDrawingBufferSize(s0.x, s0.y, r0);
     post.size(p0[0], p0[1], b0.x, b0.y);
     this.res(post.rt.height);
-    cam.view = null;
+    cam.view = v;
     cam.updateProjectionMatrix();
     C.uSharp.value = sharp;
-    post.render(scene, cam, 0);
+    if (this.on) post.render(scene, cam, 0);
     if (!g) return cb(null);
     if (this.mark) this.stamp(g, W, H);
     out.toBlob(cb, 'image/png');
@@ -795,6 +798,38 @@ export const drone = {
     g.fillText(b, m, H - m);
     g.globalAlpha = 1;
   },
+  /** 從駕駛員的眼睛拍一張：不停下遊戲，也不放無人機。照片裡沒有座艙、手臂、準心與按鍵 */
+  async glance() {
+    if (this.on || this.snap || ui.on || ui.title || map.on) return;
+    let el = document.getElementById('snap');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'snap';
+      el.setAttribute('aria-hidden', 'true');
+      el.innerHTML = '<i></i><i></i><i></i><i></i>';
+      document.body.append(el);
+    }
+    el.classList.remove('on');
+    void el.offsetWidth;
+    el.classList.add('on');
+    chime.play(1.9, 0.12);
+    hud.tip((await this.keepsake()) ? '照片已存到下載資料夾' : '這個瀏覽器存不了圖片');
+  },
+  /** 主迴圈畫完一幀後叫：有人按了快門就用同一個瞬間重畫一張 */
+  peek(cam: THREE.PerspectiveCamera) {
+    if (this.on || !this.snap) return;
+    const C = post.comp.uniforms,
+      seen = reticle.visible,
+      hush = C.uHush.value.z;
+    post.over = BARE;
+    reticle.visible = false;
+    C.uHush.value.z = 0;
+    this.print(cam);
+    post.over = cockpit;
+    reticle.visible = seen;
+    C.uHush.value.z = hush;
+    post.render(scene, cam, 0);
+  },
   async save() {
     if (this.snap) return;
     const flash = $('#cpad');
@@ -802,8 +837,12 @@ export const drone = {
     void flash.offsetWidth;
     flash.classList.add('click');
     chime.play(1.9, 0.12);
+    this.say((await this.keepsake()) ? '照片已存到下載資料夾' : '這個瀏覽器存不了圖片');
+  },
+  /** 等下一幀畫出照片，存成檔案 */
+  async keepsake() {
     const blob = await new Promise<Blob | null>(r => (this.snap = r));
-    if (!blob) return this.say('這個瀏覽器存不了圖片');
+    if (!blob) return false;
     const t = new Date(),
       z = (n: number) => String(n).padStart(2, '0'),
       name = `worldkiln-${t.getFullYear()}${z(t.getMonth() + 1)}${z(t.getDate())}-${z(t.getHours())}${z(t.getMinutes())}${z(t.getSeconds())}.png`;
@@ -813,7 +852,7 @@ export const drone = {
     a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    this.say('照片已存到下載資料夾');
+    return true;
   },
   /** 這顆星的網址。在正式網站上用目前的網址，其他地方（單檔版、試玩頁）一律給正式網站 */
   url() {

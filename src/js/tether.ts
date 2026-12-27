@@ -60,7 +60,8 @@ export class Tether {
     scene.add(this.g);
   }
   hide() {
-    this.g.visible = false;
+    this.g.visible = this.claw.visible = false;
+    for (const p of this.prongs) p.visible = false; // 併著畫的零件只看上一層有沒有藏，爪子要自己藏，不然會留在原地
     this.past.length = 0;
     this.bow.set(0, 0, 0);
   }
@@ -70,7 +71,8 @@ export class Tether {
     const { tight, open, e } = o,
       cut = o.cut || 0,
       t = (this.now += rd) * 1;
-    this.g.visible = true;
+    this.g.visible = this.claw.visible = true;
+    for (const p of this.prongs) p.visible = true;
     a.copy(A as V3);
     b.copy(H as V3);
     if (cut) b.lerp(a, cut);

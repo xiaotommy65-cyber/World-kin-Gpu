@@ -3,7 +3,7 @@
    雙手用兩段式手臂計算自己去握（mecha.ts 的 reach），所以武器怎麼動，手都不會離開。
    a/ar 舉槍時 W 在肩膀中心的哪裡（瞄準方向為準）、c/cr 平時拿在胸前哪裡（胸口為準）。
    p：零件掛在哪 [座標, 位置, 角度, 大小]。座標：W 武器、C 胸、P 骨盆、L/R 手、FL/FR 前臂。零件編號 1 光環 2/3 雙叉 4/5 彈艙 6/7 背翼。
-   L/R：左右手握在 W 的哪裡 [位置, 角度]，沒寫就不握。m 槍口。fp 第一人稱時改放的位置（大零件會擋住視窗）。s 架勢（加在站姿上）。k 後座力：z 往後、p 往上跳、b 全身、y 扭腰。f 開火的動作。 */
+   L/R：左右手握在 W 的哪裡 [位置, 角度]，沒寫就不握。m 槍口。第一人稱另外擺，寫在 grips.ts。s 架勢（加在站姿上）。k 後座力：z 往後、p 往上跳、b 全身、y 扭腰。f 開火的動作。 */
 import { emit } from './bus';
 import * as THREE from './three';
 import { PI, V3, clamp, rnd, rvec } from './core';
@@ -16,6 +16,7 @@ import { mecha } from './mecha';
 import { ship } from './ship';
 import { cockpit } from './cockpit';
 import { WEAPONS } from './weapons';
+import { GRIPS } from './grips';
 import { lance } from './lance';
 
 export const RACK = (() => {
@@ -153,7 +154,6 @@ export const RACK = (() => {
     asteroid: {
       p: set({ 1: ['W', [0, 0.004, -0.034], [0, 0, 0], 0.8] }),
       a: [-0.034, 0.004, -0.062],
-      fp: [-0.05, -0.1, -0.15],
       c: [-0.04, -0.01, -0.055],
       cr: [-0.7, 0.3, 0],
       L: [
@@ -223,7 +223,6 @@ export const RACK = (() => {
     blackhole: {
       p: set({ 1: ['W', [0, 0, -0.012], [0, 0, 0], 0.92] }),
       a: [0, 0.098, -0.026],
-      fp: [0, -0.115, -0.15],
       ar: [0.5, 0, 0],
       c: [0, -0.0, -0.064],
       cr: [-0.5, 0, 0],
@@ -301,7 +300,6 @@ export const RACK = (() => {
     cutter: {
       p: set({ 1: ['W', [0.0, 0, -0.05], [PI / 2, 0, 0], 0.9] }),
       a: [0.074, -0.028, 0.004],
-      fp: [0.085, -0.07, -0.07],
       ar: [0, -0.9, 0.3],
       c: [0.07, -0.02, -0.02],
       cr: [-0.5, -0.7, 0.2],
@@ -643,7 +641,6 @@ export const RACK = (() => {
   T.lance = {
     p: set({}),
     a: [0.046, -0.042, -0.014],
-    fp: [0.125, -0.135, -0.17],
     c: [0.07, -0.02, -0.02],
     cr: [0.55, -0.75, 0],
     R: [
@@ -681,7 +678,6 @@ export const RACK = (() => {
       3: ['W', [0, -0.017, -0.016], [0, -0.12, PI / 2], 0.7],
     }),
     a: [0.066, 0.034, -0.026],
-    fp: [0.11, -0.1, -0.12],
     c: [0.07, -0.024, -0.026],
     cr: [-0.6, -0.4, 0],
     R: [
@@ -719,7 +715,6 @@ export const RACK = (() => {
     h: -0.056,
     a: [-0.04, -0.066, -0.034],
     ar: [-0.3, -1.1, 0.2],
-    fp: [-0.02, -0.12, -0.15],
     c: [-0.05, -0.085, -0.02],
     cr: [0.5, -0.5, 0],
     R: [
@@ -794,10 +789,20 @@ export const RACK = (() => {
   return T;
 })();
 
+/* 第一人稱的拿法：疊在上面那張表上。p 裡沒寫的零件照原本 */
+export const HELD: Record<string, any> = {};
+for (const k in GRIPS) {
+  const o = (RACK as any)[k],
+    g = GRIPS[k];
+  HELD[k] = { ...o, ...g, p: { ...o.p, ...g.p }, fp: g, k: o.k };
+  HELD[k].w = !!(HELD[k].L || HELD[k].R);
+}
+
 export const rack = {
   F: null as any, // 武器座標這一幀在哪（艦體座標）
   id: '',
-  R: RACK.laser,
+  R: RACK.laser as any,
+  eye: false, // 現在用第一人稱的拿法
   t: 9,
   SWAP: 0.3, // 全部零件卡定
   OPEN: 0.18, // 這麼久之後就能開火
@@ -835,7 +840,7 @@ export const rack = {
   // 選了另一把：記住零件現在在哪，從那裡直接飛往新位置（還沒裝完就再換也一樣）
   swap(id: string, quiet: boolean) {
     const old = this.R,
-      R = (RACK as any)[id] || RACK.laser;
+      R = (this.eye && HELD[id]) || (RACK as any)[id] || RACK.laser;
     this.id = id;
     this.R = R;
     if (quiet) {
@@ -859,8 +864,14 @@ export const rack = {
     motion.fork.v += 6;
     emit('weapon.swap', { id, rate: R.snd });
   },
-  step(rd: number) {
+  step(rd: number, eye = false) {
     const id = WEAPONS[game.weapon]?.id || 'laser';
+    if (eye !== this.eye) {
+      // 換視角：兩套拿法直接換，不演換裝
+      this.eye = eye;
+      if (this.id) this.R = (eye && HELD[this.id]) || (RACK as any)[this.id];
+      mecha.set = false;
+    }
     if (id !== this.id) this.swap(id, !this.id || ship.m < 1 || rd <= 0);
     const t0 = this.t;
     this.t += rd;

@@ -112,3 +112,14 @@ body.title #nb #bMech,body.title #nb #bView,body.title #nb #bSlash{visibility:hi
 /* 直向坐在艙裡：「鎖定」平常的位置正好蓋住速度錶，移到「飛往」右邊 */
 @media(max-width:760px) and (orientation:portrait) and (pointer:coarse){body.cabin #pad #pLock{left:calc(138px + var(--sl));bottom:calc(198px + var(--sb))}body.cut #status{bottom:11px;transform:none}}
 @media(max-height:480px) and (orientation:landscape){body.cut #status{bottom:9px;transform:none}}
+
+/* 機甲的拍照鍵：比別的鍵小一號，左手拇指碰得到、離開火鍵最遠。長按時外圈繞滿才放出無人機 */
+#bCam{display:none}
+@media(max-height:480px) and (orientation:landscape) and (pointer:coarse),(max-width:760px) and (orientation:portrait) and (pointer:coarse){body.mech #pad #bCam{display:block}#pad #bCam{--d:44px;left:calc(141px + var(--sl));bottom:calc(199px + var(--sb));opacity:.88}#pad #bCam.dn{opacity:1}}
+@media(max-width:760px) and (orientation:portrait) and (pointer:coarse){body.cabin #pad #bCam{--d:40px;left:calc(128px + var(--sl));bottom:calc(150px + var(--sb))}}
+#pad #bCam .cap svg{width:25px;height:25px;stroke-width:2.200}#bCam .lap{position:absolute;inset:-7px;width:calc(100% + 14px);height:calc(100% + 14px);fill:none;stroke:var(--bone);stroke-width:3;opacity:0;pointer-events:none}#bCam .lap circle{stroke-dasharray:1;stroke-dashoffset:1}
+#bCam.lap .lap{opacity:1}#bCam.lap .lap circle{stroke-dashoffset:0;transition:stroke-dashoffset .42s linear}
+/* 按下快門：四個角框往中間一收，輕輕一閃 */
+#snap{position:fixed;inset:0;z-index:30;pointer-events:none;display:none}#snap.on{display:block;animation:snapoff .5s forwards}@keyframes snapoff{0%{background:rgba(241,245,244,.2)}35%{background:transparent}70%{opacity:1}100%{opacity:0}}
+#snap i{position:absolute;width:34px;height:34px;border:2px solid var(--bone);filter:drop-shadow(0 0 3px rgba(0,0,0,.7));animation:snapin .22s cubic-bezier(.2,.8,.2,1) both}#snap i:nth-child(1){left:20%;top:16%;border-width:2px 0 0 2px;--x:-34px;--y:-26px}#snap i:nth-child(2){right:20%;top:16%;border-width:2px 2px 0 0;--x:34px;--y:-26px}#snap i:nth-child(3){right:20%;bottom:16%;border-width:0 2px 2px 0;--x:34px;--y:26px}#snap i:nth-child(4){left:20%;bottom:16%;border-width:0 0 2px 2px;--x:-34px;--y:26px}@keyframes snapin{from{transform:translate(var(--x),var(--y));opacity:0}}
+@media(prefers-reduced-motion:reduce){#snap.on{background:none;animation:none}#snap i{animation:none}}

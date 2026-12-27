@@ -24,11 +24,7 @@ float lamp(vec3 x){vec3 i=floor(x),h=h33(i+.5);float d=length(fract(x)-.5-(h-.5)
 #define NEAR 2.3
 #define AMB .35
 #else
-#ifdef AFAR
 #define SHADE 4
-#else
-#define SHADE 5
-#endif
 #define NEAR 2.7
 #define AMB (1.+nr*1.6)
 #endif
@@ -86,7 +82,7 @@ void ground(){
 #ifdef AFAR
  const float cav=0.;
 #else
- float cav=gas>.5?0.:clamp((a.a-textureLod(tA,uv,${GFX.map>2048?'6.5':'5.5'}).a)*9.,-1.,1.);
+ float cav=gas>.5||nr<.01?0.:nr*clamp((a.a-textureLod(tA,uv,${GFX.map>2048?'6.5':'5.5'}).a)*9.,-1.,1.);
 #endif
  float open=1.+cav*(cav<0.?.55:.22);
  vec3 bump=vec3(0.);if(nr>.01){float w=b.g*(1.-uLava)*(1.-smoothstep(.1,.5,d.r));if(w>.01){float mm;vec3 wv=trl(p,p+vec3(uTime*.0004,0.,uTime*.0003),90.,ft,mm).xyz+trl(p,p-vec3(0.,uTime*.0002,uTime*.0003),310.,ft,mm).xyz*.7;dg=mix(dg,wv*.12,w);}
@@ -117,7 +113,7 @@ void ground(){
 #endif
  // 山影：從這一點朝太陽走，看遠處的山有沒有高過光線。越走越遠、讀越糊的一層，影子邊緣自然變軟；太陽高的時候沒有影子，整段跳過
  float shad=0.;if(gas<.5&&sd>-.04&&sd<.55){vec2 o=vec2(dot(uSun,E),dot(uSun,No));float l=max(length(o),.02),sl=max(sd,0.)/l,z=a.a*RELIEF;o*=vec2(.15915494/s,.31830989)/l;
-  for(int i=1;i<SHADE;i++){float x=${GFX.real?'.0034+.0011*float(i*i)':'.004+.0024*float(i*i)'};shad=max(shad,(textureLod(tA,uv+o*x,log2(x*${(GFX.map/6.2832).toFixed(1)})-1.6).a*RELIEF-z-sl*x-.0004)/(.0022+x*.09));}shad=clamp(shad,0.,1.)*smoothstep(.55,.40,sd);sh*=1.-.9*shad;}
+  for(int i=1;i<SHADE;i++){float x=${GFX.real?'.0034+.0011*float(i*i)':'.004+.0026*float(i*i)'};shad=max(shad,(textureLod(tA,uv+o*x,log2(x*${(GFX.map/6.2832).toFixed(1)})-1.6).a*RELIEF-z-sl*x-.0004)/(.0022+x*.09));}shad=clamp(shad,0.,1.)*smoothstep(.55,.40,sd);sh*=1.-.9*shad;}
  if(uRing>0.&&uSun.y*p.y<0.){float rr=length((p-uSun*(p.y/uSun.y)).xz),x=(rr-1.34)/.91;sh*=1.-uRing*.78*smoothstep(0.,.06,x)*smoothstep(1.,.86,x)*smoothstep(.0,.03,abs(x-.56)-.022)*(.55+.45*vn(vec3(rr*26.,1.,2.)));}
  vec3 sunc=mix(vec3(1.5,.55,.2),vec3(1.55,1.45,1.32),smoothstep(-.02,.35,sd))*uSunC;
 #if REAL

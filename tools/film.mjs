@@ -31,6 +31,13 @@ const skim = sun => { const W = WORLDKILN, u = W.univ, R = W.rig, V = R.pos.cons
   R.pos.copy(P.pos).addScaledVector(n, P.R * 1.12); R.vel.set(0, 0, 0); W.camera.position.set(0, 0, 0); W.camera.up.copy(n); W.camera.lookAt(t.addScaledVector(n, -.22)); W.camera.up.set(0, 1, 0); };
 const REELS = {
   hop: async s => { await s.go(1); await s.run(warpTo, 2); await arrive(s); },
+  // 第一次抵達：從夜面看日出，再繞到亮面。每顆從上一顆飛過去
+  dawn: async s => { await s.go(1); for (const [i, n] of [[2, '荒岩'], [4, '冰封'], [1, '類地'], [3, '氣態']]) { await s.run(warpTo, i); await s.till("W.rig.mode==='dock'", 30); await s.snap(n + '・剛到');
+    for (const [t, k] of [[-.5, '背光'], [.5, '露頭'], [1.7, '日出'], [3.2, '升起'], [5, '繞過去'], [6, '繞過去'], [7, '停好']]) { await s.till(`W.rig.mode==='orbit'||W.rig.dawn.t-W.rig.dawn.swing>=${t}`, 12); await s.snap(n + '・' + k); } await s.till(ORBIT, 9); } },
+  // 日出時旁邊的浮塢，只拍四張
+  yard: async s => { await s.go(1); await s.run(warpTo, +process.env.P || 1); await s.till("W.rig.mode==='dock'", 30); for (const t of [.1, 1.2, 2.6, 4.8]) { await s.till(`W.rig.mode==='orbit'||W.rig.dawn.t-W.rig.dawn.swing>=${t}`, 12); await s.snap(t + ' 秒'); } },
+  // 從太陽那側飛過去：要先繞到夜面，不能閃過亮面。從第 1 顆往外飛到第 4 顆，靠近的那兩秒拍密一點
+  sunside: async s => { await s.go(1); await s.run(warpTo, 4); await s.till('W.rig.w&&W.rig.w.half', 20); for (let i = 0; i < 12; i++) { await s.till(`W.rig.mode!=='warp'||W.rig.w.T-W.rig.w.t<=${2 - i * .18}`, 9); await s.snap((2 - i * .18).toFixed(1) + ' 秒前'); } await s.till("W.rig.dawn&&W.rig.dawn.t>W.rig.dawn.swing", 9); await s.snap('入軌'); },
   gas: async s => { await s.go(1); await s.run(warpTo, 3); await arrive(s); },
   ward: async s => { await s.go(1); await s.run(() => { const W = WORLDKILN; W.univ.jump(W.univ.planets.find(p => p.host)); }); await arrive(s); },
   leap: async s => { await s.go(1); await s.run(() => { const W = WORLDKILN; W.univ.jump(W.stars.near(W.univ.gal, 60).map(x => x.s).find(x => !x.home && !W.info(x).kind)); }); await arrive(s); },
@@ -59,7 +66,7 @@ const REELS = {
 const want = av.length ? av : Object.keys(REELS); for (const n of want) if (!REELS[n]) { console.error(`沒有「${n}」，可用：${Object.keys(REELS).join(' ')}`); process.exit(1); }
 
 async function shoot(reel, size, root, tag) {
-  const g = await start({ query: `?q=${process.env.Q || 'mid'}`, ...SIZE[size], root, blind: true }), p = g.page, out = [];
+  const g = await start({ query: `?q=${process.env.Q || 'mid'}${['dawn', 'yard', 'sunside'].includes(reel) ? '&dawn=1' : ''}`, ...SIZE[size], root, blind: true }), p = g.page, out = [];
   const s = { page: p, run: (f, a) => p.evaluate(f, a), go: t => p.evaluate(t => { for (let i = 0; i < t - 1e-6; i += 1 / 60) WORLDKILN.advance(1 / 60); }, t),
     till: (js, max) => p.evaluate(([js, max]) => { const f = new Function('W', 'return ' + js); let t = 0; while (!f(WORLDKILN) && t < max) { WORLDKILN.advance(1 / 60); t += 1 / 60; } return t; }, [js, max]),
     snap: async n => { const f = path.join(DIR, `${reel}_${size}_${tag}_${out.length}.jpg`); await photo(p, f); out.push([f, n]); } };

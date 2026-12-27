@@ -27,6 +27,8 @@ const js = {
   belt: 'exotic space lean',
   drift: 'exotic space lean flight',
   comet: 'exotic lean photo course',
+  yard: 'camera lean render',
+  scree: 'camera lean render',
   tracks: 'wards lean render',
   // 機體
   'ship solid facet hull bones': 'camera ship mecha rack lean render models',
@@ -123,7 +125,7 @@ const sim = {
   'ruin crack': 'collapse replay',
   bend: 'exotic render',
   save: 'save backup mend',
-  voyage: 'camera universe course wards',
+  'voyage dawn': 'camera universe course wards',
   wards: 'wards seed course',
 };
 const data = {
@@ -159,6 +161,8 @@ const shaders = {
   city: LOOK + ' city',
   'moon': LOOK + ' moon',
   'tracks far-planet': LOOK + ' wards',
+  yard: 'camera render lean',
+  scree: 'camera render lean',
   exodus: LOOK + ' exodus',
   ruin: LOOK + ' collapse',
   cockpit: LOOK + ' flight helm',

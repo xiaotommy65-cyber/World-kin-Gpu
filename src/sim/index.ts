@@ -48,6 +48,7 @@ export * from './rift';
 export * from './fist';
 export * from './arcweb';
 export * from './voyage';
+export { Dawn } from './dawn';
 export * from './ruin';
 export { Cracker, plan } from './crack';
 export type { Shards, Wounds } from './crack';

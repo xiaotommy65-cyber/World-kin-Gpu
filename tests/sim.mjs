@@ -268,6 +268,20 @@ const battle = (p, integrity, on, tick, sec) => { const pilot = new Sim.Pilot(),
   const L = t => [...t].map(c => ({ gone: c === 'x', hurt: c !== 'o' })), n = (t, i) => Sim.nextOrb(L(t), i), T = { a: 'clear', b: 'part', c: 'new' };
   ok(n('xoxoo', 3) === 4 && n('xoxoo', 4) === 1 && n('xxoxx', 2) === -1 && n('xxx', 0) === -1 && n('oo', -1) === 0 && n('', -1) === -1, '下一站跳過毀滅的，數到底再從頭'); ok(Sim.nextStar(['a', 'b', 'c'], s => T[s]) === 'b' && Sim.nextStar(['a'], s => T[s]) === null && [['xx', 1], ['xo', 1], ['ho', 1], ['oo', 1], ['oo', 0]].map(([t, b]) => Sim.trailOf(L(t), !!b)).join() === 'clear,part,part,been,new', '清空的恆星系不會再被推薦');
 }
+{ // 抵達時的日出：恆星先躲在星球後面、再升起，最後剛好停在平常的位置；鏡頭不穿進星球，也不會突然跳一下
+  const n = v => new Sim.Vec3().copy(v).normalize(), sun = n({ x: 1, y: 0, z: 0 }), end = n({ x: .28, y: .17, z: .94 }); let bad = '';
+  for (const from of [{ x: 3, y: .4, z: .5 }, { x: -2, y: .1, z: -3 }, { x: .2, y: 3, z: .3 }]) for (const tilt of [.6, 1.35]) for (const fit of [2.2, 3.8, 7]) for (const h of [1 / 30, 1 / 60]) {
+    const D = new Sim.Dawn(from, sun, end, fit, tilt), clear = () => { const p = D.pos, b = p.dot(sun); return b > 0 || Math.hypot(p.x - sun.x * b, p.y - sun.y * b, p.z - sun.z * b) > 1; }; let last = D.pos.clone(), look = D.look.clone(), v = 0, hid = false, up = 0, k = 0;
+    while (D.x < 1 && k++ < 2000) { D.step(h); const m = D.pos.distanceTo(last) / h; if (D.pos.length() < 1.2) bad = '穿進星球'; if (k > 1 && Math.abs(m - v) > 26 * h * fit) bad = '速度突然改變'; if (D.look.angleTo(look) > 3 * h) bad = '鏡頭轉太快'; v = m; last = D.pos.clone(); look = D.look.clone(); if (D.t > D.swing) { if (!clear()) hid = true; else if (hid && !up) up = D.t - D.swing; } }
+    if (!hid || up < .2 || up > 2) bad = `日出的時間不對：${up}`; if (D.pos.distanceTo(end.clone().multiplyScalar(fit)) > 1e-3 || D.look.angleTo(end.clone().negate()) > 1e-3) bad = '沒停在平常的位置'; }
+  ok(!bad, '抵達時先逆光、再日出、最後停在平常的位置', bad); }
+{ // 從太陽那側飛來：還很遠時就繞過去，靠近時已經在夜面，不會先看到亮面；沿路不穿過星球與恆星，也不忽然轉向
+  const sun = { x: 0, y: 0, z: 0 }; let bad = '', lit = 0, slow = 0, n = 0;
+  for (const s of [Sim.HOME, ...S0.slice(0, 60)]) { if (Sim.info(s).kind) continue; for (const P of Sim.planetsOf(s)) { if (P.host) continue; const at = new Sim.Vec3().copy(Sim.orbitAt(P, 0)), day = at.clone().negate().normalize(), R = P.R, D = new Sim.Dawn(day.clone().multiplyScalar(30), day, new Sim.Vec3(day.z, .2, -day.x).normalize(), 3.4, .6), end = D.start.clone().normalize(), fit = D.start.length();
+    for (const k of [.3, .6]) { const from = at.clone().multiplyScalar(-k).addScaledVector(new Sim.Vec3(-day.z, .1, day.x), at.length() * .1), w = new Sim.Warp({ from, end, fit, r0: 1, r1: R, rate: 1, round: true }); w.avoid(sun, Sim.info(s).R * 3, at.clone().add(w.o1), false); let st, last = null, t = 0; n++;
+      while ((st = w.step(1 / 60)) !== 'end' && t++ < 2000) { if (st !== 'in') continue; const p = w.at(sun), d = p.length(); if (d < R * 1.5) bad = '穿進星球'; if (p.clone().add(at).length() < Sim.info(s).R * 1.5) bad = `太靠近恆星 ${P.name}`; if (d < R * 7 && p.dot(day) / d > .35) lit++; if (last) slow = Math.max(slow, p.angleTo(last) * 60); last = p; }
+      if (w.at(sun).distanceTo(end.clone().multiplyScalar(fit * R)) > R * .01) bad = '沒停在夜面'; if (t > 1000) bad = '飛太久'; } } }
+  ok(!bad && !lit && slow < 5, '從太陽那側飛來時，靠近前就繞到夜面', `${n} 條路線，${bad || lit + ' 幀看到亮面'}，最快每秒轉 ${slow.toFixed(1)} 弧度`); }
 { // 毀滅重播：三幕照順序走，慢動作時故事變慢；切成 30 格或 60 格，走到的地方要一樣
   const run = (h, strike) => { const D = new Sim.Director(strike), log = [D.act]; let n = 0; while (!D.done && n < 9999) { if (D.act === 'strike' && D.p > .8) D.hit(); D.step(h); n++; if (log.at(-1) !== D.act) log.push(D.act); } return { D, log: log.join('>'), s: n * h, bad: !D.view().p.every(Number.isFinite) }; }, a = run(1 / 30, true), b = run(1 / 60, true), c = run(1 / 30, false);
   ok(a.log === 'strike>brink>blast' && c.log === 'brink>blast' && !a.bad, '重播三幕照順序走；不知道最後一擊打在哪就從崩解前開始', `${a.s.toFixed(1)} 秒、${c.s.toFixed(1)} 秒`); ok(Math.abs(a.s - b.s) < .15 && Math.abs(a.D.gone - b.D.gone) < .08 && a.D.gone < Sim.FILM.blast.time * .8, '每秒 30 格與 60 格演的一樣，爆炸有放慢', `${a.D.gone.toFixed(2)} 秒的爆炸演了 ${Sim.FILM.blast.time} 秒`);

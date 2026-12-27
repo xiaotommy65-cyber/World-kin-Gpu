@@ -29,6 +29,7 @@ const mid = ([a, b, k, to]) => { const W = WORLDKILN, u = W.univ, R = W.rig, V =
 // 貼地向前飛；sun 是腳下那一點離正午多近（1 正午、0 晨昏、負的是夜裡）
 const skim = sun => { const W = WORLDKILN, u = W.univ, R = W.rig, V = R.pos.constructor, P = u.focus; if (R.mode === 'orbit') u.undock(); const s = P.pos.clone().negate().normalize(), e = new V(0, 1, 0).cross(s).normalize(), n = s.clone().multiplyScalar(sun).addScaledVector(e, Math.sqrt(1 - sun * sun)).addScaledVector(new V(0, 1, 0), .3).normalize(), t = s.clone().addScaledVector(n, -s.dot(n)).normalize();
   R.pos.copy(P.pos).addScaledVector(n, P.R * 1.12); R.vel.set(0, 0, 0); W.camera.position.set(0, 0, 0); W.camera.up.copy(n); W.camera.lookAt(t.addScaledVector(n, -.22)); W.camera.up.set(0, 1, 0); };
+const near = async (s, L) => { for (const [i, far, n] of L) { await s.run(VIEW.planet, [i, far]); for (const [t, a, y, d] of [['軌道', -.55, .2, 3.4], ['拉近', -.9, .3, 1.8], ['晨昏側', -1.45, .25, 1.6]]) { await s.run(VIEW.look, [a, y, d]); await s.snap(n + '・' + t); } await s.run(skim, .45); await keys(s, ['w']); await s.go(2.2); await s.snap(n + '・貼地'); await keys(s, []); } };
 const REELS = {
   hop: async s => { await s.go(1); await s.run(warpTo, 2); await arrive(s); },
   gas: async s => { await s.go(1); await s.run(warpTo, 3); await arrive(s); },
@@ -54,6 +55,9 @@ const REELS = {
     await keys(s, ['w']); await s.go(6); await s.snap('加速前進'); await keys(s, []); },
   // 貼地：四種地表各飛一段，再看晨昏與夜面
   skim: async s => { for (const [i, far, n, sun] of [[1, 0, '類地', .9], [1, 0, '類地・晨昏', .12], [1, 0, '類地・夜面', -.5], [0, 0, '熔岩', .5], [4, 0, '冰封', .5], [2, 0, '荒岩', .4], [5, 1, '海洋', .6], [3, 0, '氣態', .5]]) { await s.run(VIEW.planet, [i, far]); await s.run(skim, sun); await keys(s, ['w']); await s.go(2.2); await s.snap(n); await keys(s, []); } },
+  // 近看地表：同一顆星在軌道拉近、斜看晨昏側、貼地三種距離
+  near: s => near(s, [[1, 0, '類地'], [2, 0, '荒岩']]),
+  near2: s => near(s, [[4, 0, '冰封'], [0, 0, '熔岩'], [5, 1, '海洋'], [8, 1, '裸核']]),
   drone: async s => { await s.go(1); await s.page.keyboard.press('k'); await s.page.waitForFunction(() => WORLDKILN.late.drone.now?.drone.on); await s.go(1.3); await s.snap('放出'); await s.run(() => { WORLDKILN.late.drone.now.drone.act('dolly'); }); await s.go(3.2); await s.snap('變焦中'); await s.go(3.6); await s.snap('變焦完'); await s.run(() => { const d = WORLDKILN.late.drone.now.drone; d.act('home'); d.act('pull'); }); for (const t of [3, 4, 4, 5, 5, 6]) { await s.go(t); await s.snap('退遠'); } },
 };
 const want = av.length ? av : Object.keys(REELS); for (const n of want) if (!REELS[n]) { console.error(`沒有「${n}」，可用：${Object.keys(REELS).join(' ')}`); process.exit(1); }

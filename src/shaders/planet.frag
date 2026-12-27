@@ -1,4 +1,4 @@
-precision highp float;${UNI}varying vec2 vUv;varying vec3 vP;uniform float uDet,uPit,uWear,uThru;
+precision highp float;${UNI}varying vec3 vP,vD;vec2 vUv;uniform float uDet,uPit,uWear,uThru;
 // 特製版（planet.ts 的 skins）：現在一定用不到的部分在編譯時就拿掉，算出來一模一樣
 #ifdef QUIET
 #define uHurt 0.
@@ -18,15 +18,23 @@ float dig(vec3 d){return d.g*.055+uPit*(d.g*.038-.004*smoothstep(.2,.9,d.r)*smoo
 float hh(vec2 u){return texture2D(tA,u).a*.034-dig(dent(u));}
 // 一格一盞燈：圓點，大小與亮度各自不同
 float lamp(vec3 x){vec3 i=floor(x),h=h33(i+.5);float d=length(fract(x)-.5-(h-.5)*.5),z=.12+.22*h.x*h.x;return smoothstep(z,z*.25,d)*(2.6+30.*h.y*h.y*h.y*h.y);}
+#define RELIEF .05
 #if REAL
+#define SHADE 7
 #define NEAR 2.3
 #define AMB .35
 #else
+#ifdef AFAR
+#define SHADE 4
+#else
+#define SHADE 5
+#endif
 #define NEAR 2.7
-#define AMB (1.+nr*2.2)
+#define AMB (1.+nr*1.6)
 #endif
 void ground(){
- vec3 p=normalize(vP);float s=max(sqrt(1.-p.y*p.y),.03);vec3 E=vec3(p.z,0.,-p.x)/s,No=cross(p,E);
+ // 貼圖座標由方向現算；經度有一條接縫，兩種寫法挑變化小的那個，自動挑的模糊層級才不會在接縫上出錯
+ vec3 p=normalize(vD);vUv=uvAt(p);{float o=fract(vUv.x);if(fwidth(o)<fwidth(vUv.x)-1e-5)vUv.x=o;}p=normalize(vP);float s=max(sqrt(1.-p.y*p.y),.03);vec3 E=vec3(p.z,0.,-p.x)/s,No=cross(p,E);
  // 坑洞視差：只有挖下去的像素才沿視線往坑裡走，找到真正看見的那一點，之後的顏色、裂紋、熱度都用那一點算；再朝太陽走幾步，看坑壁有沒有擋住光
  vec2 pv=vec2(0.);float pit=1.;
  if(uPit>0.&&p.y<uHeal&&s>.12){vec3 d=dent(vUv);if(d.g>.012){vec2 k=vec2(.15915494/s,.31830989);vec3 v=normalize(vP-uCam);float vz=min(dot(v,p),-.06),z=d.g*-.05,x=0.;vec2 q=vec2(dot(v,E),dot(v,No));float l=length(q),c=1./(1.3*l-vz),ep=.0002+.0007*length(vP-uCam);
@@ -51,8 +59,8 @@ void ground(){
 #else
  float nr=uLook.z*smoothstep(NEAR,1.5,length(uCam)),dv=.5
 #endif
- ,m1=.5,m2=.5,m3=.5;vec3 dg=vec3(0.);vec4 t1=vec4(0.,0.,0.,.5),t2=t1,t3=t1;
- float ft=foot(p);if(nr>.01&&cty>.5){t2=trl(p,p,23.,ft,m2);t3=trl(p,p,97.,ft,m3);dg=t2.xyz*.5+t3.xyz*.5;dv=t2.w*.5+t3.w*.5;}else if(nr>.01){vec3 q=R2*R3*p;{float mm,k=smoothstep(.40,.60,vn(p*4.3+3.));if(k<1.)t1=trl(p,p,7.,ft,m1);if(k>0.){vec4 t=trl(q,q,5.3,ft,mm);t.xyz=t.xyz*(R2*R3);t1=mix(t1,t,k);m1=mix(m1,mm,k);}}q=R2*p;t2=trl(q,q,37.,ft,m2);t2.xyz=t2.xyz*R2;q=R3*p;t3=trl(q,q,190.,ft,m3);t3.xyz=t3.xyz*R3;dg=t1.xyz+t2.xyz*.8+t3.xyz*.6;dv=t1.w*.4+t2.w*.35+t3.w*.25;uv+=vec2(dot(t2.xyz+t1.xyz*.6,E)/(6.2831853*s),dot(t2.xyz+t1.xyz*.6,No)/3.14159265)*${GFX.map>2048?'.00055':'.0011'}*nr*(1.-gas)*(1.-step(5.5,uLook.w)*.85);}
+ ,m1=.5,m2=.5,m3=.5,low=0.,wk=1.;vec3 dg=vec3(0.);vec4 t1=vec4(0.,0.,0.,.5),t2=t1,t3=t1;
+ float ft=foot(p);if(nr>.01&&cty>.5){t2=trl(p,p,23.,ft,m2);t3=trl(p,p,97.,ft,m3);dg=t2.xyz*.5+t3.xyz*.5;dv=t2.w*.5+t3.w*.5;}else if(nr>.01){vec3 q=R2*R3*p;float lw=length(uCam);low=uLava>.5?0.:smoothstep(1.42,1.22,lw);if(uLava<.5&&lw<1.42)t1=trl(q,q,830.,ft,m1);else{float mm,k=smoothstep(.40,.60,vn(p*4.3+3.));if(k<1.)t1=trl(p,p,7.,ft,m1);if(k>0.){vec4 t=trl(q,q,5.3,ft,mm);t.xyz=t.xyz*(R2*R3);t1=mix(t1,t,k);m1=mix(m1,mm,k);}}q=R2*p;t2=trl(q,q,37.,ft,m2);t2.xyz=t2.xyz*R2;q=R3*p;t3=trl(q,q,190.,ft,m3);t3.xyz=t3.xyz*R3;t1.xyz=t1.xyz*(uLava<.5&&lw<1.42?R2*R3:mat3(1.));wk=uLava>.5?1.:lw<1.42?low:smoothstep(1.42,1.62,lw);t1=mix(vec4(0.,0.,0.,.5),t1,wk);m1=mix(.5,m1,wk);dg=t1.xyz*mix(.35,.65,low)+t2.xyz*.7+t3.xyz*.7;dv=t1.w*.4+t2.w*.35+t3.w*.25;uv+=((na.ba-.5)*.0011+(nb.ba-.5)*.0007)*vec2(1./s,2.)*.32*nr*(1.-gas)*(1.-step(5.5,uLook.w)*.85);}
 
 #ifdef AFAR
  const float cl=0.;
@@ -61,8 +69,9 @@ void ground(){
 #endif
  vec4 a=texture2D(tA,uv,cl*3.2),b=texture2D(tB,uv);if(nr>.01){float k=smoothstep(.34,.66,b.g+(m2-.5)*(uWear>0.?.16:.35));b.g=mix(b.g,mix(k,min(b.g,k),uLava),nr*(1.-gas));}vec3 d=dent(du);vec2 ht=glow(du);
  float keep=1.-smoothstep(uHeal-.01,uHeal+.01,p.y);d*=keep;ht*=keep;
- vec3 d0=dent(uv);float dl=.0032,h0=a.a*.034-dig(d0);vec2 g=vec2(hh(uv+vec2(dl/(6.2831853*s),0.))-h0,hh(uv+vec2(0.,dl/3.14159265))-h0)/dl;
-if(uWear>0.)g+=(texture2D(tC,uv).ba-.5)*uWear; // 沖刷過的星球：坡度烤的時候就算好了，比拿高度相減細得多
+ vec3 d0=dent(uv);float dl=.0032,h0=a.a*.034-dig(d0);vec2 g=vec2(0.);bool cut=uWear>0.;
+ if(cut)g=(texture2D(tC,uv).ba-.5)*uWear*(uHurt>0.?1.:1.65); // 沖刷過的星球：坡度烤的時候就算好了，比拿高度相減細得多
+ if(!cut||uHurt>0.)g+=vec2(hh(uv+vec2(dl/(6.2831853*s),0.))-h0,hh(uv+vec2(0.,dl/3.14159265))-h0)/dl; // 沒受傷就不必再相減，少讀兩次
 #if REAL
  if(abs(uLook.w-3.)<.5&&uWear<=0.)g*=2.;
  g+=(vec2(n3,nb.g)-.5)*(.02+.5*d.r)
@@ -71,15 +80,24 @@ if(uWear>0.)g+=(texture2D(tC,uv).ba-.5)*uWear; // 沖刷過的星球：坡度烤
 #endif
  *(1.-b.g*(1.-d.r)*(1.-uLava));
  g*=1.-gas*smoothstep(2.7,1.5,length(uCam)); // 氣態星沒有地形，貼近時只看得到雲
+ // 細節有輕重：陡坡是裸岩，又碎又粗；平地與積雪平滑。每一處都疊一樣深的紋路，看起來就是一張皮
+ vec3 a2=a.rgb*a.rgb;float steep=smoothstep(.12,.62,length(g)),snow=smoothstep(.22,.5,min(a2.r,min(a2.g,a2.b)))*(1.-uLava),amp=mix(1.,mix(.30+.35*low,1.25,steep)*(1.-.65*snow),(1.-cty)*(1.-step(5.5,uLook.w)*.6));
+ // 比四周高還是低：山谷照不到多少天光，稜線全照得到
+#ifdef AFAR
+ const float cav=0.;
+#else
+ float cav=gas>.5?0.:clamp((a.a-textureLod(tA,uv,${GFX.map>2048?'6.5':'5.5'}).a)*9.,-1.,1.);
+#endif
+ float open=1.+cav*(cav<0.?.55:.22);
  vec3 bump=vec3(0.);if(nr>.01){float w=b.g*(1.-uLava)*(1.-smoothstep(.1,.5,d.r));if(w>.01){float mm;vec3 wv=trl(p,p+vec3(uTime*.0004,0.,uTime*.0003),90.,ft,mm).xyz+trl(p,p-vec3(0.,uTime*.0002,uTime*.0003),310.,ft,mm).xyz*.7;dg=mix(dg,wv*.12,w);}
-  bump=(dg-p*dot(dg,p))*nr*uDet*mix(.42,1.,smoothstep(1.62,1.18,length(uCam)));}
+  bump=(dg-p*dot(dg,p))*nr*uDet*amp*mix(.42,1.,smoothstep(1.62,1.18,length(uCam)));}
 #if REAL
  // 重複貼的細節只在貼近時當主角；遠看讓真正的地形（坑、山脈）說話
  bump*=mix(.30,1.,smoothstep(2.0,1.25,length(uCam)));
 #endif
  vec3 N=normalize(p-E*g.x*1.25-No*g.y*1.25-bump),V=normalize(uCam-vP);
  float ck=b.a,water=b.g*(1.-uLava)*(1.-smoothstep(.1,.5,d.r));
- vec3 al=a.rgb*a.rgb*(.86+.28*n3);al=pow(al,vec3(mix(uLook.y,1.12,cl)))*uLook.x*(1.-cl*.25);if(nr>.01){float v=(dv-.42)*1.5+(m1-.5)*.7+(m3-.5)*.7;al*=max(1.+nr*v*(1.-water*.9)*(1.-gas*.7),.15);al=mix(al,al*vec3(1.22,1.,.78),nr*(1.-water)*clamp((m2-.5)*2.2+(m1-.5)*1.6,-.6,.8)*(1.-gas)*(1.-cty));
+ vec3 al=a.rgb*a.rgb*(.86+.28*n3);al=pow(al,vec3(mix(uLook.y,1.12,cl)))*uLook.x*(1.-cl*.25);if(nr>.01){float v=mix((m2-.5)*.5+(m3-.5)*.9+(m1-.5)*.6,(dv-.42)*1.5+(m1-.5)*.35+(m3-.5)*.7,min(amp,1.));al*=max(1.+nr*v*(1.-water*.9)*(1.-gas*.7),.15);al=mix(al,al*vec3(1.22,1.,.78),nr*(1.-water)*clamp((m2-.5)*1.5+(m1-.5)*.8,-.4,.5)*(1.-gas)*(1.-cty));
   al/=1.+nr*.9*max(dot(al,vec3(.33))-.25,0.);al*=mix(1.,.35+1.25*dv,cty*nr);}
  if(cl>.01){vec3 q=p*vec3(7.,30.,7.)+vec3(uTime*.012,0.,0.);vec3 z=vec3(fbm(q,3),fbm(q+9.,3),fbm(q-9.,3))-.5;float f=fbm(p*vec3(16.,62.,16.)+z*5.,4),e=fbm(p*vec3(60.,150.,60.)+z*11.+f*2.,3);al*=1.+cl*((f-.47)*1.9+(e-.47)*.9);al=mix(al,al*vec3(1.2,1.02,.8),cl*clamp((f-.5)*3.,-.5,.7));} // 氣態星：貼近時改看流動的雲絮
  vec3 ash=mix(vec3(.013,.011,.012),vec3(.052,.044,.041),n1*n3*1.5+smoothstep(.75,.35,d.r)*.35);
@@ -89,32 +107,28 @@ if(uWear>0.)g+=(texture2D(tC,uv).ba-.5)*uWear; // 沖刷過的星球：坡度烤
 #endif
  al=mix(al,ash,smoothstep(.04,.62,d.r));al*=1.-uFrac*.35;
  fz*=(1.-smoothstep(.04,.3,ht.r))*(1.-.75*smoothstep(.2,.8,d.r));water*=1.-fz;if(fz>0.){float vein=1.-smoothstep(0.,.045,abs(vn(p*17.)-.5));al=mix(al,mix(vec3(.50,.70,.86),vec3(.86,.94,1.),n1*.6+n3*.5)*(1.-.45*vein),fz*.94);}
- float sd=dot(p,uSun),nd=max(dot(N,uSun),0.);nd=mix(nd,max(sd,0.),nr*.22)*smoothstep(-.06,.16,sd);
+ float sd=dot(p,uSun),nd=max(dot(N,uSun),0.);nd=nd*smoothstep(-.06,.16,sd);
  vec3 we=vec3(0.);float gone=1.;for(int i=0;i<${NW};i++){if(i>=uAny.z)break;vec4 w=uWB[i];if(w.w<=0.)continue;float x=(acos(clamp(dot(p,uWA[i].xyz),-1.,1.))-uWA[i].w)/w.w,f=min(length(w.rgb)*.72,1.);if(x>3.3)continue;if(max(w.r,max(w.g,w.b))*exp(x*.42)<.006){gone*=1.-f;continue;}float m=vn(p*9.+float(i)*7.);x+=(m-.5)*2.2+(n1-.5)*.9;
   // 前緣被亂流扯得參差、有濃有淡，並且照亮底下的地形，才不會像畫上去的一條線
   we+=w.rgb*(exp(-x*x*3.)*(.12+2.2*m*m*m)+(x<0.?.26*exp(x*.42)*(.2+1.3*m*n1):0.));gone*=1.-f*smoothstep(.5,-1.5,x);} // gone：雲被推走了，地上的雲影也要跟著淡掉
  vec2 so=vec2(dot(uSun,E)/(6.2831853*s),dot(uSun,No)/3.14159265)*.0135/max(sd,.18);float sh=1.-.72*texture2D(tC,vUv+so+vec2(uCloudRot,0.)).r*uCloud*gone;sh*=pit; // 雲影沿太陽方向偏移
 #if REAL
  sh=pit*(1.-.86*smoothstep(.05,.75,texture2D(tC,vUv+so*.8+vec2(uCloudRot,0.)).r)*uCloud*gone);
- // 山影：從這一點朝太陽走，看遠處的山有沒有高過光線
- if(gas<.5&&sd>-.03&&sd<.5){vec2 o=vec2(dot(uSun,E),dot(uSun,No));float l=max(length(o),.02),sl=max(sd,0.)/l,m=0.,z=a.a*.026,lo=max(log2(length(fwidth(p))*${GFX.map / 6.3}),0.);o*=vec2(.15915494/s,.31830989)/l;for(int i=1;i<7;i++){float x=.0034+.0011*float(i*i);m=max(m,(textureLod(tA,uv+o*x,lo).a*.026-z-sl*x-.0003)/(.0022+x*.10));}sh*=1.-.85*clamp(m,0.,1.)*smoothstep(.5,.35,sd);}
 #endif
+ // 山影：從這一點朝太陽走，看遠處的山有沒有高過光線。越走越遠、讀越糊的一層，影子邊緣自然變軟；太陽高的時候沒有影子，整段跳過
+ float shad=0.;if(gas<.5&&sd>-.04&&sd<.55){vec2 o=vec2(dot(uSun,E),dot(uSun,No));float l=max(length(o),.02),sl=max(sd,0.)/l,z=a.a*RELIEF;o*=vec2(.15915494/s,.31830989)/l;
+  for(int i=1;i<SHADE;i++){float x=${GFX.real?'.0034+.0011*float(i*i)':'.004+.0024*float(i*i)'};shad=max(shad,(textureLod(tA,uv+o*x,log2(x*${(GFX.map/6.2832).toFixed(1)})-1.6).a*RELIEF-z-sl*x-.0004)/(.0022+x*.09));}shad=clamp(shad,0.,1.)*smoothstep(.55,.40,sd);sh*=1.-.9*shad;}
  if(uRing>0.&&uSun.y*p.y<0.){float rr=length((p-uSun*(p.y/uSun.y)).xz),x=(rr-1.34)/.91;sh*=1.-uRing*.78*smoothstep(0.,.06,x)*smoothstep(1.,.86,x)*smoothstep(.0,.03,abs(x-.56)-.022)*(.55+.45*vn(vec3(rr*26.,1.,2.)));}
  vec3 sunc=mix(vec3(1.5,.55,.2),vec3(1.55,1.45,1.32),smoothstep(-.02,.35,sd))*uSunC;
 #if REAL
  sunc=vec3(1.62,1.52,1.42)*uSunC*(uAir>.1?sunT(1.,sd):vec3(1.));
 #endif
  vec3 skyl=texture2D(tAir,airUV(1.,sd)).rgb*airB()*H*3.2*uSunC; // 天光：太陽下山後，地面還被天空照著
- vec3 c=al*(sunc*(nd*sh*1.9+nr*.16*smoothstep(-.05,.6,sd)*(.35+.65*dv))+vec3(.013,.017,.026)*AMB+skyl*(.62+.38*dot(N,p)))*(1.-.3*uPit*smoothstep(.1,.9,d.g));
-#if REAL
+ vec3 c=al*(sunc*(nd*sh*1.9+nr*.07*smoothstep(-.05,.6,sd)*open)+vec3(.013,.017,.026)*AMB*open+skyl*(.62+.38*dot(N,p))*open)*(1.-.3*uPit*smoothstep(.1,.9,d.g));
  // 海面：浪把太陽的倒影抹成一大片閃光，斜著看時還會映出天空
  if(water>0.){vec3 n=normalize(p+(N-p)*.55),h=normalize(uSun+V);float nh=max(dot(n,h),0.),A=.021+.03*n1*n1,D=nh*nh*(A-1.)+1.,F=.022+.978*pow(1.-max(dot(V,h),0.),5.),nv=max(dot(n,V),.06);
   c+=(sunc*min(A/(D*D)*F*.30*smoothstep(-.02,.12,sd)/(nv+.12),4.)*(.55+.9*n3)*sh+skyl*(.03+.5*pow(1.-nv,5.)))*water;}
- #define SPEC 0.
-#else
- #define SPEC water
-#endif
- vec3 H=normalize(uSun+V);if(SPEC>0.)c+=sunc*pow(max(dot(normalize(p+(N-p)*.35),H),0.),210.)*water*sh*.8*(.6+.8*n3)*smoothstep(-.02,.2,sd);
+ vec3 H=normalize(uSun+V);
  c+=max(uIce*(1.-d.r),fz*1.6)*pow(max(dot(N,H),0.),30.)*.25*sunc*nd;c+=fz*vec3(.012,.03,.045);
  // 冰會透光：晨昏線往夜面多亮一圈藍。範圍再放寬，整個夜面會發綠
  if(uThru>0.){float k=mix(dot(N,uSun),sd,.4),q=min(k,0.),w=.458*(k+sqrt(k*k+.0436))*exp(-2.25*q*q);c+=al*uThru*(1.-d.r)*mix(sunc,uSunC*1.3,.6)*vec3(.57,1.18,1.82)*max(w-nd,0.)*mix(.5,1.,sh);}
@@ -122,7 +136,7 @@ if(uWear>0.)g+=(texture2D(tC,uv).ba-.5)*uWear; // 沖刷過的星球：坡度烤
  float night=max(smoothstep(.1,-.16,sd),cty*b.r*b.r*.03);float lit=b.r*night*(1.-smoothstep(.05,.45,d.b));if(lit>.0004){float f=clamp(1.5/max(length(uCam)-1.,.05),.7,9.),o=floor(log2(f)),q=exp2(o),k=f/q-1.;b.r*=.05+mix(lamp(p*120.*q),lamp(p*240.*q),k)*(.25+1.5*vn(p*61.))+cty*b.r*.34*(1.-.35*nr); // 城市燈火：貼圖只管哪裡有城市，燈點依距離換大小，永遠是一顆一顆的
  c+=mix(uCity,vec3(1.,.93,.80)*length(uCity),mix(smoothstep(.55,.75,vn(p*97.))*.55,smoothstep(.45,.85,vn(p*7.)*.6+vn(p*97.)*.4)*.6,cty))*b.r*night*(1.-smoothstep(.05,.45,d.b))*(2.1+.5*sin(uTime*3.+n1*40.))*(1.-.6*(1.-sh));} // 白天、海面與沒有城市的地方不必算燈
  // 熔岩海（熔岩星）
- if(uLava>.5){float f=vn(p*26.+vec3(0.,uTime*.12,0.))*.6+vn(p*70.-uTime*.2)*.4;c+=hot(b.g*(.40+.42*f)*(1.-nr*.42*smoothstep(.42,.66,m1*.6+m2*.4+(t2.w-.4)*.5)))*smoothstep(.1,.6,b.g)*(1.-d.r*.8)*.85*(1.-fz*.96);}
+ if(uLava>.5){float f=vn(p*26.+vec3(0.,uTime*.12,0.))*.6+vn(p*70.-uTime*.2)*.4;c+=hot(b.g*(.40+.42*f)*mix(.80,1.06,smoothstep(.30,.04,ck))*(1.-nr*.42*smoothstep(.42,.66,m1*.6+m2*.4+(t2.w-.4)*.5)))*smoothstep(.1,.6,b.g)*(1.-d.r*.8)*.85*(1.-fz*.96);}
  // 熱度：越冷結殼越多，裂縫最後才熄
  vec3 e=vec3(0.);if(ht.r>0.){float T=ht.r,crust=smoothstep(.0,.4,ck)*(.5+.5*n1)+.25*n3;
  float gl=T*1.22-(1.-T)*crust*.62;gl-=nr*T*(.40+.58*smoothstep(.38,.62,m1*.6+m2*.4+(t2.w-.4)*.5)); // 貼地時看得見浮在熔岩上的黑殼，不會糊成一片白

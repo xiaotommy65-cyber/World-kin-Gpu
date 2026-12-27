@@ -1,5 +1,5 @@
 /* ───────────── 星球材質 ───────────── */
-import { NL, NW, UNI, unroll } from './glsl';
+import { GRID, NL, NW, UNI, unroll } from './glsl';
 import * as THREE from './three';
 import { GFX, PI, QUALITY, V3, clamp, sstep } from './core';
 import { SUN, blit, mapOpt, pass, renderer, scene } from './render';
@@ -308,7 +308,32 @@ export const world = new THREE.Group(),
 scene.add(world);
 world.add(body);
 world.rotation.order = 'ZYX';
-const ball = [new THREE.SphereGeometry(1, 288, 144), new THREE.SphereGeometry(1, 192, 96)];
+// 朝著鏡頭的圓盤網格（planet.vert 把它彎成球面）：把方格一圈一圈對到圓上，每一格大小差不多，不會像球的兩極擠成一堆細三角形
+const disc = (n: number) => {
+  const p = new Float32Array((n + 1) ** 2 * 3),
+    ix: number[] = [];
+  for (let j = 0, k = 0; j <= n; j++)
+    for (let i = 0; i <= n; i++) {
+      const x = (i / n) * 2 - 1,
+        y = (j / n) * 2 - 1,
+        r = Math.max(Math.abs(x), Math.abs(y)),
+        a = !r
+          ? 0
+          : Math.abs(x) >= Math.abs(y)
+            ? (PI / 4) * (y / x) + (x < 0 ? PI : 0)
+            : PI / 2 - (PI / 4) * (x / y) + (y < 0 ? PI : 0);
+      p.set([Math.cos(a), Math.sin(a), r], 3 * k++);
+      if (i < n && j < n) {
+        const q = j * (n + 1) + i;
+        ix.push(q, q + 1, q + n + 2, q, q + n + 2, q + n + 1);
+      }
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  g.setIndex(ix);
+  return g;
+};
+const ball = [disc(GRID), disc(GRID / 2)];
 export const globe = new THREE.Mesh(ball[0], planetMat);
 globe.frustumCulled = false;
 // 貫穿孔、冰霜、震波、光源各用到第幾格：平常全是 0，著色器就整段跳過

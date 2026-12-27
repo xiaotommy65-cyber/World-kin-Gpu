@@ -125,7 +125,7 @@ export const fist = new (class extends Sim.Knuckle {
   }
   /** 右拳指節的位置 */
   knuckle() {
-    return ship.on(29, 0, -0.022, 0);
+    return cockpit.bend(ship.on(29, 0, -0.022, 0));
   }
   private grab(n: any) {
     emit('weapon.fire', { id: 'fist' });
@@ -353,7 +353,7 @@ export const fist = new (class extends Sim.Knuckle {
       z = ship.g.scale.x,
       d = p
         .clone()
-        .sub(ship.on(29, 0, 0, 0))
+        .sub(cockpit.bend(ship.on(29, 0, 0, 0)))
         .normalize(),
       c = eye.cam.position;
     // 第一人稱離眼睛只有一個手臂遠：光縮小，照明往眼睛這邊挪，看得清楚手背
@@ -374,8 +374,11 @@ export const fist = new (class extends Sim.Knuckle {
   /* ── 機體 ── */
   /** 抓著的敵機放在左手掌心前面，r 是它多大 */
   palm(r: number) {
-    const w = ship.on(28, 0, -0.012, -0.008),
-      d = ship.on(28, 0, -0.016, -0.03).sub(w).normalize();
+    const w = cockpit.bend(ship.on(28, 0, -0.012, -0.008)),
+      d = cockpit
+        .bend(ship.on(28, 0, -0.016, -0.03))
+        .sub(w)
+        .normalize();
     return w.addScaledVector(d, r * (1 + (camera.aspect < 1 ? 2 : 1.2) * cockpit.k)); // 第一人稱離遠一點，才不會整個畫面都是它
   }
   /** 把機體從鏡頭旁拉到目標面前 */
@@ -462,13 +465,13 @@ export const fist = new (class extends Sim.Knuckle {
       // 直向手機左右窄、視窗下緣高：雙手往中間靠、抬高一點。兩組數字都是拍照調出來的
       const at = (wide: number[], tall: number[]) => mix(wide, tall, nar);
       let R = mix(
-          at([0.036, -0.028, -0.098], [0.013, -0.019, -0.1]),
-          at([0.029, -0.01, -0.098], [0.0065, -0.007, -0.1]),
+          at([0.036, -0.036, -0.098], [0.021, -0.044, -0.1]),
+          at([0.03, -0.018, -0.098], [0.016, -0.022, -0.1]),
           wind,
         ),
         L = mix(
-          at([-0.036, -0.03, -0.098], [-0.018, -0.019, -0.1]),
-          at([-0.034, -0.034, -0.096], [-0.02, -0.026, -0.098]),
+          at([-0.036, -0.038, -0.098], [-0.024, -0.044, -0.1]),
+          at([-0.036, -0.042, -0.096], [-0.026, -0.048, -0.098]),
           wind,
         ),
         r = mix([1.95, PI, 0.2], [PI, 0.12, 0], wind); // 蓄力時把握緊的拳頭舉到眼前，手指朝自己；出拳時一路旋出去

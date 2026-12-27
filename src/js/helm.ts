@@ -325,7 +325,7 @@ export const helm = new (class {
       ty = ly + wy * 1.6;
     set(G.left, mx - X + tx, my + ty, 1, m * 0.85 * Math.max(show, S.move * 0.8) * (tall ? 1 - ga : 1), 0, 0.5);
     set(G.right, mx + X + tx, my + ty, 1, m * 0.85 * Math.max(show, S.move * 0.8) * (tall ? 1 - ga : 1), 0, -0.5);
-    set(G.sky, 0, 0, 1, m * 0.3 * this.stir);
+    set(G.sky, 0, 0, 1, rig.mode === 'flight' ? m * 0.16 * this.stir * (D ? sstep(6, 14, D) : 1) : 0);
     for (const [g, a] of [
       [G.shield, S.shield],
       [G.thrust, S.thrust],
@@ -495,8 +495,8 @@ export const helm = new (class {
           put(g, 1, box(r, a0 + (sw * i) / parts, sw / parts, g === G.target || g === G.globe ? 0 : len * 1.9), [r, len, a0, sw], v, [n, duty, rot, wait], i + parts / 100); // prettier-ignore
       };
     put(G.all, 6, [0, 0, W, H], [0, 0, 0, 0], V.iris);
-    // 刻度環最底層
-    for (let r = 0; r < 3; r++)
+    // 刻度環最底層：只留水平的一圈，三圈都畫會有好幾條長線橫過畫面
+    for (let r = 0; r < 1; r++)
       for (let i = 0; i < 120; i++) {
         const n = P.length / 3;
         for (const [j, s] of [

@@ -50,6 +50,7 @@ const js = {
   swarm: 'collapse lean replay',
   'replay encode witness': 'replay camera',
   rack: 'rack arsenal weapons',
+  grips: 'rack helm view',
   'pike pike-spec lance-model lance plasma pillar vfx': 'lance rack mecha replay lean',
   'grapple tether': 'grapple weapons rack foes moon lean',
   rift: 'rift weapons rack foes moon lean',

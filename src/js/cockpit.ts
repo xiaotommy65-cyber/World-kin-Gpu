@@ -23,14 +23,12 @@ import { sfx } from './sound';
 import { hud } from './hud';
 import { helm } from './helm';
 import { suit } from './suit';
-import { WEAPONS, charger } from './weapons';
+import { LENS } from './grips';
 import { LOW, TALL, ui } from './ui';
 import { clock } from './loop';
 import COCKPIT_FRAG from '../shaders/cockpit.frag';
 
 const COCKPIT_F = COCKPIT_FRAG;
-/** 頭盔裡沒在瞄準時，手臂往上抬幾弧度（沒寫是 0.3）；前臂離眼睛太近的不抬，否則會擋住星球 */
-const LIFT: Record<string, number> = { rod: 0, quake: 0 };
 export const cockpit = new (class {
   declare scene: any;
   declare cam: any;
@@ -53,7 +51,6 @@ export const cockpit = new (class {
   declare nm: any[];
   declare lev: any[] | null;
   on = false;
-  private wide = 0;
   /** 機甲用哪一種：true 頭盔、false 機械目鏡 */
   hel = true;
   k = 0;
@@ -601,6 +598,23 @@ export const cockpit = new (class {
       [r * 0.66, r * 0.016, 0.001, 0.3],
     ]);
   }
+  /** 畫機體用的鏡頭倍率：機甲比外面的世界廣一點，手與武器才完整；全程固定 */
+  lens(aspect: number) {
+    return ship.m > 0.5 ? lerp(LENS[0], LENS[1], clamp((1.15 - aspect) * 2, 0, 1)) : 1;
+  }
+  /** 機體上的一點換到畫面上真正看到的位置：槍口的光束、火花都從這裡出去才接得上。就地改 v */
+  bend(v: V3) {
+    if (this.k <= 0.9 || ship.m <= 0.5) return v;
+    const w = this.lens(camera.aspect),
+      d = this._v.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    v.sub(camera.position);
+    const z = v.dot(d);
+    return v
+      .multiplyScalar(w)
+      .addScaledVector(d, z * (1 - w))
+      .add(camera.position);
+  }
+  _v = new V3();
   // 眼睛在機體的哪裡（艦體座標）
   at() {
     return ship.m > 0.5 ? this.eye.set(0, 0.016, -0.012).applyMatrix4(mecha.M[10]) : this.eye.set(0, 0.031, -0.034);
@@ -689,24 +703,19 @@ export const cockpit = new (class {
         c = this.cam.projectionMatrix.elements;
       m[10] = c[10];
       m[14] = c[14];
-      // 頭盔：沒在瞄準時用比較廣的視野畫手臂，垂著的手才看得到；一出手就收回真正的視野，砲口才接得上光束
-      this.wide += ((hel && ship.hot <= 0 && !charger().on ? 1 : 0) - this.wide) * (1 - Math.exp(-rd * 9));
-      const w = 1 - 0.4 * this.wide;
+      const w = this.lens(cam.aspect);
       m[0] *= w;
       m[5] *= w;
     }
     const K = this.bu.uKeep.value,
       mech = ship.m > 0.5;
     K[19] = mecha.edge > 0.02 ? 1 : 0;
-    // 握在手上的零件才畫（光環、背翼平時在背後，看不到）
-    for (const i of [1, 6, 7]) K[i] = mech && 'WLRFLFR'.includes(rack.R.p[i][0]) ? 1 : 0;
+    // 握在手上的零件才畫（光環、背翼、彈艙平時在背後，看不到）
+    for (const i of [1, 4, 5, 6, 7]) K[i] = mech && 'WLRFLFR'.includes(rack.R.p[i][0]) ? 1 : 0;
     const B = this.body.matrix,
       G = ship.g,
       p = this.at();
-    // 手臂往上抬進視野：以眼睛為中心轉，出手時 wide 歸零就回到原位
     this._q.copy(this.q).multiply(G.quaternion);
-    if (this.wide > 1e-3)
-      this._q.premultiply(this._r.setFromAxisAngle(this._x, (LIFT[WEAPONS[game.weapon].id] ?? 0.3) * this.wide));
     B.compose(new V3(), this._q, new V3(60, 60, 60)).multiply(this._t.makeTranslation(-p.x, -p.y, -p.z));
     this.body.matrixWorldNeedsUpdate = true;
     this.body.visible = this.k > 0.9;
@@ -730,8 +739,6 @@ export const cockpit = new (class {
     helm.draw();
   }
   _q = new THREE.Quaternion();
-  _r = new THREE.Quaternion();
-  _x = new V3(1, 0, 0);
   _t = new THREE.Matrix4();
 })();
 post.over = cockpit;

@@ -1054,6 +1054,12 @@ export const univ: UnivShape = {
     if (this.tidy) return this.settle(!!now);
     // 城市在星球載完之後才蓋，不拖慢抵達；蓋到一半又要去別顆，就先放下
     if (this.job?.town && this.want && baked !== this.want) this.job = null;
+    // 替腳下這顆重畫沖刷地形，畫到一半人要走了：不畫了，先準備目的地。當作還沒畫過，留下來的話會重畫
+    if (this.job?.wash && this.want && baked !== this.want) {
+      this.job = null;
+      washed = null;
+      land.trim();
+    }
     if (!this.job) {
       if (this.want && baked !== this.want && !(this.focus && this.focus !== this.want)) {
         if (this.wait(this.want, [0, 1, 2, 3], now)) return;
@@ -1067,8 +1073,10 @@ export const univ: UnivShape = {
         if (this.wait(this.low[i], [0, 1], now)) return;
         const p = this.low.splice(i, 1)[0];
         if (p.star === this.star) this.job = this.small(p);
-      } else if (this.focus && baked === this.focus && washed !== baked && wear.of(baked)) this.job = this.wash(baked);
-      else wear.ask(this.want !== baked ? this.want : this.target);
+      } else if (this.focus && baked === this.focus && washed !== baked && wear.of(baked)) {
+        this.job = this.wash(baked);
+        this.job.wash = true;
+      } else wear.ask(this.want !== baked ? this.want : this.target);
     }
     if (this.job && this.job.next().done) this.job = null;
   },
@@ -1480,6 +1488,8 @@ export const univ: UnivShape = {
     if (!this.focus && cd < 58 && baked === c) this.setFocus(c);
     this.hang += rd;
     this.step();
+    // 最短的航程只有三秒多：幀數低時一幀做兩步，不然剩下的會擠在抵達那一幀，停一下
+    if (rd > 1 / 45 && rig.mode === 'warp' && rig.w.T < 4 && this.job?.big) this.step();
     const f = this.focus;
     if (f) camera.position.copy(R.pos).sub(f.pos).divideScalar(f.R);
     else camera.position.set(0, 0, 0);

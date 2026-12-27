@@ -80,6 +80,7 @@ body.title .hud,body.menu .hud,body.menu #title>*{opacity:0;visibility:hidden}
  body[data-tab=arms] #sbody{padding-bottom:4px;margin-bottom:0}body[data-tab=arms] #side{display:block;flex:none;padding:6px 22px 0;height:108px;margin-bottom:12px}body[data-tab=arms] #side b{font-size:18px;display:inline}body[data-tab=arms] #side small{position:absolute;right:22px;top:9px;font-size:13px;margin:0}body[data-tab=arms] #side p{margin:3px 0 0;font-size:14px;line-height:1.45;max-width:none}
 
  .acts button{flex:1 1 auto}#pace button:first-child{grid-column:1/3}.stats{grid-template-columns:repeat(3,auto);gap:12px 24px}.stats div:first-child{grid-row:span 3}.stats dd{font-size:28px}
+ .orbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 12px}.orbs div{width:auto}
  #title{background:linear-gradient(rgba(2,5,7,.55),transparent 34%,transparent 52%,rgba(2,5,7,.85) 78%)}#title h1{left:6vw;top:5vh;transform:none;font-size:42vw;line-height:1}#title nav{bottom:4vh}
  #toasts{top:172px;width:max-content}
  #end{top:auto;bottom:72px;transform:translate(-24px,0);width:min(360px,calc(100vw - 80px))}#end.on{transform:none}}

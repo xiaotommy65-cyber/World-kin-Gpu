@@ -1089,7 +1089,8 @@ export const univ: UnivShape = {
     far.big.p = null;
     const B: any = baked;
     if (B?.host) for (const _ of far.close(B.host));
-    if (baked) for (let k = 0; k < 3; k++) bake(land.on[k], baked, k, 0, 1, 0, washed ? wear.of(baked) : null, riverside(baked));
+    if (baked)
+      for (let k = 0; k < 3; k++) bake(land.on[k], baked, k, 0, 1, 0, washed ? wear.of(baked) : null, riverside(baked));
     // 讀人口分布時顯示卡剛好不在，讀到的是空的，要重讀
     if (baked && scars.torn) {
       scars.rush = true;

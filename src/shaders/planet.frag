@@ -1,4 +1,4 @@
-precision highp float;${UNI}varying vec3 vP,vD;vec2 vUv;uniform float uDet,uPit,uWear,uThru;
+precision highp float;${UNI}varying vec3 vP,vD;vec2 vUv;uniform float uDet,uPit,uWear,uThru,uFilm;
 // 特製版（planet.ts 的 skins）：現在一定用不到的部分在編譯時就拿掉，算出來一模一樣
 #ifdef QUIET
 #define uHurt 0.
@@ -10,7 +10,7 @@ precision highp float;${UNI}varying vec3 vP,vD;vec2 vUv;uniform float uDet,uPit,
 #define dent(u) vec3(0.)
 #define glow(u) vec2(0.)
 #endif
-${GRAIN}${RAMP}${EMBER}${AIR}${SKY}
+${FILM}${GRAIN}${RAMP}${EMBER}${AIR}${SKY}
 ${TRI}
 const mat3 R2=mat3(.36,.48,-.8,-.8,.6,0.,.48,.64,.6),R3=mat3(.6,0.,.8,.64,.6,-.48,-.48,.8,.36);
 // 坑洞比網格挖得更深：坑口焦土隆起一圈。uPit 是 0 時和原本的深度一樣
@@ -128,6 +128,8 @@ void ground(){
  c+=max(uIce*(1.-d.r),fz*1.6)*pow(max(dot(N,H),0.),30.)*.25*sunc*nd;c+=fz*vec3(.012,.03,.045);
  // 冰會透光：晨昏線往夜面多亮一圈藍。範圍再放寬，整個夜面會發綠
  if(uThru>0.){float k=mix(dot(N,uSun),sd,.4),q=min(k,0.),w=.458*(k+sqrt(k*k+.0436))*exp(-2.25*q*q);c+=al*uThru*(1.-d.r)*mix(sunc,uSunC*1.3,.6)*vec3(.57,1.18,1.82)*max(w-nd,0.)*mix(.5,1.,sh);}
+ // 晶面上的薄膜虹彩：只染在反光上，不染底色。顏色看這一片朝哪邊傾斜，整片一起偏藍或淡金；用雜訊決定厚薄會像長了青苔與鐵鏽
+ if(uFilm>0.&&sd>-.1){float nv=max(dot(N,V),0.),nh=max(dot(N,H),0.),q=1.-nv;nh*=nh;nh*=nh;nh*=nh;nh*=nh;vec3 f=mix(film(470.+30.*n1,nv)*vec3(1.,.8,1.),mix(film(640.,nv),vec3(1.),.45),smoothstep(-.02,.10,dot(N-p,vec3(.55,.62,-.56))));c+=uFilm*(1.-d.r)*(1.-fz)*f*(sunc*nd*sh*nh*.42+skyl*q*q*.9);}
  // 夜面燈火：受損像素（d.b）同步熄滅
  float night=max(smoothstep(.1,-.16,sd),cty*b.r*b.r*.03);float lit=b.r*night*(1.-smoothstep(.05,.45,d.b));if(lit>.0004){float f=clamp(1.5/max(length(uCam)-1.,.05),.7,9.),o=floor(log2(f)),q=exp2(o),k=f/q-1.;b.r*=.05+mix(lamp(p*120.*q),lamp(p*240.*q),k)*(.25+1.5*vn(p*61.))+cty*b.r*.34*(1.-.35*nr); // 城市燈火：貼圖只管哪裡有城市，燈點依距離換大小，永遠是一顆一顆的
  c+=mix(uCity,vec3(1.,.93,.80)*length(uCity),mix(smoothstep(.55,.75,vn(p*97.))*.55,smoothstep(.45,.85,vn(p*7.)*.6+vn(p*97.)*.4)*.6,cty))*b.r*night*(1.-smoothstep(.05,.45,d.b))*(2.1+.5*sin(uTime*3.+n1*40.))*(1.-.6*(1.-sh));} // 白天、海面與沒有城市的地方不必算燈

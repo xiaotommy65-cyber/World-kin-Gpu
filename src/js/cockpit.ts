@@ -276,9 +276,9 @@ export const cockpit = new (class {
           M.push(mat);
         }
       };
-    const soft = (p: number[], k: number, a: number) => {
+    const soft = (p: number[], k: number, a: number, mat = 11) => {
       P.push(...p);
-      M.push(11);
+      M.push(mat);
       A.push(0);
       Q.push(k, a);
     };
@@ -589,6 +589,12 @@ export const cockpit = new (class {
             0.02,
           );
       seal(d > 0 ? 4 : 5);
+    }
+    // 玻璃本身：靠近邊框的一圈有防眩鍍膜（材質 12）。最後畫，才不會擋掉後面的甲片
+    for (let i = 0; i < N; i++) {
+      const z = -1.036 - i * 1e-5, // 兩頰接頭處有一小段重疊，一片比一片遠一點，才不會疊成兩倍亮
+        v = [p(i, 0.87, z), p(i + 1, 0.87, z), p(i + 1, 1, z), p(i, 1, z)];
+      for (const j of [0, 1, 2, 0, 2, 3]) soft(v[j], j < 2 ? 0 : 1, (i + (j === 1 || j === 2 ? 1 : 0)) / N, 12);
     }
   }
   needle(r: number) {

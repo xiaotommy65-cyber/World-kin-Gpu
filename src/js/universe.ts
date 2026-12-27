@@ -1133,6 +1133,7 @@ export const univ: UnivShape = {
     U.uCloud.value = p.cloud;
     U.uIce.value = typeOf(p).surf.ice;
     U.uThru.value = typeOf(p).surf.thru || 0;
+    U.uFilm.value = typeOf(p).surf.film || 0;
     U.uHeal.value = 2;
     U.uCrit.value = 0;
     ring.visible = p.ring;

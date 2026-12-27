@@ -117,7 +117,7 @@ export const PLANETS: PlanetType[] = [
     note: '晶脈會共鳴，一處碎了就傳到下一處。',
     surface: 6,
     look: { air: 0.36, gain: 1, gam: 1.08, det: 1.1, con: 1.1, sat: 1.1 },
-    surf: { bump: 0.13, ice: 1.1, tex: 3, thru: 1 },
+    surf: { bump: 0.13, ice: 1.1, tex: 3, thru: 1, film: 1 },
     ground: [0.24, 0.27, 0.42, 0, 0, 0],
     music: [3200, 12],
     atm: [0.44, 0.52, 1],

@@ -156,6 +156,7 @@ const shaders = {
   dof: 'cine render',
   'comet lib-nebula lib-heaven': LOOK + ' photo',
   'lib-metal ship prop': LOOK + ' ship mecha models lean',
+  'lib-film': LOOK + ' helm',
   'lib-worldlight': LOOK + ' ship mecha foes helm lean',
   'lib-plasma plasma': LOOK + ' lance lean',
   foe: LOOK + ' foes fort models',

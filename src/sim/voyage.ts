@@ -4,6 +4,8 @@
 import { clamp, lerp, sstep, type P3 } from './math';
 import { Quat, tangent, Vec3 } from './vec';
 
+/** 要繞到另一側時，離目的地幾個半徑開始繞 */
+const FAR = 400;
 interface Bump {
   x: number;
   v: Vec3;
@@ -19,6 +21,8 @@ export interface Route {
   r1: number;
   /** 速度倍率 */
   rate: number;
+  /** 一定要停在 end 那一側：直直飛過去，還很遠時就繞過去，靠近時已經在那一側了 */
+  round?: boolean;
 }
 export class Warp {
   /** 起飛前先花這麼久轉向目的地 */
@@ -41,22 +45,41 @@ export class Warp {
   private k: number;
   private b0: Bump[] = [];
   private b1: Bump[] = [];
+  /** 現在往哪個方向飛 */
+  way: Vec3;
+  /** 繞過去：最後幾秒開始繞，方位角與仰角各從多少到多少。分開繞才不會經過正上方，鏡頭不會翻過去 */
+  private arc: { s: number; a: number; da: number; e: number; de: number } | null = null;
   constructor(r: Route) {
     const o0 = new Vec3().copy(r.from),
       od = o0.clone().normalize(),
       end = new Vec3().copy(r.end);
+    if (r.round) end.copy(od);
     for (let i = 0; i < 20 && end.dot(od) < 0.3; i++) end.addScaledVector(od, 0.25).normalize();
     this.o1 = end.multiplyScalar(r.fit * r.r1);
     this.dir = this.o1.clone().sub(o0);
     this.D = this.dir.length();
     this.dir.divideScalar(this.D);
+    this.way = this.dir.clone();
     this.a0 = 0.5 * r.r0;
     this.a1 = 0.45 * r.r1;
     const La = Math.log(this.D / 2 / this.a0 + 1),
       Lb = Math.log(this.D / 2 / this.a1 + 1);
-    this.T = clamp(1.9 + 0.36 * Math.log(this.D), 3.2, 14) / r.rate;
+    const turn = r.round ? od.angleTo(r.end) : 0;
+    this.T = (clamp(1.9 + 0.36 * Math.log(this.D), 3.2, 14) + turn * 0.4) / r.rate;
     this.k = (La + Lb) / this.T;
     this.ta = La / this.k;
+    if (r.round) {
+      const az = (v: P3) => Math.atan2(v.z, v.x),
+        el = (v: P3) => Math.asin(clamp(v.y, -1, 1)),
+        d = az(r.end) - az(od);
+      this.arc = {
+        s: Math.log(Math.min(FAR * r.r1, this.D * 0.3) / this.a1 + 1) / this.k,
+        a: az(od),
+        da: Math.atan2(Math.sin(d), Math.cos(d)),
+        e: el(od),
+        de: el(r.end) - el(od),
+      };
+    }
   }
   /** 路上會擦到半徑 r 的天體就往旁邊讓。near 是前半程（從 at 出發），否則是後半程（往 at 抵達） */
   avoid(c: P3, r: number, at: P3, near: boolean) {
@@ -94,6 +117,19 @@ export class Warp {
     else p.addScaledVector(this.dir, this.x);
     for (const b of this.half ? this.b1 : this.b0)
       p.addScaledVector(b.v, sstep(0, 1, 1 - Math.abs(this.x - b.x) / b.x));
+    const A = this.half && this.arc;
+    if (A) {
+      const k = sstep(this.T - A.s, this.T - A.s * 0.1, this.t),
+        o = p.clone().sub(base),
+        l = o.length(),
+        a = A.a + A.da * k,
+        e = A.e + A.de * k,
+        n = new Vec3(Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a));
+      if (k > 0) {
+        p.copy(base).addScaledVector(n, l);
+        this.way.copy(n).negate();
+      }
+    }
     return p;
   }
 }

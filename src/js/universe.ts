@@ -1228,6 +1228,7 @@ export const univ: UnivShape = {
         r0: this.focus?.R || 1,
         r1: p.R,
         rate: TUNE.warp as any,
+        round: !!rise,
       });
     const O = new V3();
     if (this.focus) w.avoid(this.focus.pos, this.focus.R * 2.1, rig.pos, true);
@@ -1291,7 +1292,7 @@ export const univ: UnivShape = {
     W.pos.copy(w.at(w.p.pos));
     camera.quaternion.slerp(
       flight.peek(camwork.approach(qLook(W.q1, w.p.pos.clone().sub(W.pos)), w.p.R, w.p.pos.distanceTo(W.pos))),
-      1 - Math.exp(-fd * (w.x < w.p.R * 30 ? 7 : 4)),
+      1 - Math.exp(-fd * (this.dawns(w.p) ? 16 : w.x < w.p.R * 30 ? 7 : 4)), // 繞到夜面時轉得快，要跟緊
     );
     if (st !== 'end') return;
     if (baked !== w.p) this.finish(w.p);
@@ -1479,7 +1480,7 @@ export const univ: UnivShape = {
     this.gal.copy(g);
     yard.tick(R.mode === 'dock' ? R.dawn : null, rd);
     const vd = new V3();
-    if (R.mode === 'warp' && R.speed) vd.copy(R.w.dir).multiplyScalar(R.speed);
+    if (R.mode === 'warp' && R.speed) vd.copy(R.w.way).multiplyScalar(R.speed);
     else if (R.mode === 'flight') vd.copy(R.vel);
     const sp = vd.length();
     R.wf += (sstep(3.1, 8.6, Math.log10(sp + 1)) - R.wf) * (1 - Math.exp(-rd * 5));

@@ -4,7 +4,7 @@
 import { emit } from './bus';
 import * as THREE from './three';
 import * as Sim from '../sim/index';
-import { CALM, GFX, PI, QUALITY, TAU, TUNE, V3, clamp, lerp, prng, sstep, typeOf } from './core';
+import { CALM, GFX, PI, Q, QUALITY, TAU, TUNE, V3, clamp, lerp, prng, sstep, typeOf } from './core';
 import { game } from './state';
 import { AB, NOISE, STREAK } from './glsl';
 import { drift } from './drift';
@@ -31,6 +31,7 @@ import { input } from './input';
 import { hud } from './hud';
 import { TALL } from './ui';
 import { tracks } from './tracks';
+import { yard } from './yard';
 import { fit, reach } from './loop';
 import { camwork } from './camwork';
 import { stick } from './touch';
@@ -794,6 +795,9 @@ interface RigShape {
   wy?: any;
   wr?: any;
   in?: InstanceType<typeof Sim.Docking> & { nice: boolean }; // 正在入軌
+  /** 第一次抵達時的日出；held：開始那一刻就按著的鍵不算跳過 */
+  dawn?: Sim.Dawn | null;
+  held?: boolean;
 }
 export const rig: RigShape = {
   mode: 'orbit',
@@ -814,6 +818,10 @@ export const rig: RigShape = {
 };
 const qLook = (q: any, dir: any) => q.setFromRotationMatrix(rig.m.lookAt(new V3(), dir, camera.up));
 const NONE = new THREE.Quaternion();
+// 這次開遊戲看過日出的星球；再來就直接停好，不必每次都等
+const greeted = new Set<string>(),
+  greetId = (p: any) => `${p.star.id}/${p.name}`,
+  NODAWN = Q.get('dawn') === '0';
 const _lt = new V3(),
   _mt = new THREE.Matrix4();
 // 這個恆星系有哪些恆星：位置 p、半徑 R、顏色 c、照明強度 w。雙星每幀沿軌道移動
@@ -881,6 +889,10 @@ interface UnivShape {
   aim(t: any): void;
   jump(t?: any): boolean;
   warp(fd: any): void;
+  dawns(p: any): boolean;
+  dawn(p: any, a: V3): Sim.Dawn;
+  dawns(p: any): boolean;
+  dawn(p: any, a: any): Sim.Dawn;
   dock(nice?: any): void;
   toggle(): void;
   /** 站在伴星旁，往 dir 看 t 時，被巨行星擋住了沒 */
@@ -1208,14 +1220,15 @@ export const univ: UnivShape = {
           .applyMatrix3(G2W)
           .multiplyScalar(LY),
       );
-    const w = new Sim.Warp({
-      from: o0,
-      end: niceDir(p),
-      fit: fit(p) * camwork.gap(),
-      r0: this.focus?.R || 1,
-      r1: p.R,
-      rate: TUNE.warp as any,
-    });
+    const rise = this.dawns(p) ? this.dawn(p, o0.clone().divideScalar(p.R)).start : null, // 直接飛到夜面那一側，看日出
+      w = new Sim.Warp({
+        from: o0,
+        end: rise ? new V3().copy(rise).normalize() : niceDir(p),
+        fit: rise ? new V3().copy(rise).length() : fit(p) * camwork.gap(),
+        r0: this.focus?.R || 1,
+        r1: p.R,
+        rate: TUNE.warp as any,
+      });
     const O = new V3();
     if (this.focus) w.avoid(this.focus.pos, this.focus.R * 2.1, rig.pos, true);
     // 巨行星與伴星之間：別從巨行星身上穿過去
@@ -1235,6 +1248,7 @@ export const univ: UnivShape = {
     input.down = false;
     this.want = p;
     wear.ask(p);
+    if (rise) gpu.send([yard.make()]);
     gpu.baked(p, [0, 1, 2, 3]); // 目的地的著色器趁飛行途中先編
     this.target = p;
     this.picked = false;
@@ -1291,6 +1305,20 @@ export const univ: UnivShape = {
     flight.whip();
     emit('warp.end', { at: w.p });
   },
+  /** 第一次到這顆星球，而且恆星照得到、停的位置在亮面：演日出。特殊恆星與伴星本來就有自己的構圖 */
+  dawns(p) {
+    return !(NODAWN || CALM || p.host || p.st.dead || info(p.star).kind || greeted.has(greetId(p)));
+  },
+  /** 日出的鏡頭路線：從 a（星球半徑為單位）出發 */
+  dawn(p, a) {
+    return new Sim.Dawn(
+      a,
+      p.pos.clone().normalize().negate(),
+      niceDir(p),
+      fit(p) * camwork.gap(),
+      TALL.matches ? 1.35 : 0.6,
+    );
+  },
   dock(nice?) {
     const F = this.focus,
       a = rig.pos.clone().sub(F.pos).divideScalar(F.R),
@@ -1298,12 +1326,18 @@ export const univ: UnivShape = {
       d = nice ? niceDir(F) : n.clone();
     if (!nice && Math.abs(d.y) > 0.9) d.setY(0.8 * Math.sign(d.y)).normalize();
     if (!moon.staged) moon.stage(d);
+    const rise = nice && this.dawns(F);
+    rig.dawn = rise ? this.dawn(F, a) : null;
+    if (rise) yard.stage(rig.dawn!, F.atm, F.pop > 0, TALL.matches);
+    rig.held = input.down || Object.values(input.keys).some(Boolean);
+    greeted.add(greetId(F));
     rig.in = Object.assign(new Sim.Docking(a, d, fit(F) * (nice ? camwork.gap() : 1)), { nice: !!nice });
     rig.mode = 'dock';
     rig.t = 0;
     rig.vel.set(0, 0, 0);
     rig.q0.copy(camera.quaternion);
-    if (nice) rig.q0.premultiply(qLook(rig.q1, a.clone().negate()).invert());
+    if (rise) rig.q0.premultiply(qLook(rig.q1, rig.dawn!.look).invert());
+    else if (nice) rig.q0.premultiply(qLook(rig.q1, a.clone().negate()).invert());
     orbit.enabled = false;
   },
   veiled(t, dir) {
@@ -1367,13 +1401,22 @@ export const univ: UnivShape = {
     else if (R.mode === 'flight') flight.step(fd);
     else {
       const F = this.focus,
-        o = new V3().copy(R.in!.step(fd)),
-        x = R.in!.x;
+        D = R.dawn;
+      if (D) {
+        // 重新按下任何鍵或畫面，就快轉到停好
+        const held = input.down || Object.values(input.keys).some(Boolean);
+        if (!held) R.held = false;
+        else if (!R.held) D.haste = 4;
+      }
+      const o = new V3().copy(D ? D.step(fd) : R.in!.step(fd)),
+        x = D ? D.x : R.in!.x;
       R.t += fd;
       R.pos.copy(F.pos).addScaledVector(o, F.R);
       qLook(R.q1, o.clone().negate());
       // 躍遷抵達：一邊繞一邊轉時，盯住星球不放，只有當初偏開的角度慢慢收掉；否則繞得遠時星球會跑出畫面
-      if (R.in!.nice) camera.quaternion.slerpQuaternions(R.q0, NONE, x).premultiply(R.q1);
+      if (D)
+        camera.quaternion.slerpQuaternions(R.q0, NONE, Sim.sstep(0, D.swing, D.t)).premultiply(qLook(R.q1, D.look));
+      else if (R.in!.nice) camera.quaternion.slerpQuaternions(R.q0, NONE, x).premultiply(R.q1);
       else camera.quaternion.slerpQuaternions(R.q0, R.q1, x);
       if (flight.whipK && !CALM)
         camera.quaternion.multiply(
@@ -1434,6 +1477,7 @@ export const univ: UnivShape = {
       }
     }
     this.gal.copy(g);
+    yard.tick(R.mode === 'dock' ? R.dawn : null, rd);
     const vd = new V3();
     if (R.mode === 'warp' && R.speed) vd.copy(R.w.dir).multiplyScalar(R.speed);
     else if (R.mode === 'flight') vd.copy(R.vel);

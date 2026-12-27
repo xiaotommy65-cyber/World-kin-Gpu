@@ -95,6 +95,7 @@ import { back } from './back';
 import { course } from './course';
 import { trace } from './trace';
 import { latch } from './latch';
+import { yard } from './yard';
 import { tracks } from './tracks';
 import { wear } from './wear';
 import { gyro } from './gyro';
@@ -238,6 +239,7 @@ window.WORLDKILN = {
   toWorld,
   univ,
   tracks,
+  yard,
   far,
   rig,
   ship,

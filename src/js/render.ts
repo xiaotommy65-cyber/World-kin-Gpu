@@ -87,7 +87,11 @@ export function bake(rt: any, p: any, k: any, s = 0, n = 1, layer = 0, er: any =
   const h = rt.height / n;
   rt.scissorTest = n > 1;
   rt.scissor.set(0, s * h, rt.width, h);
+  const T = rt.texture,
+    mip = T.generateMipmaps;
+  T.generateMipmaps = mip && s === n - 1; // 縮圖是整張一起重算的，畫完最後一條再做一次就好
   blit(bakeMat(typeOf(p).surface, k), rt, layer);
+  T.generateMipmaps = mip;
   rt.scissorTest = false;
   renderer.setRenderTarget(null);
 }

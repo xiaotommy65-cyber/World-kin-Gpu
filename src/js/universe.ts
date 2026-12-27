@@ -987,7 +987,7 @@ export const univ: UnivShape = {
     washed = er ? p : null;
     if (er) yield* wear.send(er);
     for (let k = 0; k < 3; k++) {
-      const c = n * (er ? [2, 1, 4][k] : 1); // 坡度要把高度算三次，切細一點，每一幀的工作量才和以前差不多
+      const c = n * (er ? (GFX.map === 4096 ? [4, 2, 4] : [2, 1, 4]) : GFX.map === 4096 ? [2, 2, 1] : [1, 1, 1])[k]; // 坡度要把高度算三次；大張的切細一點，每一幀的工作量才和小張的差不多
       for (let s = 0; s < c; s++) {
         bake(L[k], p, k, s, c, 0, er);
         yield;

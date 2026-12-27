@@ -266,6 +266,31 @@ export const stars = new (class {
       .map(s => ({ s, d: Math.hypot(s.x - g.x, s.y - g.y, s.z - g.z) }))
       .sort((a, b) => a.d - b.d);
   }
+  // 往這個方向看，準心壓著哪一顆：天上畫出來的每顆都算，偏得越少、看起來越亮的優先。dir 是銀河座標的單位向量
+  along(g: any, dir: any, wide: number) {
+    const lim = Math.cos(wide);
+    let best: any = null,
+      top = 0;
+    for (const o of this.L) {
+      if (o.al < 0.5) continue;
+      for (const s of o.list) {
+        const x = s.x - g.x,
+          y = s.y - g.y,
+          z = s.z - g.z,
+          q = x * x + y * y + z * z,
+          c = (x * dir.x + y * dir.y + z * dir.z) / Math.sqrt(q);
+        if (c < lim || q < 1e-4 || s.id === univ.star.id) continue;
+        // 看得見的亮度（和 put 同一條公式），太暗的星點不搶
+        const lit = (LV[s.l].S ** 2 * (1.2 + 11 * s.w ** 6)) / q,
+          k = Math.sqrt(Math.min(lit, 4)) * ((c - lim) / (1 - lim));
+        if (lit > 0.4 && k > top) {
+          top = k;
+          best = s;
+        }
+      }
+    }
+    return best && oneStar(best);
+  }
   // 最近的 n 顆，由近到遠。掃一遍，只留目前最近的 n 顆；大多數恆星比一次距離就跳過
   near(g: any, n: number) {
     const a: any = [],
@@ -1397,9 +1422,12 @@ export const univ: UnivShape = {
       this.scan = 0.4;
       this.nearStars = stars.near(g, 7);
       this.clouds = Sim.nebulaeNear(g);
-      const c = this.nearStars[0],
+      // 正要飛去的恆星一進到三光年內就接上，不等它變成最近的（最亮的那幾層不在 near 的名單裡）
+      const o = R.mode === 'flight' && !flight.away() ? flight.goal : null,
+        to = o && !o.belt && (o.pos ? o.star : o),
+        c = to && to.id !== this.star.id ? { s: to, d: this.distTo(to) / LY } : this.nearStars[0],
         ds = R.pos.length() / LY;
-      if (R.mode === 'flight' && !f && c && c.d < ds * 0.8 && ds > 0.05) {
+      if (R.mode === 'flight' && !f && c && !flight.away() && c.d < ds * 0.8 && ds > 0.05) {
         const o = new V3(g.x - c.s.x, g.y - c.s.y, g.z - c.s.z).applyMatrix3(G2W).multiplyScalar(LY);
         this.enter(c.s);
         R.pos.copy(o);

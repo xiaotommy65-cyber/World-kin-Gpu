@@ -11,7 +11,7 @@ import { guide } from './guide';
 import { input } from './input';
 import { charger } from './weapons';
 import { game } from './state';
-import { univ } from './universe';
+import { rig, univ } from './universe';
 import { hud } from './hud';
 import { helm } from './helm';
 import { ship } from './ship';
@@ -109,7 +109,7 @@ const FACES: Record<string, () => HTMLCanvasElement> = {
     return cv;
   },
 };
-/** 收起時只剩選單鍵；碰到這裡面的任何一個都算還在用 */
+/** 平常收起、展開後才有的；碰到這裡面的任何一個都算還在用 */
 const DRAWER = '#time,#worlds,#nb,#nav,#pFar',
   STAY = 6; // 展開後幾秒沒碰就收
 export const suit = {
@@ -144,7 +144,8 @@ export const suit = {
     else this.put();
   },
   // ── 平常把用不到的都收起來 ──
-  // calm：時間、行星列、導航、變形、視角、飛往都收著，只留選單鍵，點一下展開、再點才是選單
+  // calm：時間、行星列、躍遷、變形、視角都收著，留選單、星圖、離軌，旁邊的小箭頭展開其他的。選單鍵一下就是選單
+  // 飛往看著目標才出現（body.spot，nav.ts），躍遷選了別的恆星系才出現（aim）
   // pick：武器轉輪醒著；foe：附近有敵人，鎖定鍵才出現；hurt：星球剛受傷，完整度與人口亮出來
   calm: false,
   out: 0,
@@ -155,7 +156,6 @@ export const suit = {
   mem: {} as Record<string, boolean>,
   told: false,
   shot: false,
-  near: false,
   /** 第一次收起來時說一聲，之後不再說 */
   tell() {
     this.told = true;
@@ -163,7 +163,7 @@ export const suit = {
       if (localStorage.getItem('worldkiln.calm')) return;
       localStorage.setItem('worldkiln.calm', '1');
     } catch {}
-    hud.tip!('按上方的選單鍵展開其他按鍵，再按一次是選單', true);
+    hud.tip!('看著哪顆星就能按「飛往」過去，選單旁的箭頭展開其他按鍵', true);
   },
   init() {
     addEventListener(
@@ -176,13 +176,12 @@ export const suit = {
       },
       true,
     );
+    $('#bMore').onclick = () => this.more();
   },
-  /** 選單鍵：收著就先展開，回傳 true 表示這一下已經用掉 */
-  knock() {
-    if (!this.on || !this.calm) return false;
+  /** 小箭頭：展開平常收著的按鍵，六秒沒碰自己收回去 */
+  more() {
     this.out = STAY;
     this.flag('calm', (this.calm = false));
-    return true;
   },
   flag(k: string, v: boolean) {
     if (this.mem[k] !== v) document.body.classList.toggle(k, (this.mem[k] = v));
@@ -208,9 +207,6 @@ export const suit = {
       this.gun = game.weapon;
     }
     this.pick = Math.max(0, this.pick - rd);
-    // 飛離星球：導航先亮三秒讓人挑下一站，之後照樣收起來，駕駛時畫面才乾淨
-    if (!f && this.near) this.out = Math.max(this.out, 3);
-    this.near = !!f;
     // 星球毀了要選下一站，一直開著；教學自己管哪些鍵出現，最後那句不必
     this.calm = !(this.out > 0 || game.mode === 'dead' || (guide.i >= 0 && guide.steps[guide.i].id !== 'end'));
     this.flag('calm', this.calm);
@@ -219,7 +215,9 @@ export const suit = {
     this.flag('foe', !!(foes.busy || foes.lock));
     this.flag('hurt', this.hurt > 0);
     this.flag('whole', I > 99.9);
-    $('#bMenu').setAttribute('aria-expanded', String(!this.calm));
+    const T = univ.target;
+    this.flag('aim', !!T && univ.picked && !T.belt && (T.pos ? T.star : T).id !== univ.star.id);
+    this.flag('dockable', rig.mode === 'orbit' || !!univ.held());
   },
   put() {
     if (this.on === this.want) return;

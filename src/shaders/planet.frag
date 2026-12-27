@@ -1,4 +1,4 @@
-precision highp float;${UNI}varying vec2 vUv;varying vec3 vP;uniform float uDet,uPit,uWear;
+precision highp float;${UNI}varying vec2 vUv;varying vec3 vP;uniform float uDet,uPit,uWear,uThru;
 // 特製版（planet.ts 的 skins）：現在一定用不到的部分在編譯時就拿掉，算出來一模一樣
 #ifdef QUIET
 #define uHurt 0.
@@ -116,6 +116,8 @@ if(uWear>0.)g+=(texture2D(tC,uv).ba-.5)*uWear; // 沖刷過的星球：坡度烤
 #endif
  vec3 H=normalize(uSun+V);if(SPEC>0.)c+=sunc*pow(max(dot(normalize(p+(N-p)*.35),H),0.),210.)*water*sh*.8*(.6+.8*n3)*smoothstep(-.02,.2,sd);
  c+=max(uIce*(1.-d.r),fz*1.6)*pow(max(dot(N,H),0.),30.)*.25*sunc*nd;c+=fz*vec3(.012,.03,.045);
+ // 冰會透光：晨昏線往夜面多亮一圈藍。範圍再放寬，整個夜面會發綠
+ if(uThru>0.){float k=mix(dot(N,uSun),sd,.4),q=min(k,0.),w=.458*(k+sqrt(k*k+.0436))*exp(-2.25*q*q);c+=al*uThru*(1.-d.r)*mix(sunc,uSunC*1.3,.6)*vec3(.57,1.18,1.82)*max(w-nd,0.)*mix(.5,1.,sh);}
  // 夜面燈火：受損像素（d.b）同步熄滅
  float night=max(smoothstep(.1,-.16,sd),cty*b.r*b.r*.03);float lit=b.r*night*(1.-smoothstep(.05,.45,d.b));if(lit>.0004){float f=clamp(1.5/max(length(uCam)-1.,.05),.7,9.),o=floor(log2(f)),q=exp2(o),k=f/q-1.;b.r*=.05+mix(lamp(p*120.*q),lamp(p*240.*q),k)*(.25+1.5*vn(p*61.))+cty*b.r*.34*(1.-.35*nr); // 城市燈火：貼圖只管哪裡有城市，燈點依距離換大小，永遠是一顆一顆的
  c+=mix(uCity,vec3(1.,.93,.80)*length(uCity),mix(smoothstep(.55,.75,vn(p*97.))*.55,smoothstep(.45,.85,vn(p*7.)*.6+vn(p*97.)*.4)*.6,cty))*b.r*night*(1.-smoothstep(.05,.45,d.b))*(2.1+.5*sin(uTime*3.+n1*40.))*(1.-.6*(1.-sh));} // 白天、海面與沒有城市的地方不必算燈

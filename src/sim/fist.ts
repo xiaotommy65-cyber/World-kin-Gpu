@@ -75,7 +75,7 @@ const guard = (R: Range, t: number) => {
   P.inv = Math.max(P.inv, t);
 };
 /** 太大、抓不起來的 */
-const big = (o?: Foe | null) => !!o && !!(o.D.moon || o.D.part);
+const big = (o?: Foe | null) => !!o && !!(o.D.moon || o.D.part || o.D.mark);
 /** 衝到目標的哪裡：衛星是一顆大球，停在表面 */
 const face = (R: Range, n: Aim) => {
   const o = n.foe;
@@ -253,6 +253,8 @@ export class Punch extends Strike {
       touch?(o: Punch): void;
       /** 力道炸開 */
       hit?(o: Punch): void;
+      /** 對著空中揮：拳風推出去多遠 */
+      gust?(o: Punch, far: number): void;
       /** 力道從星球背面噴出來 */
       thru?(n: Vec3): void;
       /** 被打飛的撞上東西 */
@@ -320,13 +322,32 @@ export class Punch extends Strike {
       if (this.t < A.stop[0] + (A.stop[1] * this.e) / 3) return true;
       this.t = 0;
       this.st = 'rest';
-      if (this.air) return true;
+      if (this.air) {
+        if (this.e > 0) this.gust();
+        return true;
+      }
       this.land();
       return R.ok ? true : this.end('off');
     }
     this.k = Math.max(0, this.k - dt / A.back);
     if (this.st === 'fly') return this.fly(dt);
     return this.k > 0 ? true : this.end('hit');
+  }
+  /** 蓄了力卻沒打到東西：拳風照樣往前推出去，錐形裡的都被掃到 */
+  private gust() {
+    const { R, e, dir, T } = this,
+      { foes } = R,
+      F = ARMS.fist.foe,
+      L = F.gust * foes.a * (0.6 + 0.13 * e);
+    this.w.copy(T);
+    for (const f of foes.all) {
+      const d = new Vec3().copy(f.c || f.w).sub(R.port.gunner.at),
+        l = d.dot(dir),
+        s = d.addScaledVector(dir, -l).length() - (f.R || 0);
+      if (l < 0 || l - (f.R || 0) > L || s > 0.2 * foes.a + 0.3 * l || !foes.prey(f)) continue;
+      foes.hurt(f, this.hurt * 0.5 * (1 - (0.6 * Math.min(l, L)) / L), true);
+    }
+    this.show.gust?.(this, L);
   }
   private land() {
     const { R, o, n, e, T } = this,
@@ -361,7 +382,7 @@ export class Punch extends Strike {
       const m = ARMS.fist.moon;
       const t = n.foe;
       if (foes.live(t)) foes.hurt(t, t.D.moon ? t.max * (m[0] + m[1] * e) : this.hurt * F.part, true);
-      if (t.D.moon || e < 1) return;
+      if (t.D.moon || t.D.mark || e < 1) return;
       // 力道透到另一側：其他零件也震傷，滿三段連整艘旗艦都推得動
       const s = foes.fort.s,
         d = R.into(new Vec3().copy(this.T).add(this.dir)).sub(R.into(this.T)).normalize();

@@ -16,6 +16,7 @@ import { rig, univ } from './universe';
 import { motion } from './motion';
 import { mecha } from './mecha';
 import { ship } from './ship';
+import { worldLight } from './space';
 import { rack } from './rack';
 import { blade } from './blade';
 import { sfx } from './sound';
@@ -35,7 +36,7 @@ export const cockpit = new (class {
   declare cam: any;
   declare rig: Group3;
   declare sun: V3;
-  declare fd: V3;
+  e3 = new THREE.Matrix3();
   declare q: Quat;
   declare eye: V3;
   declare key: string;
@@ -63,7 +64,6 @@ export const cockpit = new (class {
     this.rig = new THREE.Group();
     this.scene.add(this.rig);
     this.sun = new V3();
-    this.fd = new V3();
     this.q = new THREE.Quaternion();
     this.eye = new V3();
     this.key = '';
@@ -74,9 +74,12 @@ export const cockpit = new (class {
     this.u = {
       uSunV: { value: this.sun },
       uSunC: S.uSunC,
-      uFill: S.uFill,
-      uEmb: S.uEmb,
-      uFd: { value: this.fd },
+      uE: { value: this.e3 }, // 鏡頭座標 → 世界座標，共用的光是世界座標
+      uWL_SH: S.uWL_SH,
+      uWL_SGDir: S.uWL_SGDir,
+      uWL_SGCol: S.uWL_SGCol,
+      uWL_Base: S.uWL_Base,
+      uWL_In: { value: worldLight.room },
       uCh: S.uCh,
       uTime: S.uTime,
       uWarn: { value: 0 },
@@ -113,8 +116,7 @@ export const cockpit = new (class {
       ...S,
       uTipC: { value: new V3() }, // 座艙的座標不同，槍尖的光只用 uCh 表現
       uSunW: { value: this.sun },
-      uFd: { value: this.fd },
-      uE: { value: new THREE.Matrix3() },
+      uE: { value: this.e3 },
       uShOn: { value: 0 },
       uKeep: { value: new Float32Array(BONES) },
       uProj: { value: new THREE.Matrix4() },
@@ -619,8 +621,7 @@ export const cockpit = new (class {
     sprung(this.sz, z * clamp(X.surge.x, -1.6, 1.6), rd);
     this.q.copy(camera.quaternion).invert();
     this.sun.copy(SUN).applyQuaternion(this.q);
-    this.fd.copy(ship.u.uFd.value).applyQuaternion(this.q);
-    this.bu.uE.value.setFromMatrix4(camera.matrixWorld);
+    this.e3.setFromMatrix4(camera.matrixWorld);
   }
   // 畫世界之前先擺好座艙，並把它擋住的地方佔起來。視角切換時整個座艙從畫面外滑進來
   ready = false;

@@ -104,7 +104,7 @@
 - **武器**：
   1. `weapons.ts` 的 `WEAPONS` 加一列，時間與威力寫 `src/data/arms.ts`、`hits.ts`。
   2. `sim/shots.ts` 寫一個 `Strike`（星球沒了就 `return this.end('off')`）；`tests/sim.mjs` 的 `ACTS` 加一筆。
-  3. `armory.ts` 加同 id 的模型，`rack.ts` 的 `RACK` 加一列，`tools/gallery.mjs` 的 `SHOT` 加拍攝時間。
+  3. `armory.ts` 加同 id 的模型，`rack.ts` 的 `RACK` 加一列，`tools/gallery.mjs` 的 `SHOT` 加拍攝時間。第一人稱的拿法在 `grips.ts` 加一筆，橫向、直向都拍過。
      機位在 `src/data/cine.ts` 的 `CINE` 加一筆（沒寫就不運鏡），橫向、直向都拍過再定。
   4. 改 `weapons` 與 `menu` 分段的數量；超過 17 把要在 `hud.keys` 補快捷鍵。
 - **特效**：`src/data/vfx.ts` 加一筆配方，十種零件疊起來，不必寫著色器；用 `vfx.play()`、`vfx.ground()` 播，持續的每幀 `vfx.draw()`。先在 `?vfx=代號` 看過再接武器。原料貼圖由 `tools/bake-vfx.py` 產生。

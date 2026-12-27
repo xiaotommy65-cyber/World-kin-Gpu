@@ -379,7 +379,7 @@ export const ship = new (class {
   } // 艦體座標 → 渲染座標
   bow() {
     return this.m > 0.5
-      ? mecha.muz.clone().applyMatrix4(this.g.matrixWorld)
+      ? cockpit.bend(mecha.muz.clone().applyMatrix4(this.g.matrixWorld))
       : this.on(0, ...(this.nose as [number, number, number]));
   } // 光束與彈體的起點：艦艏；機甲形態時是目前這把武器的槍口（位置在 rack.ts）
   on(b: number, x: any, y: any, z: any) {
@@ -387,7 +387,8 @@ export const ship = new (class {
   }
   pod(s: number, k: number) {
     motion.open(s);
-    return this.on(s > 0 ? 5 : 4, s * 0.093 + k * 0.0068, -0.002, 0.008);
+    const b = this.m > 0.5 && rack.eye && rack.R.p[4][0] !== rack.R.p[5][0] ? 1 : s; // 第一人稱只有一邊的彈艙在前臂上
+    return cockpit.bend(this.on(b > 0 ? 5 : 4, b * 0.093 + k * 0.0068, -0.002, 0.008));
   }
   morph(on = !this.mech, now?: any) {
     if (on === this.mech && !now) return;

@@ -149,10 +149,10 @@ export const pike = {
     scene.add(m);
     return m;
   },
-  // 把每塊零件的矩陣寫進 M；W 是整支槍的位置，k 是抽出多少（從握把往兩端伸長）
-  pose(M: any, o: number, W?: any, k = 1) {
+  // 把每塊零件的矩陣寫進 M；W 是整支槍的位置，k 是抽出多少（從握把往兩端伸長），s 是大小
+  pose(M: any, o: number, W?: any, k = 1, s = 1) {
     const inv = (this.Ai ||= this.A.clone().invert());
-    M[0].makeScale(1, 1, lerp(0.25, 1, k));
+    M[0].makeScale(s, s, s * lerp(0.25, 1, k));
     PIKE.parts.forEach(([n], i) =>
       M[i + 1]
         .copy(M[0])
@@ -161,6 +161,10 @@ export const pike = {
         .multiply(inv),
     );
     if (W) for (let i = 0; i <= PIKE.parts.length; i++) M[i].premultiply(W);
+  },
+  /** 第一人稱時縮小：整支槍比手臂長三倍，照原尺寸護環會占掉四分之一個畫面 */
+  get size() {
+    return (rack.eye && rack.R.fp?.s) || 1;
   },
   // 芯往前伸多少（艦體座標），槍口要跟著往前
   get ext() {
@@ -184,7 +188,7 @@ export const pike = {
       y = x * x * (3 - 2 * x),
       vis = x > 0.02 && !!rack.F && rack.hide < 1;
     this.hand.visible = this.eye.visible = vis;
-    if (vis) this.pose(this.M, this.o.x, rack.F, y * (1 - rack.hide));
+    if (vis) this.pose(this.M, this.o.x, rack.F, y * (1 - rack.hide), this.size);
   },
   // 影子貼圖裡也要有這支槍
   cast(sc: any, m: any) {

@@ -11,6 +11,7 @@ import * as THREE from './three';
 import { CALM, V3, clamp, lerp, rnd } from './core';
 import { spring, sprung } from './spring';
 import { rig } from './universe';
+import { camera } from './render';
 import { SIDE, THRUST, moves } from './moves';
 import { Plating, armor } from './armor';
 import { legs } from './armor-legs';
@@ -597,7 +598,7 @@ export const mecha = new (class {
         to =
           fist.grip(k) ??
           moves.fist(k) ??
-          (lance.w > 0.5 && k === 'L' ? -0.8 : lance.r > 0.4 && k === 'R' ? -1 : on * 0.75),
+          (lance.w > 0.5 && k === 'L' ? -0.8 : lance.r > 0.4 && k === 'R' ? -1 : on * (rack.eye ? 1.7 : 0.75)), // 第一人稱近看，手指要真的扣住
         h = (this.hold[i] += (to - this.hold[i]) * sm(to > this.hold[i] ? 26 : 14)),
         a = h > 0 ? h * 0.62 : h * 0.42,
         J = this.J;
@@ -622,7 +623,7 @@ export const mecha = new (class {
       sh = Math.sin(t * 0.43) * (1 - F),
       fp = eye > 0.5 && !cut,
       L = (a: number, c: number) => a + (c - a) * F;
-    rack.step(rd);
+    rack.step(rd, fp);
     moves.step(rd);
     const R = rack.R;
     // 舉槍：先往回收一下（0.05 秒），再一口氣推出去
@@ -736,7 +737,17 @@ export const mecha = new (class {
       );
     for (const k of ['warp', 'turn', 'coil', 'stun']) mix((this.P as any)[k], (W as any)[k]);
     moves.at(o);
-    if (fp) mix(this.P.eye, 1); // 第一人稱：身體擺正，手臂由武器決定
+    const tall = fp ? clamp((1.15 - camera.aspect) * 2, 0, 1) : 0, // 直向手機的畫面
+      hold = {
+        L: fp && R.fp ? (R.L ? 1 - (R.fp.solo ? tall : 0) : 0) : 1,
+        R: fp && R.fp && !R.R ? 0 : 1,
+      };
+    if (fp) {
+      // 第一人稱：身體擺正，手臂由武器決定；沒握東西的那隻手垂在畫面外
+      mix(this.P.eye, 1);
+      mix({ lx: 0.1, lz: 0.3, le: 0.3 }, 1 - hold.L);
+      mix({ rX: 0.1, rz_: 0.3, re: 0.3 }, 1 - hold.R);
+    }
     // 慣性：軀幹先傾、頭看向彎內、腿和手被甩向外側；加速時手腳往後飄，煞車時往前甩
     const g = fp ? 0.3 : 1,
       y = clamp(X.trail.x, -2.4, 2.4) * g,
@@ -871,21 +882,29 @@ export const mecha = new (class {
     P.add(this._b.copy(wv.a).applyQuaternion(qa));
     if (fp) {
       // 第一人稱：武器固定在眼睛右下方
-      (R.fp
-        ? P.set(...R.fp)
-        : P.set(wv.a.x * 0.62 + 0.012, Math.min(-0.03, wv.a.y * 0.4 - 0.026), -0.052)
-      ).applyQuaternion(qa);
+      const g = R.fp?.v ? R.fp : null,
+        n = tall;
+      if (g) {
+        const [dy, dip] = g.rest || [0.016, 0.16],
+          i = 1 - A;
+        P.set(lerp(g.v[0][0], g.v[1][0], n), lerp(g.v[0][1], g.v[1][1], n) - dy * i, lerp(g.v[0][2], g.v[1][2], n));
+        wv.ar.copy(eu([(g.r?.[0] ?? 0) - dip * i, g.r?.[1] ?? 0, g.r?.[2] ?? 0], T.q));
+      } else P.set(0.012, -0.03, -0.052);
+      P.applyQuaternion(qa);
       P.add(this._b.set(0, 0.016, -0.012).applyMatrix4(J.head.matrixWorld));
     }
-    const ae = fp ? Math.max(A, 0.75) : A;
+    const ae = fp ? 1 : A;
     P.lerpVectors(this._a, P, ae);
     qw.slerp(T.q.copy(qa).multiply(wv.ar), ae);
+    if (fp) for (const k of ['gx', 'gy', 'gz', 'gp', 'gb', 'gc']) r[k] *= R.fp?.k ?? 1;
     P.add(this._b.set(r.gx - v * 0.01 - y * 0.004, r.gy - p * 0.006, r.gz + u * 0.012).applyQuaternion(qw));
     qw.multiply(eu([r.gp - p * 0.06, r.gb + y * 0.08, r.gc - v * 0.1], T.q));
     const WM = this.F.W.compose(P, qw, T.one),
       loose = (1 - W.stun) * (1 - W.coil * 0.7) * (1 - W.warp * 0.7),
-      hl = R.L ? (1 - moves.free('L')) * loose * (cut ? 0 : 1) * (1 - lance.w) * (1 - rack.hide) : 0, // 蓄力擲槍時左手伸向目標
-      hr = R.R ? (1 - moves.free('R')) * loose : 0,
+      hl = R.L
+        ? (1 - (fp ? 0 : moves.free('L'))) * loose * (cut ? 0 : 1) * (1 - lance.w) * (1 - rack.hide) * hold.L
+        : 0, // 蓄力擲槍時左手伸向目標
+      hr = R.R ? (1 - (fp ? 0 : moves.free('R'))) * loose : 0,
       mn = R.R ? 'R' : 'L',
       hm = R.R ? hr : hl;
     if (R.w && hm < 1) {
@@ -940,7 +959,11 @@ export const mecha = new (class {
     FR.FR = J.foR.matrixWorld;
     for (let i = 1; i < 8; i++) rack.put(i, FR, tgt);
     rack.F = WM;
-    if (R.w) this.muz.set(R.m[0], R.m[1], R.m[2] - (rack.id === 'lance' ? pike.ext : 0)).applyMatrix4(WM);
+    if (R.w)
+      this.muz
+        .set(R.m[0], R.m[1], R.m[2] - (rack.id === 'lance' ? pike.ext : 0))
+        .multiplyScalar(rack.id === 'lance' ? pike.size : 1)
+        .applyMatrix4(WM);
     else this.muz.set(...(R.m as [number, number, number])).applyMatrix4(C);
     for (let i = 0; i < this.N; i++) {
       const M = this.M[i],

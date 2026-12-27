@@ -31,6 +31,7 @@ import { input } from './input';
 import { hud } from './hud';
 import { TALL } from './ui';
 import { tracks } from './tracks';
+import { scree } from './scree';
 import { yard } from './yard';
 import { fit, reach } from './loop';
 import { camwork } from './camwork';
@@ -1249,7 +1250,7 @@ export const univ: UnivShape = {
     input.down = false;
     this.want = p;
     wear.ask(p);
-    if (rise) gpu.send([yard.make()]);
+    if (rise) gpu.send([yard.make(), ...scree.make()]);
     gpu.baked(p, [0, 1, 2, 3]); // 目的地的著色器趁飛行途中先編
     this.target = p;
     this.picked = false;
@@ -1329,7 +1330,17 @@ export const univ: UnivShape = {
     if (!moon.staged) moon.stage(d);
     const rise = nice && this.dawns(F);
     rig.dawn = rise ? this.dawn(F, a) : null;
-    if (rise) yard.stage(rig.dawn!, F.atm, F.pop > 0, TALL.matches);
+    if (rise) {
+      yard.stage(rig.dawn!, F.atm, F.pop > 0, TALL.matches);
+      // 沒有大氣的星球少了一圈亮邊，碎石多一點；有環的已經夠熱鬧，不放
+      const air = Math.max(F.atm[0], F.atm[1], F.atm[2]);
+      scree.stage(
+        rig.dawn!,
+        F.ring ? 0 : air < 0.2 ? 1 : 0.6,
+        Math.round(F.seed[0] * 997 + F.seed[1] * 9973),
+        TALL.matches,
+      );
+    }
     rig.held = input.down || Object.values(input.keys).some(Boolean);
     greeted.add(greetId(F));
     rig.in = Object.assign(new Sim.Docking(a, d, fit(F) * (nice ? camwork.gap() : 1)), { nice: !!nice });
@@ -1479,6 +1490,7 @@ export const univ: UnivShape = {
     }
     this.gal.copy(g);
     yard.tick(R.mode === 'dock' ? R.dawn : null, rd);
+    scree.tick(R.mode === 'dock' ? R.dawn : null, rd);
     const vd = new V3();
     if (R.mode === 'warp' && R.speed) vd.copy(R.w.way).multiplyScalar(R.speed);
     else if (R.mode === 'flight') vd.copy(R.vel);

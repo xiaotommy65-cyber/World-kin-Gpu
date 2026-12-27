@@ -35,7 +35,7 @@ const REELS = {
   dawn: async s => { await s.go(1); for (const [i, n] of [[2, '荒岩'], [4, '冰封'], [1, '類地'], [3, '氣態']]) { await s.run(warpTo, i); await s.till("W.rig.mode==='dock'", 30); await s.snap(n + '・剛到');
     for (const [t, k] of [[-.5, '背光'], [.5, '露頭'], [1.7, '日出'], [3.2, '升起'], [5, '繞過去'], [6, '繞過去'], [7, '停好']]) { await s.till(`W.rig.mode==='orbit'||W.rig.dawn.t-W.rig.dawn.swing>=${t}`, 12); await s.snap(n + '・' + k); } await s.till(ORBIT, 9); } },
   // 日出時旁邊的浮塢，只拍四張
-  yard: async s => { await s.go(1); await s.run(warpTo, +process.env.P || 1); await s.till("W.rig.mode==='dock'", 30); for (const t of [.1, .8, 3, 4.6]) { await s.till(`W.rig.mode==='orbit'||W.rig.dawn.t-W.rig.dawn.swing>=${t}`, 12); await s.snap(t + ' 秒'); } },
+  yard: async s => { await s.go(1); await s.run(warpTo, +process.env.P || 1); await s.till("W.rig.mode==='dock'", 30); for (const t of [.1, 1.2, 2.6, 4.8]) { await s.till(`W.rig.mode==='orbit'||W.rig.dawn.t-W.rig.dawn.swing>=${t}`, 12); await s.snap(t + ' 秒'); } },
   // 從太陽那側飛過去：要先繞到夜面，不能閃過亮面。從第 1 顆往外飛到第 4 顆，靠近的那兩秒拍密一點
   sunside: async s => { await s.go(1); await s.run(warpTo, 4); await s.till('W.rig.w&&W.rig.w.half', 20); for (let i = 0; i < 12; i++) { await s.till(`W.rig.mode!=='warp'||W.rig.w.T-W.rig.w.t<=${2 - i * .18}`, 9); await s.snap((2 - i * .18).toFixed(1) + ' 秒前'); } await s.till("W.rig.dawn&&W.rig.dawn.t>W.rig.dawn.swing", 9); await s.snap('入軌'); },
   gas: async s => { await s.go(1); await s.run(warpTo, 3); await arrive(s); },

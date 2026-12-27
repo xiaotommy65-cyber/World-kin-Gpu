@@ -1,6 +1,6 @@
 // 端對端驗收：真實滑鼠／鍵盤／觸控輸入，逐項斷言 SPEC.md 的驗收條件。
 // 用法：node tests/verify.mjs [分段名稱…]，不給名稱就全部跑；加 --repeat 6 每段重複六次，用來找偶發失敗。各段開獨立瀏覽器平行執行，調度與輸出在 run.mjs。
-import { start, singleFile, ROOT, DIST, SEED } from './harness.mjs'; import { keys, known, passed, run, shards, stamp } from './run.mjs'; import { build } from '../tools/build.mjs'; import { makeGlb, SHIP } from './glb.mjs';
+import { start, singleFile, ROOT, DIST, SEED } from './harness.mjs'; import { keys, known, passed, run, shards, stamp } from './run.mjs'; import { build } from '../tools/build.mjs'; import { makeGlb, SHIP } from './glb.mjs'; import { stills } from './stills.mjs';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 const SHOTS = path.join(ROOT, '.shots'); fs.mkdirSync(SHOTS, { recursive: true });
 let pass = 0, fail = 0; const ok = (c, name, info = '') => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? '  → ' + info : ''}`); };
@@ -8,7 +8,7 @@ const min = a => Math.min(...a), max = a => Math.max(...a);
 // 武器轉輪停穩才量版面：轉動途中，快淡出的按鈕會從武器庫鍵旁邊滑過
 const still = p => p.waitForFunction(() => WORLDKILN.wheel.p === WORLDKILN.wheel.goal, null, { timeout: 120000 });
 // 看 3D 畫面的分段。其餘一律不畫圖、並沿用烘焙快取，快好幾倍；新分段不必登記，忘了開 draw 就讀畫面會直接失敗。改了外觀一定要跑 render、core、exotic
-const SEEN = new Set(['render', 'core', 'lean', 'perf']);
+const SEEN = new Set(['render', 'ultra', 'skins', 'fine', 'core', 'pace', 'lean', 'full', 'perf']);
 // 也看畫面，但只在量的時候畫（自己呼叫 draw 或 shot）；地表一律真的算，不用快取
 const LAZY = new Set(['exotic']); let part = '';
 // 中途斷掉時說清楚：停在哪一行、那一刻遊戲在做什麼、最後幾次觸控與點擊。在 GitHub 上才會壞的，靠這幾行就能查
@@ -30,6 +30,36 @@ const ORBIT = "W.rig.mode==='orbit'";
 const keepUp = p => p.evaluate(async () => { const g = WORLDKILN.renderer.getContext(), f = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0), z = ms => new Promise(r => setTimeout(r, ms)); g.flush(); while (g.clientWaitSync(f, 0, 0) === g.TIMEOUT_EXPIRED) await z(2); g.deleteSync(f); await z(8); });
 // 重建：打到一半的要按兩次才算，多按一次沒有影響
 const redo = async p => { await p.keyboard.press('r'); await p.keyboard.press('r'); };
+
+// 畫質分段共用：一種畫質開一個遊戲，軌道與五種星球低空各看一次。半精度浮點貼圖讀回來檢查：指數位全滿就是 NaN 或無限大
+const broken = g => g.ev(() => { const W = WORLDKILN, r = W.renderer, t = W.post.rt, b = new Uint16Array(t.width * t.height * 4); r.readRenderTargetPixels(t, 0, 0, t.width, t.height, b); let n = 0, s = 0; for (let i = 0; i < b.length; i++) if (i % 4 < 3) { if ((b[i] & 0x7c00) === 0x7c00) n++; else if (b[i] > 0x2c00) s++; } return { n, lit: s / b.length }; });
+const paint = (g, n = 3) => g.ev(n => new Promise(r => { let i = 0; const f = () => ++i > n ? r() : requestAnimationFrame(f); f(); }), n);
+const skim = (g, i, a) => g.ev(([i, a]) => { const W = WORLDKILN, u = W.univ, q = u.planets[i], V = W.camera.position.constructor; if (u.focus !== q) { u.dropFocus(); u.finish(q); u.setFocus(q); } W.rig.mode = 'orbit'; const s = q.pos.clone().negate().setY(0).normalize().applyAxisAngle(new V(0, 1, 0), a); W.camera.position.copy(s).setLength(1.11); W.camera.up.copy(s); W.camera.lookAt(s.clone().applyAxisAngle(new V(0, 1, 0), .6)); W.camera.updateMatrixWorld(true); W.ship.update(1 / 60, .11, 0, 0); W.U.uCam.value.copy(W.camera.position).applyQuaternion(W.world.quaternion.clone().invert()); }, [i, a]);
+const looks = async q => {
+  const g = await open({ query: '?q=' + q, width: 320, height: 420, deviceScaleFactor: 2 }); await g.hold(); await g.adv(.3); await paint(g); const o = await broken(g); let worst = 0; const lit = [];
+  for (const [i, a] of [[1, .8], [0, 2], [2, 1.2], [3, 2.3], [4, .8]]) { await skim(g, i, a); await paint(g, 2); const b = await broken(g); worst += b.n; lit.push(b.lit); }
+  const s = await g.ev(() => { const W = WORLDKILN, r = W.renderer, t = W.post.rt; return { name: W.GFX.name, in: [t.width, t.height], out: [r.domElement.width, r.domElement.height], sh: W.ship.u.uShOn.value }; });
+  ok(!o.n && !worst && Math.min(...lit) > .05, `${s.name}：軌道與五種星球低空都沒有壞掉的像素`, `內部 ${s.in.join('×')} → 畫布 ${s.out.join('×')}`); return { g, s };
+};
+// 坑洞視差：沒炸過、氣態星、省電畫質都不能花力氣；炸過的地方要真的看得出差別，也不能有壞掉的像素
+const dig = async g => { const was = await g.ev(() => WORLDKILN.U.uPit.value); await skim(g, 2, 1); await paint(g, 2); const clean = await g.ev(() => WORLDKILN.U.uPit.value);
+    await g.ev(() => { const W = WORLDKILN, c = W.camera, V = c.position.constructor, f = c.getWorldDirection(new V()); for (const [a, r] of [[.12, .06], [.3, .12]]) W.scars.stamp(W.toLocal(c.position.clone().normalize().addScaledVector(f, a)), { r, depth: .95, heat: 0 }); W.scars.flush(); }); await paint(g, 2); const b = await broken(g);
+    const diff = await g.ev(() => { const W = WORLDKILN, r = W.renderer, t = W.post.rt, G = W.GFX, keep = G.pit, shot = k => { G.pit = k; W.post.render(W.world.parent, W.camera, 0); const b = new Uint16Array(t.width * t.height * 4); r.readRenderTargetPixels(t, 0, 0, t.width, t.height, b); return b; }, a = shot(keep), c = shot(0); G.pit = keep; let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - c[i]) > 40) n++; return n / (a.length / 4); });
+    return { was, clean, on: await g.ev(() => WORLDKILN.U.uPit.value), n: b.n, diff }; };
+
+// mend 與 lost 共用：重新載入、寫存檔、讀現在的進度與設定頁的說明
+const mender = g => {
+  const { p, ev } = g;
+  const boot = async () => { await p.waitForFunction(() => window.WORLDKILN?.game.mode && document.querySelector('#boot').classList.contains('off'), null, { timeout: 60000 }); await g.hold(); };
+  // 重新載入，而且離開前不再存一次：讀到的一定是先前寫進去的
+  const again = async () => { await ev(() => { WORLDKILN.store.off = true; }); await p.reload(); await boot(); };
+  const save = (v, shots) => ev(async ([v, shots]) => { const W = WORLDKILN; W.game.integrity = v; W.store.s.shots = shots; W.store.save(); await new Promise(r => setTimeout(r, 300)); }, [v, shots]);
+  const now = () => ev(() => [WORLDKILN.game.integrity, WORLDKILN.store.s.shots].join()), note = () => ev(() => { WORLDKILN.ui.open('set'); const t = document.querySelector('#sstat').textContent; WORLDKILN.ui.close(); return t; });
+  return { boot, again, save, now, note };
+};
+
+// 重開要等整顆星球重新烤好，GitHub 的機器忙起來會慢八倍，三分鐘也不夠（2026-12-26 整組都慢四到八倍那次），所以肯等六分鐘
+const saver = ({ p, ev, hold }) => async (q = '?q=low&start=0') => { await ev(() => WORLDKILN.store.save()); await p.waitForTimeout(400); await p.goto(new URL(p.url()).origin + '/' + q); await p.waitForFunction(() => window.WORLDKILN, null, { timeout: 360000 }); await hold(); };
 
 const PARTS = {
   async weapons() {
@@ -135,6 +165,8 @@ const PARTS = {
     const snd = await ev(() => ({ src: WORLDKILN.sfx.source, log: WORLDKILN.sfx.log, pk: Object.fromEntries(Object.entries(WORLDKILN.sfx.buffers).map(([k, b]) => { const d = b.getChannelData(0); let s = 0; for (const x of d) s += x * x; return [k, +Math.sqrt(s / d.length).toFixed(3)]; })) })), j = snd.log.map(l => l.jitter).filter(x => x !== 1);
     ok(Object.values(snd.src).length === 29 && Object.values(snd.src).every(v => v === 'synth'), '缺檔時 29 種音效全部降級為合成'); ok(new Set(snd.log.map(l => l.name)).size >= 8, "轟炸與崩解的 8 種音效都有實際觸發");
     ok(min(j) >= .92 && max(j) <= 1.08 && new Set(j).size === j.length && max(j) - min(j) > .08, '每次播放音高隨機且落在 ±8%', `${j.length} 次，${min(j).toFixed(3)}–${max(j).toFixed(3)}`); ok(Object.values(snd.pk).every(v => v > .01), '合成波形皆非靜音', JSON.stringify(snd.pk)); ok(await ev(() => !WORLDKILN.swarm.max && !WORLDKILN.swarm.mesh), '省電畫質完全不建大量碎屑'); await g.close('崩解段');
+  },
+  async swarm() {
     { const h = await open({ query: '?q=high', width: 480, height: 300 }); await h.hold(); await h.draw(1);
       // 只畫碎屑，回傳整張畫面的像素總和與雜湊
       const r = await h.ev(async () => { const W = WORLDKILN, S = W.swarm, R = W.renderer, n = () => S.mesh.geometry.instanceCount, o = {}, G = R.getContext(), up = () => { for (let i = 0; i < 6; i++) W.advance(1 / 60); };
@@ -294,6 +326,10 @@ const PARTS = {
       const flat = await hear(null), out = { flat, front: await hear({ x: 0, y: 0, z: -3 }), left: await hear({ x: -3, y: 0, z: 0 }), right: await hear({ x: 3, y: 0, z: 0 }), turned: await hear({ x: 0, y: 0, z: -3 }, true, -Math.PI / 2), off: await hear({ x: 3, y: 0, z: 0 }, false) }, names = {}; for (const n of ['missile', 'rod', 'burst', 'moon_impact', 'bolt', 'blackhole']) { const a = await hear(null, true, 0, n), b = await hear({ x: 0, y: 0, z: -3 }, true, 0, n); names[n] = (b.l + b.r) / (a.l + a.r); }
       const c = new OfflineAudioContext(2, 441, 44100); c.resume = () => {}; window.AudioContext = function () { return c; }; S.ctx = null; S.live.length = 0; S.unlock(); window.AudioContext = A; S.listen(eye(), true); for (const n of S.constructor.NAMES.slice(0, 14)) S.play(n, { at: { x: 1, y: 0, z: -1 } }); out.many = S.live.filter(v => v.hrtf).length; out.all = S.live.length; S.live.length = 0; S.ctx = null; [M.unlock, M.dip] = keep; Math.random = rnd; return { ...out, names }; });
     { const s = v => v.l + v.r, f = v => `${v.l.toFixed(3)}/${v.r.toFixed(3)}`; ok(spot.left.l > spot.left.r * 1.15 && spot.right.r > spot.right.l * 1.15 && spot.turned.l > spot.turned.r * 1.15, '立體音效分得出左右，轉頭後跟著換邊', `左 ${f(spot.left)}、右 ${f(spot.right)}、右轉後 ${f(spot.turned)}`); ok([s(spot.front) / s(spot.flat), ...Object.values(spot.names)].every(k => k > .8 && k < 1.25), '正前方的聲音和沒定位時差不多響', JSON.stringify(spot.names)); ok(!spot.off.hrtf && spot.off.r > spot.off.l && spot.many === 8 && spot.all === 14, '關掉後只分左右；同時最多 8 個走立體', `${spot.many}/${spot.all}`); await g.close('立體音效段'); }
+    fs.rmSync(dir, { recursive: true });
+  },
+  async sounds() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sfx-')); execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=330:duration=1', '-c:a', 'libvorbis', path.join(dir, 'laser.ogg')]); fs.writeFileSync(path.join(dir, 'missile.ogg'), 'broken'); let g;
     // 連射：同一種最多三個，新的一定播得出來；按鈕與選單用介面錄音
     g = await open({ sfxDir: path.join(ROOT, 'sfx'), width: 700, height: 440 }); await g.p.mouse.click(350, 200); const crowd = await g.ev(async () => {
       const S = WORLDKILN.sfx, zzz = s => new Promise(r => setTimeout(r, s)); await S.ready; await zzz(200); S.live.slice().forEach(v => v.stop(.01)); await zzz(300); const n0 = S.live.length, a = S.play('missile', { gain: .1 }), dup = S.play('missile', { gain: .1 }), n1 = S.live.length; let top = 0, fresh = true;
@@ -719,6 +755,8 @@ const PARTS = {
     ok(r.every(x => x.sum < 1.5 && x.left === 0 && x.last < 1e-4), '反應不會自己引發下一次（只有落石算一點點），也不會改變最後中彈的位置', r.map(x => `${x.sum.toFixed(2)}/${x.left}/${x.last.toFixed(3)}`).join('、')); ok(r.every(x => x.tip), '每型第一次都有提示');
     ok(await ev(() => { const W = WORLDKILN; W.game.integrity = 100; W.react.cd = 0; W.damage({ area: 0, deep: 0, kill: 0 }, 9 * W.game.planet.tough); for (let k = 0; k < 6; k++) W.advance(1 / 60); const a = W.react.q.length, p = W.univ.focus; dispatchEvent(new KeyboardEvent('keydown', { key: 'r' })); W.advance(1 / 60); return a > 0 && W.react.q.length === 0 && W.react.sum === 0; }), '重建星球會立刻停掉進行中的反應');
     await g.close('星球反應段');
+  },
+  async burn() {
     const h = await open({ query: '?foes=0' }); await h.hold(); await h.adv(1); await h.p.keyboard.press('1'); await h.p.mouse.move(420, 300); await h.p.mouse.down(); await h.adv(14); await h.p.mouse.up(); const c = await h.ev(() => [WORLDKILN.react.count, WORLDKILN.game.integrity]); ok(c[0] >= 1, '持續照射的雷射也會觸發', c.map(v => +v.toFixed(1)).join('、')); await h.close('雷射反應');
   },
   async feel() { // 截聽無線電、爆炸時鏡頭後退、岩漿的紅光
@@ -763,9 +801,11 @@ const PARTS = {
     ok(b.ships >= 5 && b.near / b.n > .6 && !b.bad, '挨打後撤離船從附近還在的城市起飛', `${b.ships} 艘，${b.near}／${b.n} 在附近`); ok(b.alive <= alive && b.alive > alive * .97, '撤離只是畫面，不會改人口數字'); ok(b.told === 1, '第一次撤離有提示', tip); ok(b.dead > 0, '被打中的城市不再起飛', `${b.dead}／220 座`);
     const c = await ev(() => { const W = WORLDKILN, X = W.exodus; X.fear = 0; W.game.integrity = 40; const s = X.ships; for (let i = 0; i < 600; i++) W.advance(1 / 60); const flow = X.ships - s; W.scars.scar.d.fill(255); const t = X.ships; for (let i = 0; i < 300; i++) W.advance(1 / 60); const none = X.ships - t; W.scars.clear(); return { flow, none }; }); ok(c.flow > 4 && c.none === 0, '傷重的星球持續有人離開；城市全毀就不再有船', `10 秒 ${c.flow} 艘`);
     const d = await ev(() => { const W = WORLDKILN, X = W.exodus, u = W.univ, q = u.planets[0]; u.dropFocus(); X.update(0); const off = !X.mesh.visible && !X.p; u.finish(q); u.setFocus(q); W.advance(1 / 60); return { off, p: X.p === q, fear: X.fear, ships: X.ships }; }); ok(d.off && d.p && !d.fear && !d.ships, '離開星球就收乾淨，換一顆重新開始'); await g.close('撤離段');
+  },
+  async trail() {
     // 尾煙側對鏡頭時是極細的三角形，抗鋸齒的內插值會失控：貼地飛一段，掃描還沒調色的畫面有沒有負值或上萬的亮度
     const h = await open({ query: '?q=high', width: 1280, height: 720 }); await h.hold(); await h.p.mouse.move(430, 300); await h.adv(1); await h.p.mouse.down(); await h.p.mouse.move(750, 320, { steps: 12 }); await h.adv(2); await h.p.mouse.up(); await h.adv(4); await h.p.keyboard.press('f'); await h.adv(10);
-    await h.draw(1); const px = await h.ev(async () => { const W = WORLDKILN, f = h => { const e = (h >> 10) & 31, m = h & 1023; return (h >> 15 ? -1 : 1) * (e === 31 ? 1e9 : e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * (m / 1024)); }; let lo = 0, hi = 0; for (let k = 0; k < 16; k++) { for (let i = 0; i < 12; i++) W.advance(1 / 60); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const r = W.post.rt, b = new Uint16Array(r.width * r.height * 4); W.renderer.readRenderTargetPixels(r, 0, 0, r.width, r.height, b); for (let i = 0; i < b.length; i++) if (i % 4 < 3) { const v = f(b[i]); if (v < lo) lo = v; if (v > hi) hi = v; } } return { lo, hi, fly: W.rig.mode, n: W.exodus.ships }; });
+    await h.draw(1); const px = await h.ev(async () => { const W = WORLDKILN, f = h => { const e = (h >> 10) & 31, m = h & 1023; return (h >> 15 ? -1 : 1) * (e === 31 ? 1e9 : e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * (m / 1024)); }; let lo = 0, hi = 0; for (let k = 0; k < 16; k++) { for (let i = 0; i < 12; i++) W.advance(1 / 60); const drawn = W.renderer.info.render, was = drawn.frame; do await new Promise(r => requestAnimationFrame(r)); while (drawn.frame === was); /* 推進後真的畫過一張就讀，不多等一張 */ const r = W.post.rt, b = new Uint16Array(r.width * r.height * 4); W.renderer.readRenderTargetPixels(r, 0, 0, r.width, r.height, b); for (let i = 0; i < b.length; i++) if (i % 4 < 3) { const v = f(b[i]); if (v < lo) lo = v; if (v > hi) hi = v; } } return { lo, hi, fly: W.rig.mode, n: W.exodus.ships }; });
     ok(px.fly === 'flight' && px.n > 3 && px.lo > -.5 && px.hi < 400, '貼地飛過撤離船，畫面沒有負值或爆亮的光點', `最暗 ${px.lo.toFixed(2)}、最亮 ${px.hi.toFixed(0)}`); await h.close('撤離低空段');
   },
   async fort() {
@@ -1057,8 +1097,7 @@ const PARTS = {
   },
 
   async save() {
-    // 重開要等整顆星球重新烤好，GitHub 的機器忙起來會慢八倍，三分鐘也不夠（2026-12-26 整組都慢四到八倍那次），所以肯等六分鐘
-    const g = await open(), { p, ev, adv, fire, until, snap } = g; await g.hold(); const again = async (q = '?q=low&start=0') => { await ev(() => WORLDKILN.store.save()); await p.waitForTimeout(400); await p.goto(new URL(p.url()).origin + '/' + q); await p.waitForFunction(() => window.WORLDKILN, null, { timeout: 360000 }); await g.hold(); };
+    const g = await open(), { p, ev, adv, fire, until, snap } = g; await g.hold(); const again = saver(g);
     await fire('3', 480, 300); await adv(2); await fire('6', 560, 260); await adv(2); await fire('8', 420, 360); await adv(12);
     const rt = await ev(() => { const im = WORLDKILN.scars.snapshot(), z = WORLDKILN.packScar(im), b = WORLDKILN.unpackScar(z).data; let bad = 0; for (let i = 0; i < b.length; i++) if (b[i] !== im.data[i]) bad++; return { bad, kb: z.length / 1024 }; }); ok(rt.bad === 0 && rt.kb < 700, '傷痕壓縮後可完整還原', `${rt.kb.toFixed(0)} KB（原始 2048 KB）`);
     { const r = await ev(async () => { const W = WORLDKILN, p = W.univ.focus, im = W.scars.snapshot(), z = W.packScar(im); p.st.snap = im; p.st.integrity = 90; W.store.later(p); const sync = p.st.snap === im; for (let i = 0; i < 200 && !p.st.snap.z; i++) await new Promise(r => setTimeout(r, 20)); const b = p.st.snap.z, same = !!b && b.length === z.length && z.every((v, i) => v === b[i]) && W.store.pl.get(p.key).snap === b; const im2 = W.scars.snapshot(), im3 = W.scars.snapshot(); p.st.snap = im2; W.store.later(p); p.st.snap = im3; W.store.put(p); const now = p.st.snap; await new Promise(r => setTimeout(r, 400)); return { sync, same, newest: p.st.snap === now && !!now.z }; });
@@ -1072,6 +1111,11 @@ const PARTS = {
     // 寫完的同一瞬間離開頁面，那一筆也要留住（關掉分頁就是這種情況）
     await Promise.all([p.waitForEvent('load', { timeout: 60000 }), ev(() => { const W = WORLDKILN; W.store.tx(o => o.put({ probe: 7 }, 'probe')); W.store.off = true; location.reload(); }).catch(() => {})]); await p.waitForFunction(() => window.WORLDKILN, null, { timeout: 60000 }); await g.hold();
     ok(await ev(() => { const k = WORLDKILN.store.pl.get('probe')?.probe; WORLDKILN.store.pl.delete('probe'); WORLDKILN.store.tx(o => o.delete('probe')); return k; }) === 7, '寫完存檔立刻離開頁面，最後一筆不會遺失');
+    await g.close('存檔段');
+  },
+  // 開始畫面、清除進度、啟動途中的意外
+  async wipe() {
+    const g = await open(), { p, ev } = g; await g.hold(); const again = saver(g); await ev(() => { const s = WORLDKILN.store.s; s.dead = 1; s.shots = 9; });
     await again('?q=low&start=1'); ok((await p.textContent('#go b')) === '繼續' && (await p.textContent('#go small')).includes('青釉'), '開始畫面顯示「繼續」與目前星球'); await p.click('#gSet'); await sure(p); await p.click('#bWipe'); ok(await ev(() => WORLDKILN.store.s.dead) === 1, '清除進度需要按兩次'); await Promise.all([p.waitForNavigation(), p.click('#bWipe')]); await p.waitForFunction(() => window.WORLDKILN, null, { timeout: 60000 }); ok(await ev(() => WORLDKILN.store.s.dead === 0 && WORLDKILN.store.pl.size === 0) && (await p.textContent('#go b')) === '開始', '清除後回到全新狀態'); // 啟動時會等著色器在背景編好；等待途中亂按鍵、或顯示卡被收走，都要能進遊戲，也不能把存檔的位置蓋掉
     { await ev(() => { const W = WORLDKILN, u = W.univ, s = W.stars.near(u.gal, 60).map(x => x.s).find(s => !s.home && W.systemOf(s).length > 1); u.dropFocus(); u.enter(s); u.finish(u.planets[1]); u.setFocus(u.planets[1]); W.store.save(); }); await p.waitForTimeout(800); const at = q => q.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('worldkiln.data')).at)), was = await at(p), url = p.url();
       for (const [mode, name] of [['keys', '啟動途中亂按鍵'], ['lost', '啟動途中顯示卡中斷']]) { const q = await p.context().newPage(), errs = []; q.on('pageerror', e => errs.push(e.message));
@@ -1080,7 +1124,7 @@ const PARTS = {
         if (mode === 'keys') for (const k of ['f', 'Escape', 'b', 'g', 'v', ' ', 'f']) await q.keyboard.press(k); else await q.evaluate(async () => { const x = gl0.getExtension('WEBGL_lose_context'); x.loseContext(); await new Promise(r => setTimeout(r, 600)); x.restoreContext(); });
         const early = await q.evaluate(() => !window.WORLDKILN); await q.waitForFunction(() => window.WORLDKILN?.game.mode === 'play', null, { timeout: 90000 }).catch(() => {});
         const r = await q.evaluate(() => { const W = window.WORLDKILN; return W ? { mode: W.rig.mode, ui: W.ui.on, time: W.game.time, pop: isFinite(W.scars.popK) } : null; }); ok(early && r && r.mode === 'orbit' && !r.ui && r.time === 1 && r.pop && !errs.length && await at(q) === was, name + '也能進遊戲，存檔位置不變', JSON.stringify([early, r, errs[0]])); await q.close(); } }
-    await g.close('存檔段');
+    await g.close('清除進度段');
     // 瀏覽器禁止儲存時照常可玩
     const b = await start({ width: 700, height: 440, blind: true }); await b.page.addInitScript(() => { for (const k of ['localStorage', 'indexedDB']) Object.defineProperty(window, k, { get() { throw new DOMException('blocked', 'SecurityError'); } }); }); await b.page.reload(); await b.page.waitForFunction(() => window.WORLDKILN?.game.mode === 'play', null, { timeout: 60000 }); await b.page.evaluate(() => WORLDKILN.store.save()); await b.page.click('#bMenu'); await b.page.click('[data-tab=set]'); ok((await b.page.textContent('#sstat')).includes('不會保留') && !b.log.errors.length, '瀏覽器禁止儲存時照常可玩，並如實告知', b.log.errors[0] || ''); await b.stop();
   },
@@ -1113,11 +1157,7 @@ const PARTS = {
   // 異常與復原：把會出事的狀況真的做出來（連線斷掉、空間滿、寫到一半、檔案缺損、切到背景、顯示卡在讀資料時中斷、檔案抓不到）
   async mend() {
     const g = await open({ query: '?q=low&start=0' }), { p, ev } = g; await g.hold();
-    const boot = async () => { await p.waitForFunction(() => window.WORLDKILN?.game.mode && document.querySelector('#boot').classList.contains('off'), null, { timeout: 60000 }); await g.hold(); };
-    // 重新載入，而且離開前不再存一次：讀到的一定是先前寫進去的
-    const again = async () => { await ev(() => { WORLDKILN.store.off = true; }); await p.reload(); await boot(); };
-    const save = (v, shots) => ev(async ([v, shots]) => { const W = WORLDKILN; W.game.integrity = v; W.store.s.shots = shots; W.store.save(); await new Promise(r => setTimeout(r, 300)); }, [v, shots]);
-    const now = () => ev(() => [WORLDKILN.game.integrity, WORLDKILN.store.s.shots].join()), note = () => ev(() => { WORLDKILN.ui.open('set'); const t = document.querySelector('#sstat').textContent; WORLDKILN.ui.close(); return t; });
+    const { again, save, now, note } = mender(g);
     await save(70, 1); await ev(() => WORLDKILN.store.db.close()); await save(60, 2); await again(); ok(await now() === '60,2', '資料庫連線被瀏覽器切斷後，之後的進度照樣存得進去', await now());
     // 資料庫滿了：交易做到一半被退回
     await ev(() => { const P = IDBObjectStore.prototype, f = P.put; window.fix = () => { P.put = f; }; P.put = function (...a) { const r = f.apply(this, a); this.transaction.abort(); return r; }; window.said = 0; WORLDKILN.bus.on('save.fail', () => said++); });
@@ -1129,6 +1169,10 @@ const PARTS = {
     await ev(async () => { await WORLDKILN.store.db.close(); await WORLDKILN.store.wipe(); }); await again(); ok(await now() === '100,0', '清除進度時備用那份也一起清掉', await now());
     // 切到背景：有些手機不會送 blur
     await p.mouse.move(500, 300); await p.mouse.down(); await p.keyboard.down('w'); const held = await ev(() => { const I = WORLDKILN.input, a = I.down && !!I.keys.w; Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); return [a, I.down, !!I.keys.w].join(); }); await p.mouse.up(); await p.keyboard.up('w'); ok(held === 'true,false,false', '開火中切到背景，回來不會自己一直開火或移動', held);
+    await g.close('異常段');
+  },
+  async lost() { // 顯示卡中斷、資料庫沒回應、檔案沒下載到
+    const g = await open({ query: '?q=low&start=0' }), { p, ev } = g; await g.hold(); const { boot, again, save, now, note } = mender(g);
     // 人口分布是從顯示卡讀回來的：讀的時候剛好中斷，復原後要重讀
     const pop = await ev(async () => { const W = WORLDKILN, u = W.univ, x = W.renderer.getContext().getExtension('WEBGL_lose_context'), q = u.planets[1], o = u.planets[0]; const k = () => [W.scars.popK, W.scars.pop.reduce((a, b) => a + b, 0)]; u.dropFocus(); u.finish(o); u.finish(q); const a = k(); u.finish(o); const back = new Promise(r => W.renderer.domElement.addEventListener('webglcontextrestored', () => setTimeout(r, 200), { once: true })); x.loseContext(); u.finish(q); const b = k(); await new Promise(r => setTimeout(r, 50)); x.restoreContext(); await back; const c = k(); u.setFocus(q); return { a, b, c }; });
     ok(pop.b[0] !== pop.a[0] && pop.a.every((v, i) => Math.abs(v - pop.c[i]) <= Math.abs(v) * .001), '載入星球時顯示卡中斷，復原後人口分布正確', JSON.stringify(pop));
@@ -1140,7 +1184,7 @@ const PARTS = {
     g.t.log.errors = g.t.log.errors.filter(e => !/context lost|關掉繪圖時讀了畫面/i.test(e));
     // 後來才下載的檔案抓不到：要說一聲，恢復連線後再按就好
     const main = new Set(await ev(() => [...document.querySelectorAll('script[src],link[rel=modulepreload]')].map(e => e.src || e.href))); let cut = true; const refetch = []; await p.route(u => u.pathname.endsWith('.js'), r => (!cut && refetch.push(r.request().url().split('/').pop()), cut && !main.has(r.request().url()) ? r.abort() : r.fallback())); await p.reload(); await boot(); await ev(() => { window.miss = 0; WORLDKILN.bus.on('part.miss', () => miss++); }); await p.keyboard.press('k'); const told = await p.waitForFunction(() => miss).then(() => true, () => false); cut = false; await p.keyboard.press('k'); const shown = await p.waitForFunction(() => WORLDKILN.late.drone.now?.drone.on, null, { timeout: 120000 }).then(() => true, () => false); ok(told && shown, '功能的檔案沒下載到時會說明，連線恢復後再按就能用', `${told}、${shown}，連線恢復後重抓了 ${refetch.join(' ') || '零個檔案'}`);
-    g.t.log.errors = g.t.log.errors.filter(e => !/ERR_FAILED/.test(e)); await g.close('異常段');
+    g.t.log.errors = g.t.log.errors.filter(e => !/ERR_FAILED/.test(e)); await g.close('中斷段');
   },
 
   // 排得下、點得到、中斷不闖禍：各種螢幕大小一起看
@@ -1287,11 +1331,16 @@ const PARTS = {
     await fire('3', 500, 300); await adv(3); const b = 100 - (await snap()).integrity; ok(b > a * 1.25, '坑洞調大 1.5 倍後傷害明顯增加（基礎傷害與落石不隨之放大）', `${a.toFixed(2)}% → ${b.toFixed(2)}%`);
     await p.reload(); await p.waitForFunction(() => window.WORLDKILN?.game.mode === 'play', null, { timeout: 60000 }); ok(await ev(() => WORLDKILN.TUNE.crater) === 1.5, '重新整理後設定還在');
     await p.click('#bMenu'); await p.click('[data-tab=set]'); await p.click('#bTune'); await p.locator('#tune').waitFor(); await p.click('#treset'); ok(await ev(() => WORLDKILN.TUNE.crater) === 1, '全部還原');
+    await g.close('調整面板段');
+  },
+  // 一鍵測試：顯示卡實測要真的畫，視窗開小一點；檢查的是流程與報告，不是速度
+  async bench() {
+    const g = await open({ width: 480, height: 300 }), { p, ev } = g; await ev(() => WORLDKILN.store.save()); await p.keyboard.press('p'); await p.locator('#tune').waitFor({ timeout: 120000 });
     await ev(() => Object.defineProperty(window, 'DRAW', { configurable: true, get: () => !!WORLDKILN.bench?.ph?.includes('實測') })); /* 顯示卡實測要真的畫 */ await p.click('#tbench'); await p.waitForFunction(() => !WORLDKILN.bench.on, null, { timeout: 560000 }); const rep = await ev(() => WORLDKILN.bench.report || document.querySelector('#tmsg').textContent); ok(['靜止：', '轟炸：', '躍遷：', '抵達：', '低空：', '縮放：', '小行星帶：', '換星系：', '回程：', '繪圖指令：', '換星系時新增的著色器：', '流暢度：', '顯示卡：', '顯示卡耗時：'].every(s => rep.includes(s)), '效能測試產生完整報告', '\n' + rep); ok(['軌道', '低空'].every(s => new RegExp(`顯示卡實測・${s}.*全部 [\\d.]+、像素減半 [\\d.]+.*不抗鋸齒 [\\d.]+`).test(rep)) && await ev(() => !WORLDKILN.hold), '報告有顯示卡實測，量完遊戲照常走');
     ok(await ev(() => { const s = document.documentElement.style; return [...s].every(k => s.getPropertyValue(k).length < 200); }), '介面材質只放短網址，換樣式時不必重讀整張圖');
     // 一鍵測試：以訪客身分重新載入，不動存檔；開場沿用上次跑得順的清晰度
     await ev(() => { window.old = 1; }); await p.evaluate(() => document.querySelector('#bLab').click()); await p.waitForFunction(() => !window.old && document.querySelector('#lab') && window.WORLDKILN, null, { timeout: 90000 });
-    ok(await ev(() => { const S = WORLDKILN.store, a = localStorage.getItem('worldkiln.data'); S.s.guide = 5; S.mark = ''; S.save(); return !!a && S.off && !S.pl.size && localStorage.getItem('worldkiln.data') === a; }), '一鍵測試不讀也不寫存檔'); await p.click('#lab [data-a=quit]'); await p.waitForFunction(() => !document.querySelector('#lab') && window.WORLDKILN?.game.mode === 'play', null, { timeout: 90000 }); ok(await ev(() => !WORLDKILN.store.off), '結束後回到自己的進度'); await g.close('調整面板段');
+    ok(await ev(() => { const S = WORLDKILN.store, a = localStorage.getItem('worldkiln.data'); S.s.guide = 5; S.mark = ''; S.save(); return !!a && S.off && !S.pl.size && localStorage.getItem('worldkiln.data') === a; }), '一鍵測試不讀也不寫存檔'); await p.click('#lab [data-a=quit]'); await p.waitForFunction(() => !document.querySelector('#lab') && window.WORLDKILN?.game.mode === 'play', null, { timeout: 90000 }); ok(await ev(() => !WORLDKILN.store.off), '結束後回到自己的進度'); await g.close('效能測試段');
   },
 
   // 執行效率的底線：繪圖指令數、換恆星系不重編著色器、記憶體不會一直長
@@ -1309,12 +1358,16 @@ const PARTS = {
     // 記憶體：只留最近的 64 個，動過手腳的一定留著
     const kept = await ev(() => { const W = WORLDKILN, u = W.univ, L = []; for (let i = 0; L.length < 90; i++) W.stars.cells(2, 100 + i, 0, 70, L); const a = W.systemOf(L[0]); a[0].st.moon = 1; W.systemOf(L[1])[0].name = 'x'; for (const s of L.slice(2, 90)) W.systemOf(s); return { n: W.systems.recent.size, a: W.systems.kept.has(a[0].star) && W.systemOf(L[0]) === a, k: W.systems.kept.size }; });
     ok(kept.n <= 64 && kept.a && kept.k < 5, '走過的恆星系只留 64 個，打掉的衛星不會復活', JSON.stringify(kept));
+    await g.close('效率段');
+  },
+  async full() {
+    const g = await open({ query: '?q=high&foes=1', width: 320, height: 200 }), { ev } = g; await g.hold(); await ev(async () => { const u = WORLDKILN.univ; WORLDKILN.store.s.guide = 99; await WORLDKILN.gpu.warm(true); for (let i = 0; i < 600 && (u.job || u.low.length); i++) u.step(true); });
     // 最滿的畫面：八顆行星、旗艦、第一人稱，十一種武器同時在場
     const calls = await ev(async () => { const W = WORLDKILN, u = W.univ, I = W.renderer.info, fr = () => new Promise(r => requestAnimationFrame(r)), adv = s => { for (let i = 0; i < s * 60; i++) W.advance(1 / 60); }; I.autoReset = false; let top = 0;
       let best = null; for (const { s } of W.stars.near(u.gal, 600)) { const y = W.systemOf(s), q = y.length + y.filter(p => p.ring).length + (W.info(s).kind === 'binary' ? 3 : 0); if (!best || q > best.q) best = { s, q }; } u.enter(best.s); const q = u.planets.find(p => W.fort.of(best.s) === p) || u.planets[0]; u.finish(q); u.setFocus(q); for (let i = 0; i < 600 && (u.job || u.low.length); i++) u.step(true); W.rig.mode = 'orbit'; W.camera.position.set(1, .4, 1).setLength(3.4); W.ship.morph(true, true); adv(.5);
       if (W.fort.st) { W.fort.st.stage = 3; W.foes.clear(); W.fort.wait = .01; adv(5); } W.cockpit.toggle(true); adv(1); const one = async () => { await fr(); const o = W.post.render, c = []; W.post.render = function (...a) { I.reset(); o.apply(this, a); c.push(I.render.calls); }; W.post.render(W.world.parent, W.shakeCam, 0); W.post.render = o; top = Math.max(top, ...c); }; await one();
       for (let w = 1; w < 12; w++) if (W.game.mode === 'play') { W.game.integrity = 100; const h = W.pick(160 + w * 3 - 18, 100); if (h) W.WEAPONS[w].fire(W.toLocal(h)); adv(.12); await one(); } W.hud.arm(13); Object.assign(W.input, { over: true, touch: false, x: 180, y: 100, cd: 0, down: true }); for (let i = 0; i < 8; i++) { adv(.25); await one(); } W.input.down = false; adv(.2); await one(); I.autoReset = true; return top; });
-    ok(calls > 25 && calls < 52, '最滿的畫面，整幀繪圖指令少於 52 道', calls); await g.close('效率段');
+    ok(calls > 25 && calls < 52, '最滿的畫面，整幀繪圖指令少於 52 道', calls); await g.close('最滿的畫面段');
   },
 
   async core() {
@@ -1327,6 +1380,18 @@ const PARTS = {
     q = await same(); ok(q.every(a => !a.bad), '經度接縫與兩極的坑洞也一致', `傷痕 ${q[0].bad}、熱度 ${q[1].bad} 個像素不同`);
     const bl = await ev(() => { const W = WORLDKILN, s = W.scars, V = W.camera.position.constructor, real = Math.random, o = { r: .16, depth: .9, jag: .5, dark: 2, rays: 13, rayLen: 1.2 }, n = new V(.5, .4, .7).normalize(), go = f => { let q = 7; Math.random = () => (q = q * 16807 % 2147483647) / 2147483647; s.clear(); const R = f(); Math.random = real; return [R, s.scar.d.slice(), s.H.slice()]; }; const a = go(() => s.stamp(n, o)); let r = null, k = 0; const b = go(() => { s.blast(n, o, x => { r = x; }); while (!r && k < 20) { s.cool(0); k++; } return r; }); let c = null; go(() => { s.blast(n, o, x => { c = x; }); s.drain(); }); const same = (x, y) => x.every((v, i) => v === y[i]), near = x => Math.abs(x.area / a[0].area - 1) < 1e-9 && Math.abs(x.kill / a[0].kill - 1) < 1e-9; let lost = true; go(() => { s.blast(n, o, () => { lost = false; }); s.clear(); s.drain(); }); return { k, same: same(a[1], b[1]) && same(a[2], b[2]), near: near(b[0]) && near(c), lost }; });
     ok(bl.same && bl.near && bl.k > 2 && bl.k < 8 && bl.lost, '大坑洞分幾幀寫完，像素與損傷和一次寫完相同；重建時丟掉沒寫完的', JSON.stringify(bl)); await ev(() => { const s = WORLDKILN.scars, V = WORLDKILN.camera.position.constructor; s.clear(); for (const a of [[-1, .3, -.02], [0, 1, 0], [.5, .4, .7]]) s.stamp(new V(...a).normalize(), { r: .13, depth: .95, jag: .5, dark: 2, rays: 13, rayLen: 1.2 }); s.flush(); }); // 後面的復原測試需要有傷痕
+    const hide = on => ev(async on => { Object.defineProperty(document, 'hidden', { value: on, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); await new Promise(r => setTimeout(r, 300)); return WORLDKILN.sfx.ctx.state; }, on); await ev(() => WORLDKILN.sfx.unlock()); ok(await hide(true) === 'suspended' && await hide(false) === 'running', '切到背景時音效停止，回來後恢復');
+    // 顯示卡中斷：地表、天空、遠方行星都要重畫，傷痕不能丟
+    await ev(() => { const W = WORLDKILN; W.game.integrity = 70; W.game.time = 0; W.advance(1 / 60); });
+    const look = () => ev(() => { const W = WORLDKILN, r = W.renderer, T = WORLDKILN.THREE, u = W.univ, rd = i => { const b = new Uint8Array(4 * 64 * 64), rt = W.far.a; r.setRenderTarget(rt, i); r.readRenderTargetPixels(rt, 100, 60, 64, 64, b); return b.reduce((x, y) => x + y) / b.length; }, rt = new T.WebGLRenderTarget(96, 60), b = new Uint8Array(96 * 60 * 4), f = W.fx; r.setRenderTarget(rt); r.clear(); r.render(W.world.parent, W.camera); r.readRenderTargetPixels(rt, 0, 0, 96, 60, b); r.setRenderTarget(null); rt.dispose(); return { b: [...b], far: u.planets.map(q => rd(q.seat)) }; });
+    await ev(() => { const u = WORLDKILN.univ; for (let i = 0; i < 400 && (u.job || u.low.length); i++) u.step(true); }); const A = await look(); await ev(() => { window.gl_ = WORLDKILN.renderer.getContext().getExtension('WEBGL_lose_context'); gl_.loseContext(); }); await p.waitForFunction(() => WORLDKILN.gpu.lost); ok(await p.locator('#boot:not(.off)').count() === 1 && (await p.textContent('#bootmsg')).includes('重新載入'), '顯示卡中斷時顯示提示');
+    await ev(() => gl_.restoreContext()); await p.waitForFunction(() => !WORLDKILN.gpu.lost); await ev(() => { const u = WORLDKILN.univ; for (let i = 0; i < 400 && (u.job || u.low.length); i++) u.step(true); WORLDKILN.advance(1 / 60); }); const B = await look(), d = A.b.reduce((s, v, i) => s + Math.abs(v - B.b[i]), 0) / A.b.length; q = await same();
+    ok(d < 2 && A.b.some(v => v > 60) && A.far.every((v, i) => v > 5 && Math.abs(v - B.far[i]) < 1) && !q[0].bad, '復原後地表、天空、行星與傷痕都回來', `畫面平均差 ${d.toFixed(2)}／255`);
+    await ev(() => { WORLDKILN.game.time = 1; }); await p.keyboard.press('j'); await g.until(ORBIT); await p.waitForFunction(() => WORLDKILN.systemOf(WORLDKILN.HOME)[1].st.snap?.z, null, { timeout: 120000, polling: 50 }).catch(() => {}); const z = await ev(() => WORLDKILN.systemOf(WORLDKILN.HOME)[1].st.snap); ok(z?.z && !z.data, '離開星球後，記憶體裡只留壓縮過的傷痕', `${(Object.keys(z?.z || {}).length / 1024).toFixed(1)} KB（原本 2048 KB）`); await g.close('底層段');
+  },
+  // 自動解析度、幀率、開星圖時不畫 3D
+  async pace() {
+    const g = await open({ query: '' }), { p, ev, adv } = g; await g.hold(); await adv(.5);
     // 自動解析度：同步呼叫，不受這台機器的實際速度影響
     const r = await ev(() => { const W = WORLDKILN, f = W.perf; W.pace.hz = 60; const run = (fps, sec) => { for (let i = 0; i < fps * sec; i++) f.tick(1 / fps, 5); }, set = () => { f.t = f.n = f.cpu = f.wait = f.calm = 0; f.low = 48; f.hold = 5; f.held = 99; f.from = null; f.gap = false; }, o = {}; /* 機器慢時起跑前就被降過，先升到滿 */ for (let i = 0; i < 4; i++) { set(); run(60, 30); } const top = W.scale; for (let k = 0; k < 6; k++) { f.tick(60, 5); run(60, 4); f.tick(.6, 5); run(60, 4); } o.back = W.scale / top; set(); let lo = 9; for (let k = 0; k < 40; k++) { run(30, 1); lo = Math.min(lo, W.scale); } o.lo = lo / top; o.cap = W.scale / top; set(); for (let k = 0; k < 40; k++) run(Math.min(60, 30 * (top / W.scale) ** 2), 1); o.slow = W.scale / top; set(); run(60, 60); o.up = W.scale / top; /* 忽好忽壞十次之後，終究要能回到清楚 */ let ups = 0; for (let k = 0; k < 10; k++) { run(40, 4); const a = W.scale; run(60, 8); if (W.scale > a) ups++; } o.hold = f.hold; o.ups = ups; run(60, 1200); o.free = W.scale / top; o.calm = f.hold; return o; });
     ok(r.back === 1, '切走再回來不會降低解析度'); ok(r.lo < .6 && r.cap === 1, '鎖在 30 FPS 時降解析度無效，會還原清楚的畫面', `最低試到 ${r.lo.toFixed(2)}，最後 ${r.cap.toFixed(2)}`); ok(r.slow < .9 && r.up === 1, '真的畫不動時會降，變順後會升回來', r.slow.toFixed(2)); ok(r.hold > 5 && r.ups < 10 && r.free === 1 && r.calm === 5, '忽快忽慢時升得越來越慢，但不會永遠停在模糊的畫面', JSON.stringify(r));
@@ -1342,75 +1407,62 @@ const PARTS = {
     // 直接數 3D 畫了幾次；背景烘焙也會用到顯示卡，不能算。慢的電腦一幀可能超過一秒，所以恢復要等到真的畫出來
     await ev(() => { const P = WORLDKILN.post, o = P.render; window.drew = window.ticks = 0; P.render = function (...a) { window.drew++; return o.apply(this, a); }; const tick = () => { window.ticks++; requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
     const ticks = async n => { const t = await ev(() => window.ticks); await p.waitForFunction(x => window.ticks >= x, t + n, { timeout: 60000 }); }; await p.keyboard.press('g'); await ticks(3); const d0 = await ev(() => window.drew); await ticks(10); const idle = await ev(() => window.drew) - d0; await p.keyboard.press('g'); const back = await p.waitForFunction(n => window.drew > n, d0 + idle, { timeout: 60000 }).then(() => true, () => false); ok(idle === 0 && back, '開星圖時停止繪製底下的 3D，關閉後恢復', `開著時畫了 ${idle} 次`);
-    const hide = on => ev(async on => { Object.defineProperty(document, 'hidden', { value: on, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); await new Promise(r => setTimeout(r, 300)); return WORLDKILN.sfx.ctx.state; }, on); await ev(() => WORLDKILN.sfx.unlock()); ok(await hide(true) === 'suspended' && await hide(false) === 'running', '切到背景時音效停止，回來後恢復');
-    // 顯示卡中斷：地表、天空、遠方行星都要重畫，傷痕不能丟
-    await ev(() => { const W = WORLDKILN; W.game.integrity = 70; W.game.time = 0; W.advance(1 / 60); });
-    const look = () => ev(() => { const W = WORLDKILN, r = W.renderer, T = WORLDKILN.THREE, u = W.univ, rd = i => { const b = new Uint8Array(4 * 64 * 64), rt = W.far.a; r.setRenderTarget(rt, i); r.readRenderTargetPixels(rt, 100, 60, 64, 64, b); return b.reduce((x, y) => x + y) / b.length; }, rt = new T.WebGLRenderTarget(96, 60), b = new Uint8Array(96 * 60 * 4), f = W.fx; r.setRenderTarget(rt); r.clear(); r.render(W.world.parent, W.camera); r.readRenderTargetPixels(rt, 0, 0, 96, 60, b); r.setRenderTarget(null); rt.dispose(); return { b: [...b], far: u.planets.map(q => rd(q.seat)) }; });
-    await ev(() => { const u = WORLDKILN.univ; for (let i = 0; i < 400 && (u.job || u.low.length); i++) u.step(true); }); const A = await look(); await ev(() => { window.gl_ = WORLDKILN.renderer.getContext().getExtension('WEBGL_lose_context'); gl_.loseContext(); }); await p.waitForFunction(() => WORLDKILN.gpu.lost); ok(await p.locator('#boot:not(.off)').count() === 1 && (await p.textContent('#bootmsg')).includes('重新載入'), '顯示卡中斷時顯示提示');
-    await ev(() => gl_.restoreContext()); await p.waitForFunction(() => !WORLDKILN.gpu.lost); await ev(() => { const u = WORLDKILN.univ; for (let i = 0; i < 400 && (u.job || u.low.length); i++) u.step(true); WORLDKILN.advance(1 / 60); }); const B = await look(), d = A.b.reduce((s, v, i) => s + Math.abs(v - B.b[i]), 0) / A.b.length; q = await same();
-    ok(d < 2 && A.b.some(v => v > 60) && A.far.every((v, i) => v > 5 && Math.abs(v - B.far[i]) < 1) && !q[0].bad, '復原後地表、天空、行星與傷痕都回來', `畫面平均差 ${d.toFixed(2)}／255`);
-    await ev(() => { WORLDKILN.game.time = 1; }); await p.keyboard.press('j'); await g.until(ORBIT); await p.waitForFunction(() => WORLDKILN.systemOf(WORLDKILN.HOME)[1].st.snap?.z, null, { timeout: 120000, polling: 50 }).catch(() => {}); const z = await ev(() => WORLDKILN.systemOf(WORLDKILN.HOME)[1].st.snap); ok(z?.z && !z.data, '離開星球後，記憶體裡只留壓縮過的傷痕', `${(Object.keys(z?.z || {}).length / 1024).toFixed(1)} KB（原本 2048 KB）`); await g.close('底層段');
+    await g.close('流暢度段');
   },
-  async render() {
+  // 畫面原本是同一段，拆成四段才能分給不同機器同時跑。改外觀時 affected.mjs 會把四段一起列進來
+  async ultra() {
     // 極致畫質：另一套大氣、雲、地表。軌道、夜面日出、低空各畫一張，沒有錯誤、沒有壞掉的像素，也真的有內容
     { const g = await open({ query: '?q=ultra', width: 640, height: 360 }); await g.hold(); const r = await g.ev(() => { const W = WORLDKILN, u = W.univ, V = W.camera.position.constructor, f = h => { const e = (h >> 10) & 31, m = h & 1023; return (h >> 15 ? -1 : 1) * (e === 31 ? NaN : e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -14 * (m / 1024)); }, out = []; for (let i = 0; i < 900 && (u.job || u.low.length); i++) u.step(true); W.rig.pos.copy(u.focus.pos);
         const shot = () => { W.shakeCam.copy(W.camera); W.post.render(W.world.parent, W.shakeCam, 0); const r = W.post.rt, b = new Uint16Array(r.width * r.height * 4); W.renderer.readRenderTargetPixels(r, 0, 0, r.width, r.height, b); let bad = 0, lit = 0; for (let i = 0; i < b.length; i++) if (i % 4 < 3) { const v = f(b[i]); if (!(v > -.5 && v < 2000)) bad++; else if (v > .05) lit++; } out.push([bad, lit / (b.length * .75)]); };
         for (const [a, y, d] of [[-.55, .2, 3], [2.76, .05, 3], [-.9, .3, 1.75]]) { const s = u.focus.pos.clone().negate().setY(0).normalize(); W.camera.position.copy(s.applyAxisAngle(new V(0, 1, 0), a).setY(y).setLength(d)); W.advance(1 / 60); W.camera.position.setLength(d); W.advance(1 / 60); shot(); } return { out, name: W.GFX.name, map: W.U.tA.value.image.width }; });
       ok(r.name === '極致' && r.map === 4096 && r.out.every(o => !o[0]) && r.out[0][1] > .15 && r.out[1][1] > .003 && r.out[2][1] > .5, '極致畫質：軌道、日出、貼近都畫得出來，沒有壞掉的像素', r.out.map(o => `${o[0]} 壞點／亮 ${(o[1] * 100).toFixed(1)}%`).join('、')); await g.close('極致畫質'); }
-    // 地表的特製版：軌道、貼近、受傷之後，挑到的那一支要和原本那一支逐點相同；受傷後不能再用沒受傷的那支
-    { const g = await open({ query: '?q=high', width: 480, height: 270 }); await g.hold(); const r = await g.ev(() => { const W = WORLDKILN, u = W.univ, K = W.skins, R = W.renderer, gl = R.getContext(), V = W.camera.position.constructor, out = []; for (let i = 0; i < 900 && (u.job || u.low.length); i++) u.step(true); K.ok.fill(true);
-        const px = on => { K.on = on; W.air.update(); W.post.fresh = true; W.post.render(W.world.parent, W.shakeCam, 0); R.setRenderTarget(null); const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, b = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b); return b; };
-        const look = d => { W.camera.position.copy(u.focus.pos.clone().negate().setY(0).normalize().applyAxisAngle(new V(0, 1, 0), -.55).setY(.2).setLength(d)); W.advance(1 / 60); W.camera.position.setLength(d); W.advance(1 / 60); W.shakeCam.copy(W.camera); W.shakeCam.updateMatrixWorld(); const a = px(false), b = px(true); let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; const k = K.pick(W.U.uCam.value.length()); return [Object.keys(k.defines).join('+'), n]; };
-        out.push(look(3.4), look(1.9)); W.scars.stamp({ x: 0, y: .3, z: .95 }, { r: .2 }); out.push(look(3.4), look(1.9)); K.on = true; return out; });
-      ok(r.every(x => x[1] === 0) && r.map(x => x[0]).join() === 'QUIET+AFAR,QUIET,AFAR,', '地表著色器的特製版和原版逐點相同，受傷後會換掉', JSON.stringify(r)); await g.close('地表特製版'); }
     // 手機的省色彩：實體用一半的資料量，特效仍疊在完整精度上。平靜與轟炸中都不能看得出差別，電腦與座艙不用
     { const g = await open({ query: '?q=high', width: 480, height: 270 }); await g.hold(); const r = await g.ev(() => { const W = WORLDKILN, u = W.univ, P = W.post, R = W.renderer, gl = R.getContext(), pc = P.slim; for (let i = 0; i < 900 && (u.job || u.low.length); i++) u.step(true); W.advance(1 / 60);
         const px = on => { P.slim = on; P.fresh = true; P.render(W.world.parent, W.camera, 0); const at = [P.thin, P.pic === P.full]; R.setRenderTarget(null); const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, b = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b); return [b, at.join()]; };
         const look = () => { const [a] = px(false), [b, at] = px(true); let s = 0, m = 0; for (let i = 0; i < a.length; i++) { const e = Math.abs(a[i] - b[i]); s += e; m = Math.max(m, e); } return [at, s / a.length, m]; };
         const calm = look(); for (let i = 0; i < 6; i++) W.WEAPONS[1].fire(W.toLocal(W.camera.position.clone().normalize())); for (let i = 0; i < 40; i++) W.advance(1 / 30); P.part = 2; const hot = look(); P.part = 1; P.over.k = 1; P.over.k && px(true); const seat = P.thin; P.over.k = 0; px(pc); return { pc, calm, hot, seat }; });
       ok(!r.pc && r.calm[0] === 'true,false' && r.hot[0] === 'true,true' && !r.seat && [r.calm, r.hot].every(x => x[1] > 0 && x[1] < 1 && x[2] <= 10), '省色彩：平靜與轟炸中都和完整色彩差不到看得出來，座艙自動換回來', JSON.stringify(r)); await g.close('省色彩'); }
-    // 半精度浮點貼圖讀回來檢查：指數位全滿就是 NaN 或無限大
-    const bad = g => g.ev(() => { const W = WORLDKILN, r = W.renderer, t = W.post.rt, b = new Uint16Array(t.width * t.height * 4); r.readRenderTargetPixels(t, 0, 0, t.width, t.height, b); let n = 0, s = 0; for (let i = 0; i < b.length; i++) if (i % 4 < 3) { if ((b[i] & 0x7c00) === 0x7c00) n++; else if (b[i] > 0x2c00) s++; } return { n, lit: s / b.length }; });
-    const draw = (g, n = 3) => g.ev(n => new Promise(r => { let i = 0; const f = () => ++i > n ? r() : requestAnimationFrame(f); f(); }), n);
-    const low = (g, i, a) => g.ev(([i, a]) => { const W = WORLDKILN, u = W.univ, q = u.planets[i], V = W.camera.position.constructor; if (u.focus !== q) { u.dropFocus(); u.finish(q); u.setFocus(q); } W.rig.mode = 'orbit'; const s = q.pos.clone().negate().setY(0).normalize().applyAxisAngle(new V(0, 1, 0), a); W.camera.position.copy(s).setLength(1.11); W.camera.up.copy(s); W.camera.lookAt(s.clone().applyAxisAngle(new V(0, 1, 0), .6)); W.camera.updateMatrixWorld(true); W.ship.update(1 / 60, .11, 0, 0); W.U.uCam.value.copy(W.camera.position).applyQuaternion(W.world.quaternion.clone().invert()); }, [i, a]);
-    const one = async q => {
-      const g = await open({ query: '?q=' + q, width: 320, height: 420, deviceScaleFactor: 2 }); await g.hold(); await g.adv(.3); await draw(g); const o = await bad(g); let worst = 0; const lit = [];
-      for (const [i, a] of [[1, .8], [0, 2], [2, 1.2], [3, 2.3], [4, .8]]) { await low(g, i, a); await draw(g, 2); const b = await bad(g); worst += b.n; lit.push(b.lit); }
-      const s = await g.ev(() => { const W = WORLDKILN, r = W.renderer, t = W.post.rt; return { name: W.GFX.name, in: [t.width, t.height], out: [r.domElement.width, r.domElement.height], sh: W.ship.u.uShOn.value }; });
-      ok(!o.n && !worst && Math.min(...lit) > .05, `${s.name}：軌道與五種星球低空都沒有壞掉的像素`, `內部 ${s.in.join('×')} → 畫布 ${s.out.join('×')}`); return { g, s };
-    };
-    // GitHub 的機器核心少、快慢不定，三個一起開會連啟動都超時，所以在那裡一個一個來，查完就關（開著會繼續畫圖搶資源）；檢查項目相同
-    const shut = (x, n) => x.g.close('畫面段（' + n + '）'), solo = async (q, n) => { const x = await one(q); await shut(x, n); return x; }, ci = !!process.env.CI;
-    const [L, H, M] = ci ? [await solo('low', '省電'), await solo('high', '精緻'), await one('mid')] : await Promise.all(['low', 'high', 'mid'].map(one)), { ev, adv } = M.g;
-    ok(L.s.in[0] < L.s.out[0] * .7 && L.s.out[0] >= 480 && M.s.out[0] === 640, '畫布維持螢幕解析度，3D 用較小的內部解析度'); ok(!L.s.sh && M.s.sh && H.s.sh, '自陰影在標準與精緻開啟、省電關閉');
+  },
+  async skins() {
+    // 地表的特製版：軌道、貼近、受傷之後，挑到的那一支要和原本那一支逐點相同；受傷後不能再用沒受傷的那支
+    { const g = await open({ query: '?q=high', width: 480, height: 270 }); await g.hold(); const r = await g.ev(() => { const W = WORLDKILN, u = W.univ, K = W.skins, R = W.renderer, gl = R.getContext(), V = W.camera.position.constructor, out = []; for (let i = 0; i < 900 && (u.job || u.low.length); i++) u.step(true); K.ok.fill(true);
+        const px = on => { K.on = on; W.air.update(); W.post.fresh = true; W.post.render(W.world.parent, W.shakeCam, 0); R.setRenderTarget(null); const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, b = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b); return b; };
+        const look = d => { W.camera.position.copy(u.focus.pos.clone().negate().setY(0).normalize().applyAxisAngle(new V(0, 1, 0), -.55).setY(.2).setLength(d)); W.advance(1 / 60); W.camera.position.setLength(d); W.advance(1 / 60); W.shakeCam.copy(W.camera); W.shakeCam.updateMatrixWorld(); const a = px(false), b = px(true); let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; const k = K.pick(W.U.uCam.value.length()); return [Object.keys(k.defines).join('+'), n]; };
+        out.push(look(3.4), look(1.9)); W.scars.stamp({ x: 0, y: .3, z: .95 }, { r: .2 }); out.push(look(3.4), look(1.9)); K.on = true; return out; });
+      ok(r.every(x => x[1] === 0) && r.map(x => x[0]).join() === 'QUIET+AFAR,QUIET,AFAR,', '地表著色器的特製版和原版逐點相同，受傷後會換掉', JSON.stringify(r)); await g.close('地表特製版'); }
+    const { g, s } = await looks('low'); ok(s.in[0] < s.out[0] * .7 && s.out[0] >= 480, '省電：畫布維持螢幕解析度，3D 用較小的內部解析度'); ok(!s.sh, '省電：不開自陰影');
+    const l = await dig(g); ok(!l.on && !l.diff, '坑洞視差：省電畫質不啟用'); await g.close('畫面段（省電）');
+  },
+  async fine() {
+    const H = await looks('high'); ok(H.s.sh, '精緻：開啟自陰影');
+    // 低空立體雲：只有精緻畫質、只在低空；鏡頭鑽進雲層的高度也要收回
+    { const vol = (g, d) => g.ev(d => { const W = WORLDKILN; W.U.uCam.value.setLength(d); W.post.render(W.world.parent, W.camera, 0); return W.U.uVol.value; }, d);
+      await skim(H.g, 0, .8); await paint(H.g, 2); const v = [await vol(H.g, 3), await vol(H.g, 1.11), await vol(H.g, 1.03)]; ok(!v[0] && v[1] > .99 && !v[2], '立體雲：低空才長出厚度，貼進雲裡會收回', v.map(x => x.toFixed(2)).join('／'));
+        const diff = await H.g.ev(() => { const W = WORLDKILN, r = W.renderer, t = W.post.rt, shot = k => { W.deck.k = k; W.post.render(W.world.parent, W.camera, 0); const b = new Uint16Array(t.width * t.height * 4); r.readRenderTargetPixels(t, 0, 0, t.width, t.height, b); return b; }; W.U.uCam.value.setLength(1.11); const a = shot(1), c = shot(0); W.deck.k = 1; let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - c[i]) > 40) n++; return n / (a.length / 4); }); ok(diff > .05, '立體雲：真的畫得出差別', `${(diff * 100).toFixed(0)}% 的畫面有變化`); }
+    await H.g.close('畫面段（精緻）');
+  },
+  async render() {
+    const M = await looks('mid'), { ev, adv } = M.g; ok(M.s.out[0] === 640 && M.s.sh, '標準：畫布維持螢幕解析度，開啟自陰影');
     // 放大品質：畫一條低解析度斜邊，和高解析度的正確答案比，誤差要比瀏覽器直接拉大小
     const up = await ev(() => { const W = WORLDKILN, T = WORLDKILN.THREE, r = W.renderer, P = W.post, n = 96, m = 192, mk = s => new T.WebGLRenderTarget(s, s, { depthBuffer: false }), a = mk(n), b = mk(m), edge = new T.ShaderMaterial({ depthTest: false, uniforms: { s: { value: n }, k: { value: 0 } }, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'uniform float s,k;void main(){float v=0.;for(int y=0;y<8;y++)for(int x=0;x<8;x++){vec2 q=k>.5?(vec2(x,y)+.5)/8.:vec2(.5);vec2 u=(gl_FragCoord.xy-.5+q)/s;v+=step(.5,u.y+(u.x-.5)*.31)*step(u.y+(u.x-.5)*.31,.62);}gl_FragColor=vec4(vec3(v/64.),v/64.);}' }), copy = new T.ShaderMaterial({ depthTest: false, uniforms: { t: { value: null } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'varying vec2 u;uniform sampler2D t;void main(){gl_FragColor=texture2D(t,u);}' }), q = new T.Mesh(new T.PlaneGeometry(2, 2), edge), sc = new T.Scene(), cam = new T.Camera(); q.frustumCulled = false; sc.add(q); const go = (mat, rt) => { q.material = mat; r.setRenderTarget(rt); r.clear(); r.render(sc, cam); }, read = () => { const o = new Uint8Array(m * m * 4); r.readRenderTargetPixels(b, 0, 0, m, m, o); return o; };
       edge.uniforms.s.value = m; edge.uniforms.k.value = 1; go(edge, b); const ref = read(); edge.uniforms.s.value = n; edge.uniforms.k.value = 0; go(edge, a); copy.uniforms.t.value = a.texture; go(copy, b); const plain = read(), X = P.upx.uniforms, keep = [X.uPx.value.clone(), X.uSz.value.clone(), X.t.value]; X.uPx.value.set(1 / n, 1 / n); X.uSz.value.set(n, n); X.t.value = a.texture; go(P.upx, b); const mine = read(); X.uPx.value.copy(keep[0]); X.uSz.value.copy(keep[1]); X.t.value = keep[2]; r.setRenderTarget(null); for (const t of [a, b]) t.dispose(); const err = o => { let e = 0; for (let y = 16; y < m - 16; y++) for (let x = 16; x < m - 16; x++) { const i = (y * m + x) * 4; e += (o[i] - ref[i]) ** 2; } return Math.sqrt(e / (m - 32) ** 2); }; return { plain: err(plain), mine: err(mine) }; });
     ok(up.mine < up.plain * .7, '斜線邊緣比直接拉大更接近正確答案', `誤差 ${up.plain.toFixed(1)} → ${up.mine.toFixed(1)}`);
     // 自動曝光：盯著亮面會壓暗、回到太空會恢復
     const eye = g => g.ev(() => { const W = WORLDKILN, P = W.post, b = new Uint16Array(4); W.renderer.readRenderTargetPixels(P.eye[P.ei], 0, 0, 1, 1, b); return (1 + (b[0] & 1023) / 1024) * 2 ** ((b[0] >> 10) - 15); });
-    const settle = () => ev(() => { WORLDKILN.post.fresh = true; }); await low(M.g, 1, .8); await settle(); await draw(M.g, 2); const hot = await eye(M.g); await low(M.g, 1, 1.35); await settle(); await draw(M.g, 2); const dim = await eye(M.g); ok(hot < .8 && dim > hot + .15 && hot >= .43 && dim <= 1.46, '自動曝光：白晝雲海與冰帽壓暗，黃昏變亮，且不超出範圍', `${hot.toFixed(2)} ／ ${dim.toFixed(2)}`);
-    // 低空立體雲：只有精緻畫質、只在低空；跑不動時自己收回成一層；鏡頭鑽進雲層的高度也要收回
-    { const vol = (g, d) => g.ev(d => { const W = WORLDKILN; W.U.uCam.value.setLength(d); W.post.render(W.world.parent, W.camera, 0); return W.U.uVol.value; }, d);
-      if (!ci) { await low(H.g, 0, .8); await draw(H.g, 2); const v = [await vol(H.g, 3), await vol(H.g, 1.11), await vol(H.g, 1.03)]; ok(!v[0] && v[1] > .99 && !v[2], '立體雲：低空才長出厚度，貼進雲裡會收回', v.map(x => x.toFixed(2)).join('／'));
-        const diff = await H.g.ev(() => { const W = WORLDKILN, r = W.renderer, t = W.post.rt, shot = k => { W.deck.k = k; W.post.render(W.world.parent, W.camera, 0); const b = new Uint16Array(t.width * t.height * 4); r.readRenderTargetPixels(t, 0, 0, t.width, t.height, b); return b; }; W.U.uCam.value.setLength(1.11); const a = shot(1), c = shot(0); W.deck.k = 1; let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - c[i]) > 40) n++; return n / (a.length / 4); }); ok(diff > .05, '立體雲：真的畫得出差別', `${(diff * 100).toFixed(0)}% 的畫面有變化`); }
-      await low(M.g, 0, .8); ok(!('VOL' in await ev(() => { let d; WORLDKILN.world.traverse(o => { if (o.renderOrder === 2 && o.material?.uniforms === WORLDKILN.U) d = o.material.defines; }); return d; })), '立體雲：標準畫質不編進著色器');
+    const settle = () => ev(() => { WORLDKILN.post.fresh = true; }); await skim(M.g, 1, .8); await settle(); await paint(M.g, 2); const hot = await eye(M.g); await skim(M.g, 1, 1.35); await settle(); await paint(M.g, 2); const dim = await eye(M.g); ok(hot < .8 && dim > hot + .15 && hot >= .43 && dim <= 1.46, '自動曝光：白晝雲海與冰帽壓暗，黃昏變亮，且不超出範圍', `${hot.toFixed(2)} ／ ${dim.toFixed(2)}`);
+    // 低空立體雲：標準畫質沒有；跑不動時自己收回成一層
+    { await skim(M.g, 0, .8); ok(!('VOL' in await ev(() => { let d; WORLDKILN.world.traverse(o => { if (o.renderOrder === 2 && o.material?.uniforms === WORLDKILN.U) d = o.material.defines; }); return d; })), '立體雲：標準畫質不編進著色器');
       const d = await ev(() => { const D = WORLDKILN.deck, k = [D.k]; for (let i = 0; i < 180; i++) D.tick(1 / 60, .66); k.push(D.k); for (let i = 0; i < 180; i++) D.tick(1 / 60, .8); k.push(D.k); for (let i = 0; i < 180; i++) D.tick(1 / 60, 1); return [...k, D.k]; }); ok(d.join() === '1,0,0,1', '立體雲：清晰度掉到七成以下就收起來，完全恢復才再打開', d.join('／')); }
     // 動態模糊：鏡頭不動時完全關閉
     const mb = turn => ev(turn => { const W = WORLDKILN, P = W.post, c = W.camera; P.motion(c, 1 / 60, 0); c.rotateY(turn); c.updateMatrixWorld(true); P.motion(c, 1 / 60, 0); const v = P.comp.uniforms.uMB.value; c.rotateY(-turn); c.updateMatrixWorld(true); return v; }, turn); ok(await mb(0) === 0 && await mb(.03) > 0, '動態模糊只在鏡頭轉動時作用');
     // 大氣查表：太陽在頭頂時光程最短、地平線下被擋住
     const lut = await ev(() => { const W = WORLDKILN; W.air.k = ''; W.air.update(); const b = new Uint16Array(64 * 4), h = v => (v >> 10 & 31) ? (1 + (v & 1023) / 1024) * 2 ** ((v >> 10 & 31) - 15) : (v & 1023) / 1024 * 2 ** -14; W.renderer.readRenderTargetPixels(W.air.rt, 0, 0, 64, 1, b); const a = [...b].map(h); return { nan: a.some(v => !Number.isFinite(v)), night: a[3], rim: a[32 * 4 + 3], noon: a[63 * 4 + 3], dawn: a[33 * 4], day: a[63 * 4] }; });
     ok(!lut.nan && lut.night > lut.rim && lut.rim > lut.noon * 4 && lut.day > lut.dawn, '大氣查表：正午透光最好、地平線變厚、夜面透不過', `${lut.noon.toFixed(3)} ／ ${lut.rim.toFixed(2)} ／ ${lut.night.toFixed(1)}`);
-    // 坑洞視差：沒炸過、氣態星、省電畫質都不能花力氣；炸過的地方要真的看得出差別，也不能有壞掉的像素
-    { const dig = async g => { const was = await g.ev(() => WORLDKILN.U.uPit.value); await low(g, 2, 1); await draw(g, 2); const clean = await g.ev(() => WORLDKILN.U.uPit.value);
-        await g.ev(() => { const W = WORLDKILN, c = W.camera, V = c.position.constructor, f = c.getWorldDirection(new V()); for (const [a, r] of [[.12, .06], [.3, .12]]) W.scars.stamp(W.toLocal(c.position.clone().normalize().addScaledVector(f, a)), { r, depth: .95, heat: 0 }); W.scars.flush(); }); await draw(g, 2); const b = await bad(g);
-        const diff = await g.ev(() => { const W = WORLDKILN, r = W.renderer, t = W.post.rt, G = W.GFX, keep = G.pit, shot = k => { G.pit = k; W.post.render(W.world.parent, W.camera, 0); const b = new Uint16Array(t.width * t.height * 4); r.readRenderTargetPixels(t, 0, 0, t.width, t.height, b); return b; }, a = shot(keep), c = shot(0); G.pit = keep; let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - c[i]) > 40) n++; return n / (a.length / 4); });
-        return { was, clean, on: await g.ev(() => WORLDKILN.U.uPit.value), n: b.n, diff }; };
-      const m = await dig(M.g); await low(M.g, 3, 1); await M.g.ev(() => { const W = WORLDKILN; W.scars.stamp(W.toLocal(W.camera.position), { r: .1 }); }); await draw(M.g, 2); const gas = await ev(() => [WORLDKILN.scars.used, WORLDKILN.U.uPit.value]);
-      ok(!m.clean && m.on === 1 && !m.n && m.diff > .05, '坑洞視差：只在炸過的星球啟用，坑洞真的變深，沒有壞掉的像素', `${(m.diff * 100).toFixed(0)}% 的畫面有變化`); ok(gas[0] && !gas[1], '坑洞視差：氣態星不啟用'); if (!ci) { const l = await dig(L.g); ok(!l.on && !l.diff, '坑洞視差：省電畫質不啟用'); } }
+    { const m = await dig(M.g); await skim(M.g, 3, 1); await M.g.ev(() => { const W = WORLDKILN; W.scars.stamp(W.toLocal(W.camera.position), { r: .1 }); }); await paint(M.g, 2); const gas = await ev(() => [WORLDKILN.scars.used, WORLDKILN.U.uPit.value]);
+      ok(!m.clean && m.on === 1 && !m.n && m.diff > .05, '坑洞視差：只在炸過的星球啟用，坑洞真的變深，沒有壞掉的像素', `${(m.diff * 100).toFixed(0)}% 的畫面有變化`); ok(gas[0] && !gas[1], '坑洞視差：氣態星不啟用'); }
     // 顯示卡中斷後，新的烘焙貼圖也要回來
-    const mean = () => ev(() => { const W = WORLDKILN, b = new Uint8Array(4 * 1024); return W.detail.rt.map(t => { W.renderer.readRenderTargetPixels(t, 64, 64, 32, 32, b); let v = 0; for (let i = 0; i < b.length; i += 4) v += Math.abs(b[i] - 128); return v; }); }), d0 = await mean(); await ev(() => new Promise(r => { const x = WORLDKILN.renderer.getContext().getExtension('WEBGL_lose_context'); WORLDKILN.renderer.domElement.addEventListener('webglcontextrestored', () => setTimeout(r, 300), { once: true }); x.loseContext(); setTimeout(() => x.restoreContext(), 200); })); await low(M.g, 1, .8); await draw(M.g, 3); const d1 = await mean(), after = await bad(M.g); ok(d0.every((v, i) => v > 1000 && Math.abs(v - d1[i]) < v * .02) && !after.n && after.lit > .05, '顯示卡中斷後，細節貼圖、大氣與影子都會重畫');
-    M.g.t.log.errors = M.g.t.log.errors.filter(e => !/context lost/i.test(e)); for (const [x, n] of ci ? [[M, '標準']] : [[L, '省電'], [M, '標準'], [H, '精緻']]) await shut(x, n);
+    const mean = () => ev(() => { const W = WORLDKILN, b = new Uint8Array(4 * 1024); return W.detail.rt.map(t => { W.renderer.readRenderTargetPixels(t, 64, 64, 32, 32, b); let v = 0; for (let i = 0; i < b.length; i += 4) v += Math.abs(b[i] - 128); return v; }); }), d0 = await mean(); await ev(() => new Promise(r => { const x = WORLDKILN.renderer.getContext().getExtension('WEBGL_lose_context'); WORLDKILN.renderer.domElement.addEventListener('webglcontextrestored', () => setTimeout(r, 300), { once: true }); x.loseContext(); setTimeout(() => x.restoreContext(), 200); })); await skim(M.g, 1, .8); await paint(M.g, 3); const d1 = await mean(), after = await broken(M.g); ok(d0.every((v, i) => v > 1000 && Math.abs(v - d1[i]) < v * .02) && !after.n && after.lit > .05, '顯示卡中斷後，細節貼圖、大氣與影子都會重畫');
+    M.g.t.log.errors = M.g.t.log.errors.filter(e => !/context lost/i.test(e)); await M.g.close('畫面段（標準）');
   },
   // 活恆星系：巨行星旁的伴星飛得到、炸得到、存得住；軌道弧線畫在對的地方、關得掉
   async wards() {
@@ -1445,6 +1497,13 @@ const PARTS = {
     const c = await ev(() => { const W = WORLDKILN, f = W.foes; Object.defineProperty(f, 'on', { configurable: true, get: () => true }); W.store.s.guide = 1; W.game.integrity = 50; f.next = 0; const a = []; let n = 0; for (let i = 0; i < 600; i++) { if (f.lock && i % 20 === 0) f.pop(f.lock.w, 1); const t0 = performance.now(); W.advance(1 / 60); a.push(performance.now() - t0); n = Math.max(n, f.list.length); if (!f.list.length && i > 200) f.next = 0; } delete f.on; f.clear(); return { a, n }; }), d = st(c.a); ok(c.n >= 3 && d.p95 < 8, '與敵方小隊交戰 10 秒的模擬成本', `最多 ${c.n} 架，平均 ${d.avg.toFixed(2)}、p95 ${d.p95.toFixed(2)}、p99 ${d.p99.toFixed(2)} ms`);
     // 躍遷：扣掉星球烘焙的 GPU 回讀（軟體渲染下無代表性），只量星場、天空與導航
     const b = await ev(() => { const W = WORLDKILN, u = W.univ, step = u.step, a = []; W.advance(3); for (let i = 0; i < 400 && (u.job || u.low.length); i++) u.step(true); u.aim(W.stars.L[5].list[8]); u.jump(); for (let i = 0; i < 60; i++) W.advance(1 / 60); u.step = () => { }; for (let i = 0; i < 420 && W.rig.mode === 'warp'; i++) { const t0 = performance.now(); W.advance(1 / 60); a.push(performance.now() - t0); } u.step = step; return a; }).then(st); ok(b.p95 < 8, '躍遷中的模擬成本（同上，不含星球載入）', `平均 ${b.avg.toFixed(2)}、p95 ${b.p95.toFixed(2)}、p99 ${b.p99.toFixed(2)} ms`); await g.close('效能段');
+  },
+  // 固定鏡位的畫面比對，做法與更新樣張在 stills.mjs
+  async stills() {
+    await stills(ok, 'stills');
+  },
+  async vistas() {
+    await stills(ok, 'vistas');
   }
 };
 
@@ -1462,6 +1521,6 @@ const id = keys(fs.readFileSync(me, 'utf8'), PARTS); if (want[0] === undefined) 
 // 給 GitHub 用（test.yml）：--shards 組數 分成幾組同時跑，--left 只留還沒通過的，--stamp 通過的分段要記成什麼名字。全都通過過也留一段最短的實際跑一次，確認環境是好的
 if (ask) { const done = ask === '--shards' && process.env.WK_REUSE || ask === '--left' ? await known(want, id) : [], left = want.filter(n => !done.includes(n)); if (done.length) console.error(`沿用 ${done.length} 段：${done.join(' ')}`); console.log(ask === '--stamp' ? stamp(want, id) : ask === '--left' ? left.join(' ') : JSON.stringify(shards(left.length ? left : ['seed'], groups))); process.exit(0); }
 // npm run check 用：內容沒變、之前通過過的不再跑
-const reuse = process.env.WK_REUSE ? passed(id).filter(n => want.includes(n)) : [], todo = want.filter(n => !reuse.includes(n));
-if (reuse.length) console.log(`沿用 ${reuse.length} 段：內容沒變，之前已經通過（${reuse.join(' ')}）`);
+const mine = process.env.WK_REUSE ? passed(id).filter(n => want.includes(n)) : [], cloud = process.env.WK_REUSE ? await known(want.filter(n => !mine.includes(n)), id) : [], reuse = [...mine, ...cloud], todo = want.filter(n => !reuse.includes(n));
+if (reuse.length) console.log(`沿用 ${reuse.length} 段：內容沒變，之前已經通過${cloud.length ? `，其中 ${cloud.length} 段是在 GitHub 上過的` : ''}（${reuse.join(' ')}）`);
 process.exit((await run(me, todo, id, times)).length ? 1 : 0);

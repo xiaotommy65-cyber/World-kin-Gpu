@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { ROOT, DIST } from './harness.mjs';
 
 const CACHE = path.join(ROOT, '.cache'), LOGS = path.join(CACHE, 'logs'), CI = !!process.env.CI;
@@ -17,7 +17,7 @@ const SOLO = ['perf'];
 const SLOW = !!process.env.WK_SLOW;
 const LONG = SLOW ? 1800 : CI ? 1200 : 600; // 一段最多幾秒
 // 沒跑過的電腦用這些秒數排順序；跑過之後用自己的紀錄
-const GUESS = { render: 480, core: 380, replay: 320, tuner: 300, save: 290, flight: 270, lean: 250, files: 250, photo: 240, backup: 220, pwa: 190, exodus: 190, universe: 170, fit: 170, collapse: 160, mend: 150, exotic: 130, touch: 130, wear: 125, foes: 125, helm: 115, fingers: 110, react: 105, wards: 105, course: 100, menu: 90, grip: 80, feel: 80, phone: 80, moon: 75, arc: 70 }; // GitHub 上量到的，用來分組
+const GUESS = { replay: 328, photo: 230, flight: 209, save: 200, fine: 190, files: 190, exotic: 186, bench: 180, backup: 159, pwa: 157, wards: 152, render: 150, fit: 144, foes: 142, ultra: 140, react: 140, wipe: 140, lost: 140, camera: 140, helm: 136, skins: 130, core: 130, lean: 130, sounds: 130, universe: 128, full: 120, vistas: 120, menu: 120, fingers: 116, feel: 113, touch: 112, course: 112, pace: 110, trail: 110, mend: 110, wear: 93, collapse: 90, stills: 90, gyro: 87, swarm: 80, phone: 80, models: 79, moon: 74, tuner: 70, weapons: 69, city: 66, latch: 65, arsenal: 65, grip: 61, mecha: 59, grapple: 58, music: 57, rift: 55, cine: 53, burn: 50, fort: 49, space: 48, arc: 47, perf: 43, fist: 42, exodus: 40, thumbs: 40, ship: 38, lance: 38, hush: 38, view: 35, pulse: 32, guide: 30, rack: 28, seed: 26, motion: 20 }; // GitHub 上量到的中位數，用來分組；npm run check -- --cloud 之後可以照紀錄更新
 const secs = (n, t = json('times.json')) => t[n] || GUESS[n] || 60;
 
 /** 同時開幾個瀏覽器：一個約用一個多核心與 1 GB 記憶體，最多三個 */
@@ -29,7 +29,10 @@ export function keys(text, parts) {
   const h = crypto.createHash('sha256');
   for (const f of [...files(DIST), ...['sfx', 'models', 'music'].flatMap(d => files(path.join(ROOT, d))), ...['tests/harness.mjs', 'tests/bakes.mjs', 'tests/glb.mjs', 'tests/universe.json', 'tools/build.mjs', 'tools/slim-three.mjs', 'tools/model.mjs', 'package-lock.json'].map(f => path.join(ROOT, f))]) h.update(path.basename(f)).update(fs.readFileSync(f));
   const base = h.update(text.slice(0, text.indexOf('const PARTS'))).digest('hex');
-  return Object.fromEntries(Object.entries(parts).map(([n, f]) => [n, crypto.createHash('sha256').update(base + f).digest('hex').slice(0, 24)]));
+  // 畫面比對的樣張與鏡頭只影響那兩段，更新一張不必整套重跑
+  const still = crypto.createHash('sha256'); for (const f of [...files(path.join(ROOT, 'tests', 'stills')), path.join(ROOT, 'tests', 'stills.mjs'), path.join(ROOT, 'tools', 'scenes.mjs')]) still.update(path.basename(f)).update(fs.readFileSync(f));
+  const more = still.digest('hex');
+  return Object.fromEntries(Object.entries(parts).map(([n, f]) => [n, crypto.createHash('sha256').update(base + f + (/\bstills\(/.test(f) ? more : '')).digest('hex').slice(0, 24)]));
 }
 /** 內容相同、之前已經通過的分段 */
 export const passed = keys => { const p = json('passed.json'); return Object.keys(keys).filter(n => p[n] === keys[n]); };
@@ -38,18 +41,26 @@ export const passed = keys => { const p = json('passed.json'); return Object.key
    所以分支上全部通過後推 main，幾分鐘就能上線。只認這個儲存庫自己的執行；別人的複本也能上傳同名的東西 */
 const OK = (n, k) => `${n}.${k.slice(0, 16)}`;
 export const stamp = (names, keys) => ['ok', ...passed(keys).filter(n => names.includes(n)).map(n => OK(n, keys[n]))].join('--');
+export const repo = () => process.env.GITHUB_REPOSITORY || execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: ROOT, encoding: 'utf8' }).trim().match(/([\w.-]+\/[\w.-]+?)(?:\.git)?$/)[1];
+// 在 GitHub 上用它給的鑰匙直接問；在自己的電腦或雲端容器裡借用 gh。沒裝 gh、沒登入、沒網路都不要緊，只是不能沿用
+const page = async i => {
+  const at = `repos/${repo()}/actions/artifacts?per_page=100&page=${i}`;
+  if (!CI) return JSON.parse(execFileSync('gh', ['api', at], { encoding: 'utf8', maxBuffer: 1e8, timeout: 20000, stdio: ['ignore', 'pipe', 'ignore'] }));
+  const r = await fetch('https://api.github.com/' + at, { headers: { authorization: `Bearer ${process.env.GH_TOKEN}`, accept: 'application/vnd.github+json' } });
+  if (!r.ok) throw Error('HTTP ' + r.status);
+  return r.json();
+};
+/** 這些分段裡，內容一樣、在這個儲存庫的 GitHub 上已經通過的 */
 export async function known(names, keys) {
-  const { GITHUB_REPOSITORY: repo, GH_TOKEN: key } = process.env, seen = new Set();
-  if (!repo || !key) return [];
+  const seen = new Set();
+  if (!names.length || (CI && !(process.env.GITHUB_REPOSITORY && process.env.GH_TOKEN))) return [];
   try {
     for (let i = 1; i < 6; i++) {
-      const r = await fetch(`https://api.github.com/repos/${repo}/actions/artifacts?per_page=100&page=${i}`, { headers: { authorization: `Bearer ${key}`, accept: 'application/vnd.github+json' } });
-      if (!r.ok) throw Error('HTTP ' + r.status);
-      const { artifacts: L } = await r.json();
+      const { artifacts: L } = await page(i);
       for (const a of L) if (!a.expired && a.name.startsWith('ok--') && a.workflow_run?.repository_id === a.workflow_run?.head_repository_id) for (const x of a.name.split('--').slice(1)) seen.add(x);
       if (L.length < 100) break;
     }
-  } catch (e) { console.error('查不到之前的結果，全部重跑：' + e.message); return []; }
+  } catch (e) { if (CI) { console.error('查不到之前的結果，全部重跑：' + e.message); return []; } }
   return names.filter(n => seen.has(OK(n, keys[n])));
 }
 

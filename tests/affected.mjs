@@ -9,6 +9,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ALL = '*';
 const NONE = '';
 const LOOK = 'render core exotic'; // 改到外觀一定要跑的三段
+// 一段太久就拆成幾段，才能分給不同機器同時跑。下面的表只寫左邊的名字，同一家的會一起跑
+export const KIN = { render: 'ultra skins fine stills vistas', core: 'pace', lean: 'full', collapse: 'swarm', files: 'sounds', react: 'burn', exodus: 'trail', save: 'wipe', mend: 'lost', tuner: 'bench' };
 const js = {
   // 底層：誰都會用到，壞了到處都壞
   'core state space three main wire bus glsl range pool spring': ALL,
@@ -188,6 +190,7 @@ const RULES = [
   [/^(models|music)\//, 'models pwa'],
   [/^tests\/universe\.json$/, 'seed'],
   [/^tests\/relief\.json$/, 'wear'],
+  [/^tests\/stills(\.mjs|\/)|^tools\/scenes\.mjs$/, 'stills vistas'],
   [/^tests\/glb\.mjs$|^tools\/model\.mjs$/, 'models'],
   [/^tests\/(affected|sim|run)\.mjs$/, NONE],
   [/^tools\/(build|slim-three)\.mjs$|^package(-lock)?\.json$|^tests\/(harness|bakes)\.mjs$/, ALL],
@@ -206,7 +209,7 @@ export function affected(files, all) {
     if (f === 'tests/verify.mjs') continue;
     const p = partsOf(f);
     if (!p) unknown.push(f);
-    for (const n of p || [ALL]) n === ALL ? all.forEach(x => want.add(x)) : want.add(n);
+    for (const n of p || [ALL]) n === ALL ? all.forEach(x => want.add(x)) : [n, ...(KIN[n]?.split(' ') || [])].forEach(x => want.add(x));
   }
   return { parts: all.filter(n => want.has(n)), unknown };
 }
@@ -215,7 +218,7 @@ export function audit(all) {
   const bad = [], real = fs.readdirSync(path.join(ROOT, 'src'), { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => path.relative(ROOT, path.join(e.parentPath, e.name)).replaceAll('\\', '/')), have = new Set(real);
   for (const f of real) if (!partsOf(f)) bad.push(f + ' 沒登記');
   for (const f of table.keys()) if (f.startsWith('src/shaders/') ? !['frag', 'vert', 'glsl'].some(e => have.has(f.replace(/\w+$/, e))) : !have.has(f)) bad.push(f + ' 已經不在了');
-  for (const v of [...table.values(), ...RULES.map(r => r[1])]) for (const n of v.split(' ')) if (n && n !== ALL && !all.includes(n)) bad.push('沒有這個分段：' + n);
+  for (const v of [...table.values(), ...RULES.map(r => r[1]), ...Object.entries(KIN).flat()]) for (const n of v.split(' ')) if (n && n !== ALL && !all.includes(n)) bad.push('沒有這個分段：' + n);
   return [...new Set(bad)];
 }
 

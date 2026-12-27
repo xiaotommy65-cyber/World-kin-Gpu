@@ -19,4 +19,4 @@ vec4 neb(vec3 o,vec3 d,int k,float j){float B=dot(o,d),Q=B*B-dot(o,o)+1.;if(Q<=0
  else{vec3 q=(o+d*a)*s.w*2.6+s.zxy,w=vn3(q*.8),v=vn3(q*2.3+w*2.);float z=rdg(q+w*1.6+v*.8,6);e*=.22+2.3*z*z;} // 殘骸是一絲一絲的
  return vec4(e*uNo[k].w,mix(1.,T,uNo[k].w));}
 // 由遠到近疊在銀河前面；a 是這裡有多少星雲，sky.frag 只在有星雲的地方補細紋
-void nebulae(vec3 d,float j,inout vec3 c,inout float a){for(int k=0;k<NBN+uZ;k++){if(k>=uNn)break;vec4 e=neb(uNo[k].xyz,d,k,j);vec3 l=e.rgb;l=pow(l,vec3(1.6))*1.7;l=l/(1.+max(l.r,max(l.g,l.b))*.9);l=mix(vec3(dot(l,vec3(.35,.45,.2))),l,.66)*.85;c=c*e.a+l;a=max(a*e.a,clamp(dot(l,vec3(1.8)),0.,1.));}}
+void nebulae(vec3 d,float j,inout vec3 c,inout float a){for(int k=0;k<NBN+uZ;k++){if(k>=uNn)break;vec4 e=neb(uNo[k].xyz,d,k,j);vec3 l=e.rgb;l=pow(l,vec3(1.6))*1.7;l=l/(1.+max(l.r,max(l.g,l.b))*.9);l=mix(vec3(dot(l,vec3(.35,.45,.2))),l,.8);c=c*e.a+l;a=max(a*e.a,clamp(dot(l,vec3(1.8)),0.,1.));}}

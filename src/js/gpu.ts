@@ -147,10 +147,9 @@ export const gpu = {
       if (all.some(m => !(renderer.properties.get(m) as any).currentProgram)) this.send(L); // 顯示卡中斷過，重送
       const n = all.filter(m => this.ready(m)).length;
       if (n >= all.length) break;
-      $('#bootmsg').textContent = `引擎點火，正在準備畫面 ${Math.round((n / all.length) * 100)}%`;
+      BOOT.to(0.65 + 0.23 * (n / all.length), `正在準備畫面 ${Math.round((n / all.length) * 100)}%`);
       await new Promise(r => setTimeout(r, 30));
     }
-    $('#bootmsg').textContent = '引擎點火，正在生成星球…';
     mem(id);
   },
   // 第一個畫面用不到、另外下載的部分。沒網路就先不管，真的用到時會再試
@@ -351,6 +350,7 @@ export const gpu = {
   say(s: string) {
     $('#bootmsg').textContent = s;
     $('#boot').classList.remove('off');
+    $('#boot').classList.add('halt'); // 這裡沒有進度可說，收起進度線
   },
   init() {
     addEventListener('beforeunload', () => (this.gone = performance.now()));

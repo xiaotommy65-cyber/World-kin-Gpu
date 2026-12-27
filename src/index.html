@@ -6,9 +6,78 @@
 <meta name="claude:search" content="星窯 WORLDKILN is an original 3D space sandbox game with a starship. Fly from planet to planet across a full-size procedural galaxy, warp to any star, open the galaxy map, and fire fourteen weapons from the ship at planets: drill a beam straight through the core, slice a world with an energy ring, freeze it, burn molten grooves and craters that cool into black crust until the core breaks apart. Dark space scene, spiral galaxy, glowing lava. Space exploration, planet destruction simulator, starship, galaxy map, cosmic sandbox.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#04070a">
+<style>
+/* 載入畫面。寫在頁面裡，不等樣式表、字型與程式，第一眼就看得到。
+   會動的只有 transform 與 opacity：程式忙著編譯時，瀏覽器照樣能動它們 */
+html,body{background:#04070a}
+#boot{position:fixed;inset:0;z-index:10;box-sizing:border-box;overflow:hidden;display:grid;place-items:center;padding:24px 24px 26vh;background:#04070a;color:#f1f5f4;text-align:center;font:15px/1.5 "PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;transition:opacity .7s}
+#boot.off{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .7s,visibility 0s .7s}
+#boot>div{position:relative}
+#boot svg{display:block;width:min(58vw,300px,62vh);height:auto;margin:0 auto;fill:#f1f5f4}
+#bootbar{position:relative;width:min(58vw,300px,62vh);height:2px;margin:34px auto 0;overflow:hidden;background:rgba(150,200,255,.16)}
+#bootbar b,#bootbar i{position:absolute;inset:0}
+#bootbar b{background:linear-gradient(90deg,#2f8dff,#fff);transform:scaleX(0);transform-origin:0 50%;transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+#bootbar i{width:35%;background:linear-gradient(90deg,transparent,rgba(190,225,255,.75),transparent);animation:bootrun 1.8s linear infinite}
+@keyframes bootrun{from{transform:translateX(-100%)}to{transform:translateX(386%)}}
+#bootmsg{min-height:3em;max-width:22em;text-wrap:balance;margin:16px auto 0;color:rgba(241,245,244,.72)}
+#boot u{position:absolute;left:50%;top:78%;width:240vmax;height:240vmax;margin-left:-120vmax;border-radius:50%;background:#020406;box-shadow:0 0 0 1px rgba(120,185,255,.28),0 -4px 40px rgba(40,120,255,.12)}
+#boot s{position:absolute;inset:0;opacity:var(--p,0);transition:opacity .6s;-webkit-mask:radial-gradient(70vmin 60vmin at 50% 78%,#000,transparent);mask:radial-gradient(70vmin 60vmin at 50% 78%,#000,transparent)}
+#boot s u{box-shadow:0 0 3px 1.5px #eaf5ff,0 0 26px 4px rgba(70,155,255,.8),0 0 110px 14px rgba(30,105,255,.4)}
+#boot.halt #bootbar{visibility:hidden}#boot.off *,#boot.halt i{animation:none}
+@media(prefers-reduced-motion:reduce){#bootbar i{display:none}}
+</style>
 <!--@head-->
 </head>
 <body>
+<div id="boot"><u></u><s><u></u></s><div>
+  <svg viewBox="0 0 810 420" role="img" aria-label="星窯"><defs><path id="bootname" d="M73 266H334V310H73ZM85 201H353V248H85ZM22 328H379V378H22ZM172 181H232V363H172ZM117 118V131H278V118ZM117 64V77H278V64ZM60 21H338V174H60ZM77 168 134 184Q126 204 113 222Q101 241 87 258Q74 274 60 286Q54 281 46 274Q37 267 28 261Q18 254 12 250Q32 235 49 213Q67 191 77 168ZM570 187H630V297H570ZM422 271H777V313H422ZM436 170H762V210H436ZM454 222H744V260H454ZM643 131 701 146Q690 160 679 171Q668 183 659 192L614 178Q622 167 630 154Q638 142 643 131ZM506 146 555 129Q560 136 566 145Q572 155 575 162L524 181Q522 174 516 164Q511 154 506 146ZM421 28H780V93H721V72H477V98H421ZM562 13 626 3Q629 13 632 25Q636 37 637 46L570 57Q569 48 567 36Q565 23 562 13ZM527 324 582 317Q584 331 587 348Q589 365 590 376L533 385Q532 373 531 356Q529 338 527 324ZM608 323 663 314Q668 328 674 345Q679 362 682 374L623 385Q621 373 617 356Q612 338 608 323ZM689 324 742 302Q749 311 756 322Q763 333 770 344Q777 354 781 362L724 388Q721 380 715 369Q709 358 702 346Q695 334 689 324ZM458 311 515 327Q505 343 492 361Q478 379 468 392L412 368Q422 358 435 342Q448 327 458 311ZM611 62H664V89Q664 94 666 97Q668 100 675 100Q678 100 681 100Q685 100 690 100Q695 100 699 100Q703 100 706 100Q711 100 719 100Q726 100 733 99Q740 98 744 97Q744 107 745 115Q746 123 747 133Q741 135 730 135Q719 136 709 136Q705 136 698 136Q691 136 684 136Q676 136 669 136Q662 136 658 136Q638 136 628 130Q618 124 615 114Q611 103 611 88ZM528 63H587Q585 81 579 94Q573 108 560 118Q547 128 524 135Q501 141 464 145Q461 136 454 124Q446 112 440 105Q468 103 485 100Q502 97 511 92Q520 87 523 80Q526 73 528 63Z"/><clipPath id="bootup"><path d="M-99-99H999V143L-99 300z"/></clipPath><clipPath id="bootlow"><path d="M999 143V600H-99V300z"/></clipPath></defs><use href="#bootname" clip-path="url(#bootup)"/><g transform="translate(14 14)"><use href="#bootname" clip-path="url(#bootlow)"/></g></svg>
+  <div id="bootbar" aria-hidden="true"><b></b><i></i></div><p id="bootmsg" role="status">正在下載遊戲…</p></div></div>
+<script>
+// 載入進度，全部來自真的發生的事：前六成是已下載的檔案大小，之後由 main.ts 與 gpu.ts 每做完一步呼叫 BOOT.to()。
+// 遊戲沒能啟動時說明原因，點畫面就重新載入。放在這裡是因為主程式抓不到的時候它也要能動
+window.BOOT=(()=>{
+  const box=document.getElementById('boot'),msg=document.getElementById('bootmsg'),bar=box.querySelector('b'),SIZE=window.BOOTSIZE||{},
+    all=Object.values(SIZE).reduce((a,b)=>a+b,0),got=new Set();
+  let p=0,still=0,game=false,halt=false,bare=false,over=false,watch;
+  const show=(v,s)=>{
+    p=Math.max(p,v);still=0;msg.textContent=s;bar.style.transform=`scaleX(${p})`;box.style.setProperty('--p',p);
+  };
+  const fail=s=>{
+    if(over||halt)return;
+    halt=true;msg.textContent=s;box.classList.add('halt');box.onclick=()=>location.reload();
+  };
+  const files=L=>{
+    for(const e of L.getEntries()){const f=e.name.split('?')[0].split('/').slice(-2);for(const k of [f[1],f.join('/')])if(SIZE[k]&&!(e.responseStatus>=400))got.add(k)}
+    if(game||halt||!all)return;
+    const n=[...got].reduce((a,k)=>a+SIZE[k],0)/all;
+    show(n*.6,`正在下載遊戲 ${Math.round(n*100)}%`);
+  };
+  let seen;try{seen=new PerformanceObserver(files);seen.observe({type:'resource',buffered:true})}catch{}
+  const lost='有檔案沒有下載到。請確認網路，再點一下畫面重新載入。',
+    broke=()=>{
+      let gl=null;try{gl=document.createElement('canvas').getContext('webgl2')}catch{}
+      fail(gl?'遊戲沒能啟動。請點一下畫面重新載入，還是不行就更新瀏覽器。':'這個瀏覽器沒有開啟 3D 繪圖（WebGL 2）。請更新瀏覽器或開啟硬體加速，再點一下畫面重新載入。');
+    },
+    oops=e=>{
+      const t=e.target;
+      if(t&&t.tagName==='SCRIPT')fail(lost);
+      else if(t&&t.tagName==='LINK'){if(t.rel==='stylesheet'){fail(lost);bare=true}}
+      else if(!t||t===window)broke();
+    };
+  addEventListener('error',oops,true);addEventListener('unhandledrejection',oops);
+  // 用跳了幾次來數，不看時鐘：程式忙著編譯、或分頁在背景時不算卡住
+  watch=setInterval(()=>{
+    if(halt||++still!==20)return;
+    msg.textContent=(game?'這次準備得比較久，請再等一下。':'網路有點慢，還在下載。')+'等太久的話，點一下畫面重新載入。';
+    box.onclick=()=>location.reload();
+  },1000);
+  return{
+    to(v,s){if(over||bare)return;game=true;halt=false;box.classList.remove('halt');box.onclick=null;show(v,s)},
+    done(){if(over||bare)return;show(1,msg.textContent);over=true;clearInterval(watch);seen&&seen.disconnect();removeEventListener('error',oops,true);removeEventListener('unhandledrejection',oops);box.onclick=null;box.classList.remove('halt');box.classList.add('off')},
+  };
+})();
+</script>
+<!--@css-->
 <canvas id="view" aria-label="太空視窗"></canvas>
 
 <section class="hud" id="tele" aria-label="星球遙測">
@@ -74,12 +143,6 @@
     <h3 data-j="遊戲">遊戲</h3><div class="flips"><button id="bFoes"></button></div><p class="note">關掉就能不受打擾地轟炸。護盾耗盡只會失控幾秒，不會輸。</p><div class="acts"><button id="bGuide">重看教學</button><button id="bInst" hidden>安裝成 App</button><button id="bTune" aria-pressed="false">進階調整</button><button id="bVfx">特效工廠</button></div>
     <h3 data-j="存檔">存檔</h3><p class="note" id="sstat"></p><div class="acts"><button id="bExp">匯出備份</button><button id="bImp">匯入備份</button><input type="file" id="fImp" accept=".json,application/json" hidden></div><p class="note" id="bmsg" role="status"></p><div class="acts"><button id="bWipe">清除所有進度</button></div></div></div><aside id="side" aria-live="polite"></aside></div></dialog>
 <canvas id="shut" aria-hidden="true"></canvas><i id="safe"></i>
-<div id="boot"><div><h1>星窯</h1><p id="bootmsg">引擎點火，正在生成星球…</p></div></div>
-<script>
-// 啟動失敗時給出看得懂的提示，而不是空白畫面
-setTimeout(()=>{if(!window.WORLDKILN)document.getElementById('bootmsg').textContent='遊戲還沒啟動。請確認瀏覽器支援 WebGL 2 並已開啟硬體加速，然後重新整理。'},12000);
-</script>
-
 <!--@main-->
 </body>
 </html>

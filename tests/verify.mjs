@@ -1194,6 +1194,9 @@ const PARTS = {
     g.t.log.errors = g.t.log.errors.filter(e => !/context lost|關掉繪圖時讀了畫面/i.test(e));
     // 後來才下載的檔案抓不到：要說一聲，恢復連線後再按就好
     const main = new Set(await ev(() => [...document.querySelectorAll('script[src],link[rel=modulepreload]')].map(e => e.src || e.href))); let cut = true; const refetch = []; await p.route(u => u.pathname.endsWith('.js'), r => (!cut && refetch.push(r.request().url().split('/').pop()), cut && !main.has(r.request().url()) ? r.abort() : r.fallback())); await p.reload(); await boot(); await ev(() => { window.miss = 0; WORLDKILN.bus.on('part.miss', () => miss++); }); await p.keyboard.press('k'); const told = await p.waitForFunction(() => miss).then(() => true, () => false); cut = false; await p.keyboard.press('k'); const shown = await p.waitForFunction(() => WORLDKILN.late.drone.now?.drone.on, null, { timeout: 120000 }).then(() => true, () => false); ok(told && shown, '功能的檔案沒下載到時會說明，連線恢復後再按就能用', `${told}、${shown}，連線恢復後重抓了 ${refetch.join(' ') || '零個檔案'}`);
+    // 一開始的主程式就抓不到：載入畫面要說明，點一下能重來，成功後進度走滿才淡出
+    await p.unrouteAll(); const entry = await ev(() => document.querySelector('script[type=module][src]').src); await p.route(entry, r => r.abort()); await p.reload(); const halted = await p.waitForFunction(() => document.querySelector('#boot').classList.contains('halt') && document.querySelector('#bootmsg').textContent).then(h => h.jsonValue(), () => ''); await p.unroute(entry);
+    await Promise.all([p.waitForEvent('load', { timeout: 120000 }), p.click('#boot')]); await boot(); const filled = await ev(() => document.querySelector('#bootbar b').style.transform); ok(halted.includes('網路') && filled === 'scaleX(1)', '主程式沒下載到時載入畫面會說明，點一下就能重來', `${halted}、${filled}`);
     g.t.log.errors = g.t.log.errors.filter(e => !/ERR_FAILED/.test(e)); await g.close('中斷段');
   },
 

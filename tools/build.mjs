@@ -8,6 +8,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { slim } from './slim-three.mjs';
@@ -146,8 +147,10 @@ export async function build(dir = DIST, { raw = false, sfx = path.join(ROOT, 'sf
       read('pwa/head.html').trim(),
       ...fonts.map(f => `<link rel="preload" as="font" type="font/woff2" crossorigin href="${name(f)}">`),
       ...first.filter(f => f !== main && f.endsWith('.js')).map(f => `<link rel="modulepreload" href="${name(f)}">`),
-      `<link rel="stylesheet" href="${name(css)}">`,
+      `<script>BOOTSIZE=${JSON.stringify(Object.fromEntries(first.map(f => [name(f), gzipSync(files.get(name(f))).length])))}</script>`, // 載入畫面用來算下載了幾成
     ].join('\n'))
+    // 樣式表放在載入畫面後面：放在 <head> 的話，它下載完之前整頁都是空白
+    .replace('<!--@css-->', () => `<link rel="stylesheet" href="${name(css)}">`)
     .replace('<!--@main-->', () => `<script type="module" src="${name(main)}"></script>`);
 
   fs.rmSync(dir, { recursive: true, force: true });

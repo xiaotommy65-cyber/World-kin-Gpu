@@ -11,7 +11,7 @@ import './feel';
 import './witness';
 import * as THREE from './three';
 import * as Sim from '../sim/index';
-import { $, GFX, PLANETS, Q, TUNE } from './core';
+import { GFX, PLANETS, Q, TUNE } from './core';
 import { game } from './state';
 import { bake, camera, eye, post, renderer, shakeCam } from './render';
 import { U, air, deck, detail, scars, skins, surf, world, land } from './planet';
@@ -101,11 +101,13 @@ import { tracks } from './tracks';
 import { wear } from './wear';
 import { gyro } from './gyro';
 
+BOOT.to(0.62, '正在讀取存檔…');
 ship.init();
 cockpit.init();
 helm.init();
 fort.join(foes);
 await store.open();
+BOOT.to(0.65, '正在準備畫面…');
 const testing = sessionTake('bench') || Q.get('bench') === '1';
 if (testing) store.guest();
 FEATS.find(f => f.id === 'arms')!.goal = WEAPONS.length;
@@ -127,6 +129,7 @@ if (visit) {
   const p = L[m ? m.i : 1] || L[0];
   wear.ask(p); // 和著色器同時準備
   await gpu.first(p);
+  BOOT.to(0.9, '正在生成星球…');
   for (let i = 0; i < 60 && wear.due(p); i++) await new Promise(r => setTimeout(r, 40)); // 最多多等兩秒多，還沒好就先開場
   gpu.boot = false;
 }
@@ -151,6 +154,7 @@ cockpit.set(store.s.fpv as number);
   heaven.bake();
   skyJob.update(univ.gal, 0, true);
 }
+BOOT.to(0.96, '正在開啟畫面…');
 await ui.worn; // 介面的材質圖換好了才掀開
 ship.idle();
 if (Q.get('start') !== '0' && !testing && !Q.has('vfx')) {
@@ -311,7 +315,7 @@ window.WORLDKILN = {
 }; // 除錯與自動驗證用
 requestAnimationFrame(t => {
   begin(t);
-  $('#boot').classList.add('off');
+  BOOT.done();
   setTimeout(() => {
     gpu.eager = !!testing;
     const warm = gpu.warm();

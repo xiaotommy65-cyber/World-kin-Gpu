@@ -35,6 +35,7 @@ const js = {
   cockpit: 'helm flight mecha view lean',
   helm: 'helm flight lean fit',
   suit: 'helm menu',
+  hush: 'hush fit helm guide phone',
   flight: 'flight pulse latch thumbs view gyro',
   latch: 'guide latch thumbs gyro',
   // 武器與敵人
@@ -73,7 +74,7 @@ const js = {
   touch: 'touch thumbs fingers phone latch',
   gyro: 'gyro photo',
   'keys forge': 'touch phone thumbs fingers lance menu',
-  'hud gauge notices': 'guide touch phone menu weapons course fit',
+  'hud gauge notices': 'hush guide touch phone menu weapons course fit',
   'ui bay kit armory back': 'menu touch phone arsenal course fit',
   patches: 'menu',
   guide: 'guide menu',
@@ -172,9 +173,9 @@ add(shaders, f => ['frag', 'vert', 'glsl'].map(e => `src/shaders/${f}.${e}`));
 // 其餘檔案：由上往下，先符合的算數
 const RULES = [
   [/^src\/.*\.d\.ts$|^src\/sim\/tsconfig\.json$|^tsconfig\.json$/, NONE], // 只影響型別檢查
-  [/^src\/[\w-]*phone[\w-]*\.css$/, 'phone touch thumbs menu fit'],
+  [/^src\/[\w-]*phone[\w-]*\.css$/, 'hush phone touch thumbs menu fit'],
   [/^src\/guide\.css$/, 'guide feel'],
-  [/^src\/.*\.css$/, 'touch phone menu weapons photo fit'],
+  [/^src\/.*\.css$/, 'hush touch phone menu weapons photo fit'],
   [/^src\/index\.html$/, 'touch phone menu weapons photo pwa files fit'],
   [/^src\/pwa\//, 'pwa'],
   [/^src\/vfx\//, LOOK + ' lance rack replay pwa'],

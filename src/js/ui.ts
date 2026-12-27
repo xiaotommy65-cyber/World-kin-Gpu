@@ -350,6 +350,7 @@ export const ui: UiShape = {
       ['#bRadio', 'radio'],
       ['#bOrb', 'orbits'],
       ['#bCine', 'cine'],
+      ['#bHush', 'hush'],
       ['#bBuzz', 'buzz'],
       ['#bPoke', 'poke'],
     ] as const)
@@ -716,7 +717,7 @@ export const ui: UiShape = {
      .map(f => {
        const d = s.feats[f.id],
          v = Math.min(f.goal, f.val(s));
-       return `<div class="feat${d ? ' done' : ''}">${sealOf(f, d)}<span><b>${f.name}</b><small>${f.desc}${d || f.goal < 3 ? '' : `　<u>${fmt(v)}／${fmt(f.goal)}</u>`}</small></span></div>`;
+       return `<div class="feat${d ? ' done' : ''}">${sealOf(f, d)}<span><b>${f.name}</b><small>${f.desc}${d || f.goal < 3 ? '' : `　<u>${fmt(v)}／${fmt(f.goal)}</u>`}</small>${d || f.goal < 3 || !v ? '' : `<i class="bar" style="--k:${(v / f.goal).toFixed(3)}"></i>`}</span></div>`;
      })
      .join('')}</div>
    <h3 data-j="星球">星球</h3><div class="orbs">${PLANETS.map(k => `<div class="${s.seen[k.id] ? '' : 'no'}">${s.seen[k.id] && s.th[k.id] ? `<img class="orb" alt="" src="${s.th[k.id]}">` : '<i class="orb"></i>'}<b>${s.seen[k.id] ? k.name : '未發現'}</b><small>${s.seen[k.id] ? `毀滅 ${s.broke[k.id] || 0} 顆` : '躍遷去找'}</small></div>`).join('')}</div>
@@ -746,6 +747,7 @@ export const ui: UiShape = {
       ['#bRadio', 'radio', '截聽無線電'],
       ['#bOrb', 'orbits', '軌道弧線與鄰星標記'],
       ['#bCine', 'cine', '自適應武器鏡頭'],
+      ['#bHush', 'hush', '沒操作時收起介面'],
       ['#bBuzz', 'buzz', '震動回饋'],
       ['#bPoke', 'poke', '點空白處開火'],
     ] as const)
@@ -812,8 +814,11 @@ export const ui: UiShape = {
       w = WEAPONS.filter(w => r.w[w.id]).sort((a, b) => r.w[b.id] - r.w[a.id]),
       f = (this.fresh || []).filter((f: any) => store.s.feats[f.id] >= (r.at || 0));
     this.q = this.q.filter((x: any) => !f.includes(x)); // 已經列在結算的，之後不再跳一次
+    // 最快到手的下一個成就：讓人知道再打幾顆有什麼
+    const far = (f: any) => f.val(store.s) / f.goal,
+      next = FEATS.filter(f => !store.s.feats[f.id] && f.goal > 2 && far(f) > 0).sort((a, b) => far(b) - far(a))[0];
     $('#sum').innerHTML =
-      `<dl><div><dt>用時</dt><dd>${clockText(r.t).replace(/ ?([^\d ]+) ?/g, '<em>$1</em> ')}</dd></div><div><dt>累計毀滅</dt><dd>${store.s.dead} <em>顆</em></dd></div></dl><div class="kills stamp" aria-hidden="true">${'<i></i>'.repeat(Math.min(store.s.dead, 20))}</div><div class="used">${w.map(w => `<span title="${w.name}"><img alt="${w.name}" ${bay.src(w.id)}>${r.w[w.id]}</span>`).join('')}${r.w.blade ? `<span><b>光刃</b>${r.w.blade}</span>` : ''}</div><div id="newf">${f.map((f: any) => `<div>${sealOf(f, 1)}${f.name}</div>`).join('')}</div>`;
+      `<dl><div><dt>用時</dt><dd>${clockText(r.t).replace(/ ?([^\d ]+) ?/g, '<em>$1</em> ')}</dd></div><div><dt>累計毀滅</dt><dd>${store.s.dead} <em>顆</em></dd></div></dl><div class="kills stamp" aria-hidden="true">${'<i></i>'.repeat(Math.min(store.s.dead, 20))}</div><div class="used">${w.map(w => `<span title="${w.name}"><img alt="${w.name}" ${bay.src(w.id)}>${r.w[w.id]}</span>`).join('')}${r.w.blade ? `<span><b>光刃</b>${r.w.blade}</span>` : ''}</div><div id="newf">${f.map((f: any) => `<div>${sealOf(f, 1)}${f.name}</div>`).join('')}</div>${next ? `<div id="nextf"><span>快拿到<b>${next.name}</b>${fmt(next.val(store.s))}／${fmt(next.goal)}</span><i style="--k:${Math.min(1, far(next)).toFixed(3)}"></i></div>` : ''}`;
   },
   enter() {
     this.title = true;

@@ -8,7 +8,7 @@
 import { start, ROOT, DIST } from '../tests/harness.mjs'; import { freeze as init, settle, setup, pic } from './scenes.mjs';
 import fs from 'node:fs'; import path from 'node:path';
 const av = process.argv.slice(2), at = av.indexOf('--vs'), old = at >= 0 ? path.resolve(av.splice(at, 2)[1]) : null, parts = av.includes('--parts'), mech = av.includes('--mech'), want = av.filter(a => !a.startsWith('--')), N = 7;
-const SCENES = { orbit: '軌道', low: '低空', night: '夜面', battle: '轟炸中', pits: '滿地坑洞', pitlow: '坑洞低空', ocean: '海洋星低空', crystal: '結晶星低空', city: '都市星低空', gas: '氣態星低空', dwarf: '白矮星', belt: '小行星帶', cruise: '兩顆行星之間', cloud: '滿天星雲', foes: '交戰', fort: '旗艦戰', lance: '長槍蓄滿', burst: '長槍引爆' };
+const SCENES = { orbit: '軌道', low: '低空', night: '夜面', battle: '轟炸中', pits: '滿地坑洞', pitlow: '坑洞低空', ocean: '海洋星低空', crystal: '結晶星低空', city: '都市星低空', gas: '氣態星低空', dwarf: '白矮星', belt: '小行星帶', cruise: '兩顆行星之間', cloud: '滿天星雲', foes: '交戰', helm: '機甲頭盔', fort: '旗艦戰', lance: '長槍蓄滿', burst: '長槍引爆' };
 const names = Object.keys(SCENES).filter(n => !want.length || want.includes(n)), DIR = path.join(ROOT, '.shots', 'cost'); fs.mkdirSync(DIR, { recursive: true });
 const open = async (root, foes) => { const g = await start({ query: `?q=${process.env.Q || 'mid'}&wear=${process.env.WEAR ?? 2}&foes=${foes ? 1 : 0}`, width: 393, height: 852, deviceScaleFactor: +process.env.DPR || 1, hasTouch: true, isMobile: true, root, init }); await g.page.waitForFunction(() => window.parked, null, { polling: 50 }); await g.page.evaluate(settle); return g; };
 // 畫 n 次，讀一個像素逼顯示卡做完；回傳每次的毫秒數

@@ -13,10 +13,20 @@ varying vec4 vC;varying vec2 vUv;uniform sampler2D tMap;
 #define GLINT 1.
 #endif
 // FILL：環境光的份量；EYE：從鏡頭這邊補的一點光，夜面才看得出輪廓
+#ifdef NEAR
+// 小板子的 e 是放大過的，線寬要照 e 自己的變化算，接縫才不會斷成虛線
+#define GROOVE .35
+#define NEARPX clamp(length(vec2(dFdx(e),dFdy(e))),px,px*3.)
+#define NEARH (n2-.5)*.000008-sc*.000010
+#else
+#define GROOVE 1.
+#define NEARPX px
+#define NEARH 0.
+#endif
 #define FILL 2.7
 #define EYE .75
 // 四種料：烤漆（石白、窯綠、橘）外面有一層透明保護漆、石墨色陶瓷裝甲、深色關節金屬、拋光金屬。編號的小數是這個零件自己的深淺
-void main(){vec3 V=-normalize(vW),n;float id=floor(vM+.5),tn=(vM-id)*2.86,px=length(fwidth(vO))*.7,e=edgeD(vE);bool mech=vB>7.5&&vB<19.5||vB>24.5;n=edgeN(vN,vG,e,px);if(!gl_FrontFacing)n=-n;bool metal=id==5.||id==9.;
+void main(){vec3 V=-normalize(vW),n;float id=floor(vM+.5),tn=(vM-id)*2.86,px=length(fwidth(vO))*.7,e=edgeD(vE),pe;bool mech=vB>7.5&&vB<19.5||vB>24.5;pe=NEARPX;n=edgeN(vN,vG,e,pe);if(!gl_FrontFacing)n=-n;bool metal=id==5.||id==9.;
  // 三種大小的斑駁：lo 整塊板子的髒污、gr 漆面、fi 貼近才看得到；st 順著零件方向的拉絲或流痕
  float lo=vn(vO*15.+vB*3.7),gr=vn(vO*46.+vB*5.),fi=px<.002?vn(vO*210.+vB):.5,st=vn(vO*(metal?(mech?vec3(190.,26.,190.):vec3(190.,190.,22.)):(mech?vec3(120.,12.,120.):vec3(120.,120.,12.)))+vB),wr=edgeW(e,px,gr,fi)*(.45+1.1*smoothstep(.34,.66,lo)),z=smoothstep(.00055,.00016,px),ro,F0,met=0.,ln=0.,cc=0.;vec3 al;
  float so=vB>19.5&&vB<22.5?smoothstep(.176,.212,vO.z):vB>16.5&&vB<18.5?smoothstep(.030,.004,length(vO-vec3(0.,-.0655,.026))):0.;so*=.7+.5*gr; // 離噴口多近
@@ -29,8 +39,15 @@ void main(){vec3 V=-normalize(vW),n;float id=floor(vM+.5),tn=(vM-id)*2.86,px=len
   float dt=smoothstep(.42,.80,st*.55+lo*.55)*(mech?1.25-vA*.75:.7);al*=(1.+.13*tn)*(.90+.16*gr);ln=edgeL(e,px,.0044)*smoothstep(-.12,.0,tn);al*=mix(vec3(1.),vec3(.60,.57,.53),dt*.62);ro+=(gr-.5)*.16+dt*.20;cc*=1.-.75*dt;   // 髒污順著零件往下流，縫邊最多；有灰的地方保護漆不亮
   if(z>0.){float sc=smoothstep(.80,.90,vn(vO*vec3(1100.,60.,1100.)+7.))*smoothstep(.45,.7,gr),rv=smoothstep(.17,.11,length(fract(vO*185.)-.5))*(1.-smoothstep(.0008,.0014,abs(e-.0068)));al*=1.-z*.4*rv;wr=max(wr,z*sc*.6);ro+=z*(fi-.5)*.16;}  // 貼近才看得到：鉚釘與刮痕
   wr=min(wr,1.);al=mix(al,vec3(.17,.175,.18),wr);F0=mix(F0,.46,wr);ro=mix(ro,.33,wr);met=wr*.85;cc*=1.-wr;}
+#ifdef NEAR
+ // 第一人稱：手臂離眼睛很近，原本的斑駁放大後是一片平的。這裡補更細的兩層：漆面的顆粒、邊上一片片剝落（漆 → 底漆 → 金屬）、細刮痕與擦過的油光
+ float fz=smoothstep(.00030,.00009,px),n1=vn(vO*520.+vB),n2=mix(.5,vn(vO*2600.+vB),fz),sc=0.;if(ln>0.&&!metal)ln=(1.-smoothstep(pe*.6,pe*1.7,abs(e-.0044)-.00010))*smoothstep(-.12,0.,tn);
+ if(id==0.||id==1.||id==6.||id==10.){float q=n1*.50+n2*.42+lo*.30-.56-e*620.,b=smoothstep(.02,.12,q),gm=exp(-abs(e-.0044)*420.)*.5+exp(-e*260.)*.6;sc=max(smoothstep(.78,.94,vn(vO*vec3(210.,3000.,900.)+n1*2.2)),smoothstep(.82,.95,vn(vO.yzx*vec3(260.,2600.,1900.)+n1)))*smoothstep(.40,.62,gr)*fz;al*=1.-min(gm,.8)*(.18+.62*n1)*(1.-b);
+  al=mix(al*(.97+.06*n1)*(1.+.13*(n2-.5)),vec3(.060,.056,.050),smoothstep(-.08,.02,q)*.7*(1.-met));al=mix(al,vec3(.21,.215,.22),max(b*.9,sc*.35));F0=mix(F0,.46,b);met=max(met,b*.8);ro=clamp(mix(ro+(n1-.5)*.10+(n2-.5)*.10-.18*smoothstep(.45,.75,lo),.32,b),.2,.8);cc*=(1.-b)*(.55+.45*smoothstep(.3,.7,n1*.2+lo*.8));}
+ else if(metal){al*=.82+.36*n2;ro=clamp(ro+(n1-.5)*.16+(n2-.5)*.08,.14,.8);}
+#endif
  // 刻痕與拉絲真的有凹凸：把高度的變化換成法線，光線掃過去才會動。遠看時淡掉，才不會閃
- {vec3 dx=dFdx(vW),dy=dFdy(vW);float sg=clamp((e-(metal?.0030:.0044))/.00016,-1.,1.)*ln*.5*smoothstep(.00040,.00014,px),H=(gr-.5)*.00016+(metal?(st-.5)*.00011:0.)+(fi-.5)*.00003,k=length(dx)/max(length(dFdx(vO)),1e-9);vec3 a=cross(dy,n),b=cross(n,dx);float d=dot(dx,a);n=normalize(abs(d)*n-sign(d)*((dFdx(H)*smoothstep(.0011,.0003,px)+dFdx(e)*sg)*a+(dFdy(H)*smoothstep(.0011,.0003,px)+dFdy(e)*sg)*b)*k+n*1e-12);}
+ {vec3 dx=dFdx(vW),dy=dFdy(vW);float sg=clamp((e-(metal?.0030:.0044))/.00016,-1.,1.)*ln*.5*GROOVE*smoothstep(.00040,.00014,px),H=(gr-.5)*.00016+(metal?(st-.5)*.00011:0.)+(fi-.5)*.00003+NEARH,k=length(dx)/max(length(dFdx(vO)),1e-9);vec3 a=cross(dy,n),b=cross(n,dx);float d=dot(dx,a);n=normalize(abs(d)*n-sign(d)*((dFdx(H)*smoothstep(.0011,.0003,px)+dFdx(e)*sg)*a+(dFdy(H)*smoothstep(.0011,.0003,px)+dFdy(e)*sg)*b)*k+n*1e-12);}
  // 噴口：先燒出草黃、紫、藍的回火色，最靠近火的地方燻黑
  vec3 burn=mix(vec3(1.),mix(vec3(1.15,.90,.62),mix(vec3(.78,.62,.70),vec3(.50,.60,.76),smoothstep(.42,.68,so)),smoothstep(.20,.45,so)),smoothstep(.04,.22,so)*met);float sk=smoothstep(.62,1.05,so)+so*(1.-met)*.8;al*=1.-.75*min(sk,1.);F0*=1.-.55*min(sk,1.);ro=mix(ro,.60,min(sk,1.));cc*=1.-min(so,1.);
  // 接縫與內側變暗：艦身越靠近主梁越少光，機甲用組模型時照實際形狀算好的 vA（facet.ts 的 shade），縫裡另外積一點灰

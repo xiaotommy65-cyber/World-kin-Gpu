@@ -122,6 +122,7 @@ export const cockpit = new (class {
       ship.hull.geometry,
       new THREE.ShaderMaterial({
         uniforms: this.bu,
+        defines: { NEAR: 1 }, // 手臂離眼睛很近，多畫兩層細節（ship.frag）
         side: THREE.DoubleSide,
         fragmentShader: src.fragmentShader,
         vertexShader: src.vertexShader
@@ -227,28 +228,42 @@ export const cockpit = new (class {
       P: any = [],
       M: any = [],
       A: any = [], // 每個頂點屬於哪個會動的零件
-      Q: any = [], // 錶面上的位置，其他零件用不到
+      Q: any = [], // 錶面上的位置；其他零件是到板子兩側邊緣的距離，著色器靠它畫倒角與磨損
       seal = (k: number) => {
         while (A.length < M.length) {
           A.push(k);
-          Q.push(0, 0);
         }
       },
       v = new V3(),
       m4 = new THREE.Matrix4(),
       q = new THREE.Quaternion(),
       e = new THREE.Euler();
-    const push = (g: any, mat: number, mx: any) => {
+    const push = (g: any, mat: number, mx: any, side?: V3) => {
         if (g.index) g = g.toNonIndexed();
-        const a = g.attributes.position;
+        const a = g.attributes.position,
+          uv = g.attributes.uv;
         for (let i = 0; i < a.count; i++) {
           v.fromBufferAttribute(a, i).applyMatrix4(mx);
           P.push(v.x, v.y, v.z);
           M.push(mat);
+          if (side) {
+            // 方塊：量較窄的那一對邊
+            const f = (i / 6) | 0,
+              w = f < 2 ? side.z : side.x,
+              h = f === 2 || f === 3 ? side.z : side.y,
+              t = w < h ? uv.getX(i) : uv.getY(i),
+              l = Math.min(w, h);
+            Q.push(t * l, (1 - t) * l);
+          } else Q.push(9, 9);
         }
       },
       add = (g: any, mat: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) =>
-        push(g, mat, m4.compose(new V3(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), new V3(sx, sy, sz))),
+        push(
+          g,
+          mat,
+          m4.compose(new V3(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), new V3(sx, sy, sz)),
+          g === box ? new V3(sx, sy, sz) : undefined,
+        ),
       // 樑：a 到 b，寬 w 深 d，切角截面；tw 讓兩端粗細不同
       bar = (a: number[], b: number[], w: number, d: number, mat: number, tw = 1) => {
         const A = new V3(...a),
@@ -270,7 +285,11 @@ export const cockpit = new (class {
       },
       box = new THREE.BoxGeometry(1, 1, 1),
       cy = (a: any, b: any, h: any, n = 14) => new THREE.CylinderGeometry(a, b, h, n),
+      // a、b 在板子的一側，c、d 在另一側
       quad = (a: any, b: any, c: any, d: any, mat: any) => {
+        const l = Math.hypot(a[0] - d[0], a[1] - d[1], a[2] - d[2]),
+          r = Math.hypot(b[0] - c[0], b[1] - c[1], b[2] - c[2]);
+        Q.push(0, l, 0, r, r, 0, 0, l, r, 0, l, 0);
         for (const p of [a, b, c, a, c, d]) {
           P.push(...p);
           M.push(mat);
@@ -353,7 +372,7 @@ export const cockpit = new (class {
       if (!tall)
         for (const s of [-1, 1])
           add(box, 3, s * (dx + r * 2.1 + 0.06), rim - 0.045, -0.948, -0.3, 0, 0, 0.16, 0.005, 0.004);
-    } else if (kind === 2) this.shell(quad, add, seal, box, soft, { W, top, bot, tall, low });
+    } else if (kind === 2) this.shell(quad, seal, soft, { W, top, bot, tall, low });
     else {
       // 機甲：頭盔的窄目鏡框，外厚內薄往眼前收
       const by = rim - 0.012,
@@ -377,7 +396,9 @@ export const cockpit = new (class {
         ],
         cx = 0,
         cyy = (ty + by) / 2,
-        ringP = (k: number, z: number) => pts.map(([x, y]) => [cx + (x - cx) * k, cyy + (y - cyy) * k, z]),
+        // 眉心與下緣的缺口只留在窗邊，外圍的板子是平的，正中間才不會有一道折痕
+        ringP = (k: number, z: number) =>
+          pts.map(([x, y]) => [cx + (x - cx) * k, cyy + ((k > 1.1 && !x ? (y > cyy ? ty : by) : y) - cyy) * k, z]),
         R = [
           [1.0, -1.06, 0],
           [0.992, -1.03, 1],
@@ -392,6 +413,19 @@ export const cockpit = new (class {
         for (let i = 0; i < pts.length; i++) {
           const n = (i + 1) % pts.length;
           quad((R[j][0] as any)[i], (R[j][0] as any)[n], (R[j + 1][0] as any)[n], (R[j + 1][0] as any)[i], R[j][1]);
+        }
+      // 框是鎖上去的：每一段兩端各一顆六角螺絲，底下墊橡膠
+      const br = tall ? 0.0055 : 0.007;
+      for (const i of [0, 1, 4, 5, 6, 7, 12, 13])
+        // 上下緣中段有散熱口與按鍵，不鎖
+        for (const t of [0.14, 0.86]) {
+          const [a, b] = [R[4][0], R[5][0]].map((g: any) =>
+              g[i].map((v: number, j: number) => lerp(v, g[(i + 1) % pts.length][j], t)),
+            ),
+            [x, y, z] = a.map((v: number, j: number) => lerp(v, b[j], 0.42));
+          if (Math.abs(x) > W * 1.05) continue;
+          add(cy(br * 1.45, br * 1.45, 0.004, 14), 1, x, y, z + 0.001, PI / 2);
+          add(cy(br, br * 1.05, 0.009, 6), 2, x, y, z + 0.004, PI / 2, i * 1.3 + t);
         }
       for (const s of [-1, 1]) {
         for (let i = 0; i < 4; i++)
@@ -503,14 +537,7 @@ export const cockpit = new (class {
   }
   /* 頭盔：貼著臉的面罩內緣，眉心往下壓、兩頰收窄；兩片甲闔上之後就是螢幕。
      材質 10 是細細的冰藍燈，戴上時才亮 */
-  shell(
-    quad: any,
-    add: any,
-    seal: any,
-    box: any,
-    soft: any,
-    s: { W: number; top: number; bot: number; tall: boolean; low: boolean },
-  ) {
+  shell(quad: any, seal: any, soft: any, s: { W: number; top: number; bot: number; tall: boolean; low: boolean }) {
     const { W, top, bot, tall, low } = s,
       N = 112,
       cy = (top + bot) / 2,
@@ -573,21 +600,22 @@ export const cockpit = new (class {
         for (let j = 0; j + 1 < L.length; j++)
           quad(q(a, L[j], j), q(b, L[j], j), q(b, L[j + 1], j), q(a, L[j + 1], j), mat[j]);
       }
+      // 肋條貼著甲片的弧度走
       for (const e of [-1, 1])
         for (const k of [0.34, 0.72])
-          add(
-            box,
-            2,
-            e * W * k,
-            cy + d * (top - bot) * 0.27,
-            -1.1,
-            0,
-            0,
-            e * d * 0.18,
-            W * 0.05,
-            (top - bot) * 0.34,
-            0.02,
-          );
+          for (let i = 0; i < 8; i++) {
+            const h = top - bot,
+              at = (t: number, u: number, up: number) => {
+                const x = e * W * (k + u * 0.022 - (t - 0.27) * 0.12),
+                  y = cy + d * h * t;
+                return [x, y, z(x, y) + up];
+              },
+              t0 = 0.11 + i * 0.042,
+              t1 = t0 + 0.042;
+            quad(at(t0, -1, 0.014), at(t1, -1, 0.014), at(t1, 1, 0.014), at(t0, 1, 0.014), 2);
+            for (const u of [-1, 1])
+              quad(at(t0, u, 0.014), at(t1, u, 0.014), at(t1, u * 1.35, -0.01), at(t0, u * 1.35, -0.01), 0);
+          }
       seal(d > 0 ? 4 : 5);
     }
     // 玻璃本身：靠近邊框的一圈有防眩鍍膜（材質 12）。最後畫，才不會擋掉後面的甲片

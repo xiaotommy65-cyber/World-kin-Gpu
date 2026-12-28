@@ -7,7 +7,7 @@ import * as Sim from '../sim/index';
 import { V3, prng, sstep } from './core';
 import { scene, setStage, SUN } from './render';
 import { lightU } from './space';
-import YARD_FRAG from '../shaders/yard.frag';
+import { createYardMat } from '../tsl/cosmos/objects';
 
 /** 所有方塊併成一個網格。q 是方塊自己的方向；k 是窗戶多密（0 沒有窗） */
 function build() {
@@ -134,14 +134,7 @@ export const yard = new (class {
   /** 蓋好（第一次飛往某顆星球時才做，不拖慢開場） */
   make() {
     if (this.mesh) return this.mesh;
-    this.mesh = new THREE.Mesh(
-      build(),
-      new THREE.ShaderMaterial({
-        uniforms: this.u,
-        vertexShader: `attribute vec4 aW;varying vec4 vW;varying vec3 vN,vP,vO;void main(){vW=aW;vO=position;vN=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-        fragmentShader: YARD_FRAG,
-      }),
-    );
+    this.mesh = new THREE.Mesh(build(), createYardMat(this.u));
     setStage(this.mesh, 0, true);
     return this.mesh;
   }

@@ -1,23 +1,15 @@
 /* ───────────── 星球材質 ───────────── */
-import { DENSE, GRID, NL, NW, UNI, unroll } from './glsl';
+import { DENSE, GRID, NL, NW } from './glsl';
 import * as THREE from './three';
 import { GFX, PI, QUALITY, V3, clamp, sstep } from './core';
-import { SUN, blit, mapOpt, pass, renderer, scene } from './render';
+import { SUN, blit, mapOpt, renderer, scene } from './render';
 import { ScarField } from './scars';
 import { BORES, FROST, prng } from '../sim/index';
-import AIR_BAKE_FRAG from '../shaders/air-bake.frag';
-import ATMOSPHERE_FRAG from '../shaders/atmosphere.frag';
-import LIMB_FRAG from '../shaders/limb.frag';
-import LIMB_VERT from '../shaders/limb.vert';
-import BLOW_FRAG from '../shaders/blow.frag';
-import CLOUDS_FRAG from '../shaders/clouds.frag';
-import CLOUDS_REAL_FRAG from '../shaders/clouds-real.frag';
-import HALO_FRAG from '../shaders/halo.frag';
-import DETAIL_FRAG from '../shaders/detail.frag';
-import PLANET_FRAG from '../shaders/planet.frag';
-import PLANET_VERT from '../shaders/planet.vert';
-import PUFF_FRAG from '../shaders/puff.frag';
-import RING_FRAG from '../shaders/ring.frag';
+import { createDetailMat, createPuffMat } from '../tsl/cosmos/detail';
+import { createAirBakeMat, createAtmoViewMat, createBlowMat, createHaloMat, createLimbMat } from '../tsl/cosmos/air';
+import { createPlanetMat } from '../tsl/cosmos/planet';
+import { createCloudMat } from '../tsl/cosmos/clouds';
+import { createRingMat } from '../tsl/cosmos/ring';
 
 // 低空立體雲只給精緻以上的畫質：VOL 是沿視線分幾段
 const VOL = GFX === QUALITY.high ? 6 : GFX.real ? 8 : 0;
@@ -62,13 +54,13 @@ let puffMat: any;
 const puff = VOL ? tile() : null; // 立體雲的雲團
 export const detail = {
   rt: [0, 1, 2, 3].map(tile),
-  m: pass(DETAIL_FRAG, { uKind: { value: 0 } }),
+  m: createDetailMat({ uKind: { value: 0 } }),
   bake() {
     this.rt.forEach((r, i) => {
       this.m.uniforms.uKind.value = i;
       blit(this.m, r);
     });
-    if (puff) blit((puffMat ||= pass(PUFF_FRAG, {})), puff);
+    if (puff) blit((puffMat ||= createPuffMat()), puff);
     renderer.setRenderTarget(null);
   },
   pick(tex: number) {
@@ -140,10 +132,10 @@ export const U = {
 // 大氣查表：星球的空氣顏色或破損程度改變時才重烤，平常不花時間
 export const air = {
   rt: new THREE.WebGLRenderTarget(64, 32, { type: THREE.HalfFloatType, depthBuffer: false }),
-  m: pass(AIR_BAKE_FRAG, U),
+  m: createAirBakeMat(U),
   // 從鏡頭看出去的大氣：每幀重烤（一萬六千點），地表、雲與天邊各查一次
   view: new THREE.WebGLRenderTarget(256, 64, { type: THREE.HalfFloatType, depthBuffer: false }),
-  v: pass(ATMOSPHERE_FRAG, U),
+  v: createAtmoViewMat(U),
   k: '',
   // 岩漿的餘光：還有地方燙的時候才烤，冷了就整段跳過
   halo: new THREE.WebGLRenderTarget(256, 128, {
@@ -151,10 +143,10 @@ export const air = {
     depthBuffer: false,
     wrapS: THREE.RepeatWrapping,
   }),
-  h: pass(HALO_FRAG, U),
+  h: createHaloMat(U),
   // 每道震波把雲推成什麼樣：一列一道，沒有震波時不算
   blow: new THREE.WebGLRenderTarget(256, NW, { type: THREE.HalfFloatType, depthBuffer: false }),
-  b: pass(BLOW_FRAG, U),
+  b: createBlowMat(U),
   update() {
     const k =
       [U.uAtm.value.x, U.uAtm.value.y, U.uAtm.value.z, U.uAir.value].map(v => v.toFixed(3)).join() +
@@ -192,6 +184,11 @@ export const air = {
     globe.material = skins.pick(d);
   },
 }; // fy：破壞場貼圖的第 0 列是北極，取樣時上下對調
+// 預先綁定 RenderTarget 貼圖，讓 TSL 編譯階段就能看見真實貼圖格式（HalfFloatType）而非佔位貼圖
+U.tAir.value = air.rt.texture;
+U.tSky.value = air.view.texture;
+U.tHalo.value = air.halo.texture;
+U.tBlow.value = air.blow.texture;
 // 每顆星球的貫穿孔與冰霜（存在 planet.st，離開再回來仍在）
 export const surf = {
   bores: [] as any[],
@@ -245,8 +242,7 @@ export const surf = {
     }
   },
 };
-const skin = (defines: Record<string, number>) =>
-  new THREE.ShaderMaterial({ uniforms: U, defines, vertexShader: PLANET_VERT, fragmentShader: unroll(PLANET_FRAG) });
+const skin = (defines: Record<string, number>) => createPlanetMat(U, defines);
 const planetMat = skin({});
 /* 地表著色器什麼都會畫：坑洞、震波、結冰、近看的細節……就算現在用不到，手機的顯示卡也得替每個點把位子留著，因此變慢。
    所以另外備三支拿掉用不到的部分，結果逐點相同。備好（gpu.ts 的 stock）才換上，沒備好就用原本那支，不會為了換而停住。
@@ -273,34 +269,8 @@ export const skins = {
     return this.all[this.on ? (L.find(i => this.ok[i]) ?? 0) : 0];
   },
 };
-const cloudMat = new THREE.ShaderMaterial({
-  uniforms: U,
-  defines: VOL ? { VOL } : {},
-  transparent: true,
-  depthWrite: false,
-  vertexShader: `${UNI}varying vec2 vUv;varying vec3 vP;
-#ifdef VOL
-uniform float uVol;
-#endif
-void main(){vUv=uv;vec3 q=position;for(int i=0;i<3;i++){if(uBH[i].w<=0.)continue;vec3 d=uBH[i].xyz-q;float l=length(d);q+=d/l*uBH[i].w*.09*exp(-l*l*9.);}
-#ifdef VOL
-q*=1.+.0148*uVol;
-#endif
-vP=q;gl_Position=projectionMatrix*modelViewMatrix*vec4(q,1.);}`,
-  fragmentShader: unroll(GFX.real ? CLOUDS_REAL_FRAG : CLOUDS_FRAG),
-});
-const atmoMat = new THREE.ShaderMaterial({
-  uniforms: U,
-  transparent: true,
-  depthWrite: false,
-  blending: THREE.CustomBlending,
-  blendSrc: THREE.OneFactor,
-  blendDst: THREE.OneMinusSrcAlphaFactor,
-  side: THREE.DoubleSide,
-  forceSinglePass: true,
-  vertexShader: LIMB_VERT,
-  fragmentShader: LIMB_FRAG,
-});
+const cloudMat = createCloudMat(U, VOL);
+const atmoMat = createLimbMat(U);
 
 export const world = new THREE.Group(),
   body = new THREE.Group();
@@ -427,26 +397,7 @@ interface RingUShape {
   uSunW?: any;
 }
 export const ringU: RingUShape = { ...U, uFade: { value: 1 } };
-export const ringMat = (uniforms: any, defines = {}) =>
-  new THREE.ShaderMaterial({
-    uniforms,
-    defines,
-    side: THREE.DoubleSide,
-    transparent: true,
-    vertexShader: `varying vec3 vP;
-#ifdef FAR
-attribute vec3 aSun;flat varying vec3 uSunW,vCm;
-#define M instanceMatrix
-#else
-#define M modelMatrix
-#endif
-void main(){mat3 m=mat3(M);vP=m*position/length(m[0]);
-#ifdef FAR
-uSunW=aSun;vCm=(cameraPosition-M[3].xyz)/length(m[0]);
-#endif
-gl_Position=projectionMatrix*viewMatrix*M*vec4(position,1.);}`,
-    fragmentShader: RING_FRAG,
-  });
+export const ringMat = (uniforms: any, defines = {}) => createRingMat(uniforms, defines);
 export const ring = new THREE.Mesh(new THREE.RingGeometry(1.34, 2.25, 220, 1), ringMat(ringU));
 ringU.uSunW = { value: SUN };
 ring.rotation.x = -PI / 2;

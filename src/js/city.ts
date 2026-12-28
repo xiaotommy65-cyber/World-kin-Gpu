@@ -9,8 +9,7 @@ import { game } from './state';
 import { U, body, globe, scars } from './planet';
 import { viewU } from './space';
 import { ahead } from './crowd';
-import CITY_FRAG from '../shaders/city.frag';
-import CITY_VERT from '../shaders/city.vert';
+import { createCityMat } from '../tsl/cosmos/objects';
 
 const S = Sim.STRIDE,
   PLAIN: NonNullable<Sim.Civ['ground']>['tone'] = [
@@ -65,10 +64,7 @@ const uni = {
   uToneA: { value: new V3() },
   uToneB: { value: new V3() },
 };
-const mesh = new THREE.Mesh(
-  brick(),
-  new THREE.ShaderMaterial({ uniforms: uni, vertexShader: CITY_VERT, fragmentShader: CITY_FRAG }),
-);
+const mesh = new THREE.Mesh(brick(), createCityMat(uni));
 mesh.frustumCulled = false;
 mesh.visible = false;
 mesh.renderOrder = -2; // 比地面先畫：被樓擋住的地面就不必算，地面的著色器比樓貴得多
@@ -119,14 +115,17 @@ export const city = {
   room(n: number) {
     if (n <= this.max) return;
     this.max = Math.ceil(n * 1.3);
-    this.buf = new THREE.InstancedInterleavedBuffer(new Float32Array(this.max * S), S).setUsage(THREE.DynamicDrawUsage);
+    // WebGPURenderer 對標準 InstancedBufferAttribute 的實例步進支援最穩固，避免 InstancedInterleavedBuffer 錯讀
+    this.buf = [
+      new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4).setUsage(THREE.DynamicDrawUsage),
+      new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4).setUsage(THREE.DynamicDrawUsage),
+      new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4).setUsage(THREE.DynamicDrawUsage),
+    ];
     // 換大小就換一份網格：頂點資料的綁定記在網格上
     const old = mesh.geometry;
     mesh.geometry = brick();
     old.dispose();
-    ['iA', 'iB', 'iC'].forEach((k, i) =>
-      mesh.geometry.setAttribute(k, new THREE.InterleavedBufferAttribute(this.buf, 4, i * 4)),
-    );
+    ['iA', 'iB', 'iC'].forEach((k, i) => mesh.geometry.setAttribute(k, this.buf[i]));
   },
   /** 每次畫圖前：看得到哪幾塊、要不要畫一般樓房。鏡頭用這次真的要畫的那一台，無人機拍照也對 */
   gather(cam: any) {
@@ -168,11 +167,30 @@ export const city = {
     this.key = key;
     const size = (h: Sim.Heap, L: number[]) => L.reduce((n, i) => n + h.from[i + 1] - h.from[i], 0),
       n = size(T!.tall, a) + size(T!.low, b) + (cars ? T!.cars.length / S : 0);
+    if (!n) {
+      this.count = mesh.geometry.instanceCount = 0;
+      mesh.visible = false;
+      return;
+    }
     this.room(n);
+    const [aA, aB, aC] = this.buf.map((b: any) => b.array as Float32Array);
     let o = 0;
     const put = (x: Float32Array) => {
-      this.buf.array.set(x, o);
-      o += x.length;
+      for (let i = 0; i < x.length; i += S) {
+        aA[o] = x[i];
+        aA[o + 1] = x[i + 1];
+        aA[o + 2] = x[i + 2];
+        aA[o + 3] = x[i + 3];
+        aB[o] = x[i + 4];
+        aB[o + 1] = x[i + 5];
+        aB[o + 2] = x[i + 6];
+        aB[o + 3] = x[i + 7];
+        aC[o] = x[i + 8];
+        aC[o + 1] = x[i + 9];
+        aC[o + 2] = x[i + 10];
+        aC[o + 3] = x[i + 11];
+        o += 4;
+      }
     };
     for (const [h, L] of [
       [T!.tall, a],
@@ -180,9 +198,11 @@ export const city = {
     ] as [Sim.Heap, number[]][])
       for (const i of L) if (h.from[i + 1] > h.from[i]) put(h.data.subarray(h.from[i] * S, h.from[i + 1] * S));
     if (cars) put(T!.cars);
-    this.buf.clearUpdateRanges();
-    this.buf.addUpdateRange(0, o);
-    this.buf.needsUpdate = true;
+    for (const b of this.buf) {
+      b.clearUpdateRanges();
+      b.addUpdateRange(0, o);
+      b.needsUpdate = true;
+    }
     this.count = mesh.geometry.instanceCount = n;
     mesh.visible = n > 0;
   },

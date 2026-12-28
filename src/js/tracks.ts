@@ -5,15 +5,14 @@
 import * as THREE from './three';
 import * as Sim from '../sim/index';
 import { PI, V3, sstep } from './core';
-import { GLOW, camera, setStage } from './render';
+import { camera, setStage } from './render';
 import { starU, sunLight, viewU } from './space';
 import { vec4s } from './planet';
 import { store } from './store';
 import { flight } from './flight';
 import { late } from './late';
 import { rig, univ } from './universe';
-import TRACKS_FRAG from '../shaders/tracks.frag';
-import TRACKS_VERT from '../shaders/tracks.vert';
+import { createTracksMat } from '../tsl/cosmos/sky';
 
 const N = 12, // 和 tracks.vert 的陣列一樣大
   EVEN = 96;
@@ -64,16 +63,7 @@ export const tracks = new (class {
     g.setAttribute('aA', new THREE.BufferAttribute(new Float32Array(A), 4));
     g.setIndex(I);
     this.per = I.length / N;
-    this.mesh = new THREE.Mesh(
-      g,
-      new THREE.ShaderMaterial({
-        uniforms: this.u,
-        ...GLOW,
-        side: THREE.DoubleSide,
-        vertexShader: TRACKS_VERT,
-        fragmentShader: TRACKS_FRAG,
-      }),
-    );
+    this.mesh = new THREE.Mesh(g, createTracksMat(this.u));
     setStage(this.mesh, 1);
   }
   /** 每幀，由 univ.update 呼叫 */

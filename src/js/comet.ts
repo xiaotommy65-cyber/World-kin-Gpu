@@ -5,12 +5,11 @@
 import * as THREE from './three';
 import * as Sim from '../sim/index';
 import { V3, sstep } from './core';
-import { GLOW, scene, setStage } from './render';
+import { scene, setStage } from './render';
 import { starU, sunT, viewU } from './space';
 import { belt } from './belt';
 import { comp, rig, univ } from './universe';
-import COMET_FRAG from '../shaders/comet.frag';
-import COMET_VERT from '../shaders/comet.vert';
+import { createCometMat } from '../tsl/cosmos/objects';
 
 const _o = new V3(),
   _m = new THREE.Matrix4(),
@@ -57,16 +56,7 @@ export const comet = new (class {
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((A.length / 4) * 3), 3));
     g.setAttribute('aA', new THREE.BufferAttribute(new Float32Array(A), 4));
     g.setIndex(I);
-    this.mesh = new THREE.Mesh(
-      g,
-      new THREE.ShaderMaterial({
-        uniforms: this.u,
-        ...GLOW,
-        side: THREE.DoubleSide,
-        vertexShader: COMET_VERT,
-        fragmentShader: COMET_FRAG,
-      }),
-    );
+    this.mesh = new THREE.Mesh(g, createCometMat(this.u));
     setStage(this.mesh, 1, true);
     this.mesh.frustumCulled = true;
     g.boundingSphere = new THREE.Sphere();

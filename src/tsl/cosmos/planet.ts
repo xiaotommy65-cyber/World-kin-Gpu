@@ -1,0 +1,831 @@
+/* ───────────── 行星地表 3D 位移與著色（planet.vert + planet.frag 原味 TSL 轉譯） ───────────── */
+import * as TSL from 'three/tsl';
+import { GFX } from '../../js/core';
+import { NL, NW } from '../../js/glsl';
+import { makeNodeMat } from '../helpers';
+import { makeGrainLib } from '../lib/grain';
+import { h33 } from '../lib/noise';
+import { film, hot } from '../lib/ramp';
+import { AIR_H, bindPlanetU } from './air';
+
+const {
+  Fn,
+  If,
+  Loop,
+  Break,
+  Continue,
+  Discard,
+  float,
+  int,
+  vec2,
+  vec3,
+  vec4,
+  mat3,
+  floor,
+  fract,
+  abs,
+  sqrt,
+  pow,
+  exp,
+  exp2,
+  log2,
+  sin,
+  cos,
+  acos,
+  dot,
+  cross,
+  length,
+  normalize,
+  min,
+  max,
+  clamp,
+  mix,
+  step,
+  smoothstep,
+  select,
+  fwidth,
+  positionLocal,
+  modelViewMatrix,
+  cameraProjectionMatrix,
+  varying,
+} = TSL as any;
+
+const R2 = mat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6);
+const R3 = mat3(0.6, 0.0, 0.8, 0.64, 0.6, -0.48, -0.48, 0.8, 0.36);
+const R23 = mat3(
+  0.36 * 0.6 + -0.8 * 0.64 + 0.48 * -0.48,
+  0.48 * 0.6 + 0.6 * 0.64 + 0.64 * -0.48,
+  -0.8 * 0.6 + 0.0 * 0.64 + 0.6 * -0.48,
+  0.36 * 0.0 + -0.8 * 0.6 + 0.48 * 0.8,
+  0.48 * 0.0 + 0.6 * 0.6 + 0.64 * 0.8,
+  -0.8 * 0.0 + 0.0 * 0.6 + 0.6 * 0.8,
+  0.36 * 0.8 + -0.8 * -0.48 + 0.48 * 0.36,
+  0.48 * 0.8 + 0.6 * -0.48 + 0.64 * 0.36,
+  -0.8 * 0.8 + 0.0 * -0.48 + 0.6 * 0.36,
+);
+
+// 行向量乘正交矩陣 v * M = transpose(M) * v
+const mulRowR2 = (v: any) =>
+  vec3(
+    dot(v, vec3(0.36, 0.48, -0.8)),
+    dot(v, vec3(-0.8, 0.6, 0.0)),
+    dot(v, vec3(0.48, 0.64, 0.6)),
+  );
+const mulRowR3 = (v: any) =>
+  vec3(
+    dot(v, vec3(0.6, 0.0, 0.8)),
+    dot(v, vec3(0.64, 0.6, -0.48)),
+    dot(v, vec3(-0.48, 0.8, 0.36)),
+  );
+const mulRowR23 = (v: any) => mulRowR3(mulRowR2(v));
+
+const lamp: any = /*@__PURE__*/ Fn(([x]: any) => {
+  const i = floor(x);
+  const h = h33(i.add(0.5));
+  const d = length(fract(x).sub(0.5).sub(h.sub(0.5).mul(0.5)));
+  const z = float(0.12).add(h.x.mul(h.x).mul(0.22));
+  const hy2 = h.y.mul(h.y);
+  return smoothstep(z, z.mul(0.25), d).mul(float(2.6).add(hy2.mul(hy2).mul(30.0)));
+});
+
+export function createPlanetMat(U: Record<string, any>, defines: Record<string, number> = {}) {
+  const QUIET = !!defines.QUIET;
+  const AFAR = !!defines.AFAR;
+  const REAL = !!GFX.real;
+
+  const ctx = bindPlanetU(U);
+  const { vn4, vnG, fbmG } = makeGrainLib(ctx.tN);
+
+  const vP = varying(vec3(0.0), 'vPlP');
+  const vD = varying(vec3(0.0), 'vPlD');
+
+  // ── Vertex Shader (planet.vert) ──
+  const vert = Fn(() => {
+    const pos = positionLocal;
+    const d = length(ctx.uCam);
+    const C = ctx.uCam.div(d);
+    const up = select(abs(C.y).lessThan(0.9), vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0));
+    const X = normalize(cross(up, C));
+    const Y = cross(C, X);
+    const f = pos.z.mul(ctx.capOf(d));
+    const p = C.mul(cos(f)).add(X.mul(pos.x).add(Y.mul(pos.y)).mul(sin(f)));
+    const u = ctx.uvAt(p);
+    const g = select(p.y.greaterThan(ctx.uHeal), float(0.0), ctx.dent(u).g);
+    vD.assign(p);
+
+    const r = float(1.0).add(ctx.lift(u)).sub(g.mul(0.05)).toVar();
+    if (!QUIET) {
+      Loop(NW, ({ i }: any) => {
+        const wb = ctx.uWB.element(i);
+        If(wb.w.greaterThan(0.0), () => {
+          const wa = ctx.uWA.element(i);
+          const x = acos(clamp(dot(p, wa.xyz), -1.0, 1.0)).sub(wa.w).div(wb.w);
+          r.addAssign(exp(x.mul(x).negate()).mul(0.006).mul(min(length(wb.rgb), 2.0)));
+        });
+      });
+    }
+    const q = p.mul(r).toVar();
+    Loop(3, ({ i }: any) => {
+      const bh = ctx.uBH.element(i);
+      If(bh.w.greaterThan(0.0), () => {
+        const dv = bh.xyz.sub(q);
+        const l = length(dv);
+        q.addAssign(dv.div(max(l, 1e-5)).mul(bh.w).mul(0.075).mul(exp(l.mul(l).negate().mul(9.0))));
+      });
+    });
+    vP.assign(q);
+    return cameraProjectionMatrix.mul(modelViewMatrix).mul(vec4(q, 1.0));
+  })();
+
+  // ── Fragment Shader (planet.frag) ──
+  const uHurt = QUIET ? float(0.0) : ctx.uHurt;
+  const uPit = QUIET ? float(0.0) : ctx.uPit;
+  const uHot = QUIET ? float(0.0) : ctx.uHot;
+  const uFrac = QUIET ? float(0.0) : ctx.uFrac;
+  const uCrit = QUIET ? float(0.0) : ctx.uCrit;
+  const dentF = (u: any) => (QUIET ? vec3(0.0) : ctx.dent(u));
+  const glowF = (u: any) => (QUIET ? vec2(0.0) : ctx.glow(u));
+
+  const dig = (d: any) =>
+    d.g.mul(0.055).add(uPit.mul(d.g.mul(0.038).sub(float(0.004).mul(smoothstep(0.2, 0.9, d.r)).mul(smoothstep(0.45, 0.0, d.g)))));
+
+  const hh = (u: any) => ctx.tA.sample(u).level(0.0).a.mul(0.034).sub(dig(dentF(u)));
+
+  const frag = Fn(() => {
+    const pD = normalize(vD);
+    const vUvRaw = ctx.uvAt(pD);
+    const oWrap = fract(vUvRaw.x);
+    const fwWrap = fwidth(oWrap);
+    const fwRaw = fwidth(vUvRaw.x);
+    const vUv = vec2(select(fwWrap.lessThan(fwRaw.sub(1e-5)), oWrap, vUvRaw.x), vUvRaw.y);
+
+    // 預先在統一控制流內計算導數（WGSL 規範）
+    const pInit = normalize(vP);
+    const ft = ctx.foot(pInit);
+
+    const p = pInit.toVar();
+    const s = max(sqrt(max(float(1.0).sub(p.y.mul(p.y)), 0.0)), 0.03).toVar();
+    const E = vec3(p.z, 0.0, p.x.negate()).div(s).toVar();
+    const No = cross(p, E).toVar();
+
+    // 坑洞視差
+    const pv = vec2(0.0).toVar();
+    const pit = float(1.0).toVar();
+    if (!QUIET) {
+      If(uPit.greaterThan(0.0).and(p.y.lessThan(ctx.uHeal)).and(s.greaterThan(0.12)), () => {
+        const d = dentF(vUv).toVar();
+        If(d.g.greaterThan(0.012), () => {
+          const k = vec2(float(0.15915494).div(s), 0.31830989);
+          const v = normalize(vP.sub(ctx.uCam));
+          const vz = min(dot(v, p), -0.06);
+          const z = d.g.mul(-0.05).toVar();
+          const x = float(0.0).toVar();
+          const q = vec2(dot(v, E), dot(v, No));
+          const l = length(q).toVar();
+          const c = float(1.0).div(l.mul(1.3).sub(vz));
+          const ep = float(0.0002).add(length(vP.sub(ctx.uCam)).mul(0.0007));
+          Loop(9, () => {
+            const h = z.add(x.mul(vz)).add(x.mul(x).mul(l).mul(l).mul(0.5)).add(dig(d));
+            If(h.lessThan(ep), () => {
+              Break();
+            });
+            x.assign(min(x.add(h.mul(c)), 0.2));
+            d.assign(dentF(vUv.add(q.mul(k).mul(x))));
+          });
+          pv.assign(q.mul(k).mul(x));
+          p.assign(normalize(p.add(E.mul(q.x).add(No.mul(q.y)).mul(x))));
+          s.assign(max(sqrt(max(float(1.0).sub(p.y.mul(p.y)), 0.0)), 0.03));
+          E.assign(vec3(p.z, 0.0, p.x.negate()).div(s));
+          No.assign(cross(p, E));
+          const e = dot(p, ctx.uSun).toVar();
+          If(e.greaterThan(0.02), () => {
+            z.assign(dig(d).negate());
+            const o = vec2(dot(ctx.uSun, E), dot(ctx.uSun, No)).toVar();
+            l.assign(max(length(o), 0.02));
+            o.mulAssign(k.div(l));
+            e.divAssign(l);
+            const L = min(z.negate().div(e), 0.2);
+            const m = float(0.0).toVar();
+            Loop({ start: 1, end: 4, type: 'int', name: 'i' }, ({ i }: any) => {
+              const a0 = float(i).mul(0.3333);
+              const a = L.mul(a0).mul(a0);
+              m.assign(max(m, dig(dentF(vUv.add(pv).add(o.mul(a)))).negate().sub(z).sub(a.mul(e)).div(float(0.009).add(a.mul(0.2)))));
+            });
+            pit.assign(float(1.0).sub(smoothstep(0.0, 1.0, m).mul(0.78).mul(smoothstep(0.01, 0.1, d.g))));
+          });
+        });
+      });
+    }
+
+    const na = vn4(p.mul(62.0));
+    const nb = vn4(p.mul(150.0));
+    const n1 = na.r;
+    const n2 = na.g;
+    const n3 = nb.r;
+
+    const outRgb = vec3(0.0).toVar();
+    const earlyHit = float(0.0).toVar();
+    const rim = float(0.0).toVar();
+
+    // 貫穿孔（QUIET 時整段跳過）
+    if (!QUIET) {
+      If(ctx.uAny.x.greaterThan(0.5), () => {
+        Loop(8, ({ i }: any) => {
+          If(float(i).greaterThanEqual(ctx.uAny.x).or(earlyHit.greaterThan(0.5)), () => {
+            Break();
+          });
+          const o = ctx.uBore.element(i);
+          If(o.w.lessThanEqual(0.0).or(p.y.greaterThan(ctx.uHeal)), () => {
+            Continue();
+          });
+          const bd = ctx.uBoreD.element(i);
+          const D = bd.x;
+          const ax = o.xyz.toVar();
+          const cc = dot(p, ax).toVar();
+          If(D.greaterThanEqual(1.0).and(cc.lessThan(0.0)), () => {
+            ax.assign(ax.negate());
+            cc.assign(cc.negate());
+          });
+          If(cc.lessThan(0.9), () => {
+            Continue();
+          });
+          const z0 = dot(vP, ax);
+          const pp = vP.sub(ax.mul(z0));
+          const rr = length(pp);
+          const R = o.w.mul(float(0.86).add(n1.mul(0.3)));
+          If(rr.lessThan(R), () => {
+            const v = normalize(vP.sub(ctx.uCam));
+            const vz = dot(v, ax);
+            const vq = v.sub(ax.mul(vz));
+            const A = dot(vq, vq).add(1e-7);
+            const B = dot(pp, vq);
+            const tt = B.negate().add(sqrt(max(B.mul(B).sub(A.mul(rr.mul(rr).sub(R.mul(R)))), 0.0))).div(A);
+            const dd = tt.negate().mul(vz);
+            const w = vP.add(v.mul(tt));
+            const k = vnG(w.mul(46.0)).mul(0.6).add(vnG(w.mul(120.0)).mul(0.4));
+            const h = bd.y;
+            If(dd.greaterThan(D.mul(2.0)), () => {
+              If(D.greaterThanEqual(1.0), () => {
+                Discard();
+              });
+              outRgb.assign(hot(float(0.62).add(h.mul(0.38))).mul(float(0.7).add(k.mul(0.7))).mul(float(0.5).add(h.mul(1.6))));
+              earlyHit.assign(1.0);
+            }).Else(() => {
+              const man = smoothstep(0.02, 0.16, dd);
+              const cor = smoothstep(0.55, 0.8, dd).mul(smoothstep(1.45, 1.2, dd));
+              const wl = mix(
+                vec3(0.05, 0.038, 0.032).mul(k.add(0.5)).mul(float(1.0).sub(dd.mul(6.0))),
+                hot(float(0.42).add(k.mul(0.26)).add(cor.mul(0.36)).add(h.mul(0.25))).mul(float(0.55).add(k.mul(0.7)).add(cor)),
+                man,
+              ).add(hot(h.mul(0.7)).mul(h).mul(0.5));
+              outRgb.assign(max(wl, 0.0));
+              earlyHit.assign(1.0);
+            });
+          }).Else(() => {
+            rim.assign(max(rim, smoothstep(R.mul(2.1), R, rr).mul(float(0.35).add(bd.y.mul(0.65)))));
+          });
+        });
+      });
+    }
+
+    const gas = step(abs(ctx.uLook.w.sub(4.0)), 0.5);
+    const cty = step(6.5, ctx.uLook.w);
+    const camLen = length(ctx.uCam);
+    const nr = AFAR ? float(0.0) : ctx.uLook.z.mul(smoothstep(REAL ? 2.3 : 2.7, 1.5, camLen));
+    const cl = AFAR ? float(0.0) : gas.mul(smoothstep(2.6, 1.35, camLen));
+
+    const uvBase = vUv.add(pv).toVar();
+    const du = uvBase.add(vec2(n1, n2).sub(0.5).mul(vec2(float(0.0021).div(s), 0.0042)));
+    If(gas.greaterThan(0.5), () => {
+      const q = p.mul(vec3(5.0, 16.0, 5.0));
+      uvBase.x.addAssign(
+        vnG(q.add(vec3(ctx.uTime.mul(0.05), 0.0, 0.0)))
+          .sub(0.5)
+          .mul(0.012)
+          .add(vnG(q.mul(3.1).sub(vec3(ctx.uTime.mul(0.09), 0.0, 0.0))).sub(0.5).mul(0.004)),
+      );
+      uvBase.y.addAssign(vnG(q.mul(1.7).add(vec3(0.0, ctx.uTime.mul(0.04), 9.0))).sub(0.5).mul(0.003));
+    });
+
+    const dv = float(0.5).toVar();
+    const m1 = float(0.5).toVar();
+    const m2 = float(0.5).toVar();
+    const m3 = float(0.5).toVar();
+    const low = float(0.0).toVar();
+    const dg = vec3(0.0).toVar();
+    const t1 = vec4(0.0, 0.0, 0.0, 0.5).toVar();
+    const t2 = vec4(0.0, 0.0, 0.0, 0.5).toVar();
+    const t3 = vec4(0.0, 0.0, 0.0, 0.5).toVar();
+
+    if (!AFAR) {
+      If(nr.greaterThan(0.01).and(cty.greaterThan(0.5)), () => {
+        const r2 = ctx.trl(p, p, 23.0, ft);
+        const r3 = ctx.trl(p, p, 97.0, ft);
+        t2.assign(r2.v); m2.assign(r2.m);
+        t3.assign(r3.v); m3.assign(r3.m);
+        dg.assign(t2.xyz.mul(0.5).add(t3.xyz.mul(0.5)));
+        dv.assign(t2.w.mul(0.5).add(t3.w.mul(0.5)));
+      }).ElseIf(nr.greaterThan(0.01), () => {
+        const q23 = R23.mul(p);
+        low.assign(select(ctx.uLava.greaterThan(0.5), float(0.0), smoothstep(1.42, 1.22, camLen)));
+        If(ctx.uLava.lessThan(0.5), () => {
+          If(low.greaterThan(0.0), () => {
+            const r1 = ctx.trl(q23, q23, 830.0, ft);
+            t1.assign(r1.v); m1.assign(r1.m);
+          });
+        }).Else(() => {
+          const k = smoothstep(0.4, 0.6, vnG(p.mul(4.3).add(3.0)));
+          If(k.lessThan(1.0), () => {
+            const r1 = ctx.trl(p, p, 7.0, ft);
+            t1.assign(r1.v); m1.assign(r1.m);
+          });
+          If(k.greaterThan(0.0), () => {
+            const r1b = ctx.trl(q23, q23, 5.3, ft);
+            const t1b = vec4(mulRowR23(r1b.v.xyz), r1b.v.w);
+            t1.assign(mix(t1, t1b, k));
+            m1.assign(mix(m1, r1b.m, k));
+          });
+        });
+        const q2 = R2.mul(p);
+        const r2 = ctx.trl(q2, q2, 37.0, ft);
+        t2.assign(vec4(mulRowR2(r2.v.xyz), r2.v.w)); m2.assign(r2.m);
+        const q3 = R3.mul(p);
+        const r3 = ctx.trl(q3, q3, 190.0, ft);
+        t3.assign(vec4(mulRowR3(r3.v.xyz), r3.v.w)); m3.assign(r3.m);
+        If(low.greaterThan(0.0), () => {
+          t1.xyz.assign(mulRowR23(t1.xyz));
+        });
+        const wk = select(ctx.uLava.greaterThan(0.5), float(1.0), low);
+        t1.assign(mix(vec4(0.0, 0.0, 0.0, 0.5), t1, wk));
+        m1.assign(mix(0.5, m1, wk));
+        dg.assign(t1.xyz.mul(mix(0.35, 0.65, low)).add(t2.xyz.mul(0.7)).add(t3.xyz.mul(0.7)));
+        dv.assign(t1.w.mul(0.4).add(t2.w.mul(0.35)).add(t3.w.mul(0.25)));
+        uvBase.addAssign(
+          na.ba
+            .sub(0.5)
+            .mul(0.0011)
+            .add(nb.ba.sub(0.5).mul(0.0007))
+            .add(vec2(m2, m3).sub(0.5).mul(0.0022))
+            .mul(vec2(float(1.0).div(s), 2.0))
+            .mul(0.32)
+            .mul(nr)
+            .mul(float(1.0).sub(gas))
+            .mul(float(1.0).sub(step(5.5, ctx.uLook.w).mul(0.85))),
+        );
+      });
+    }
+
+    // 統一控制流內讀基礎貼圖（tA 帶 cl*3.2 bias、tB、tC、雲影 tC、tAir）
+    const a = ctx.tA.sample(uvBase).bias(cl.mul(3.2));
+    const bRaw = ctx.tB.sample(uvBase);
+    const b = bRaw.toVar();
+    const tCBase = ctx.tC.sample(uvBase).level(0.0);
+    const sd = dot(p, ctx.uSun);
+    const so = vec2(dot(ctx.uSun, E).div(float(6.2831853).mul(s)), dot(ctx.uSun, No).div(3.14159265)).mul(0.0135).div(max(sd, 0.18));
+    const cloudShadowTex = ctx.tC.sample(vUv.add(so.mul(REAL ? 0.8 : 1.0)).add(vec2(ctx.uCloudRot, 0.0))).level(0.0).r;
+    const airTex = ctx.tAir.sample(ctx.airUV(float(1.0), sd)).level(0.0);
+
+    If(earlyHit.lessThan(0.5), () => {
+      // 冰霜
+      const fz = float(0.0).toVar();
+      if (!QUIET) {
+        If(ctx.uAny.y.greaterThan(0.5), () => {
+          const fn = vnG(p.mul(13.0)).sub(0.5).mul(0.13).add(n1.sub(0.5).mul(0.035));
+          Loop(6, ({ i }: any) => {
+            If(float(i).greaterThanEqual(ctx.uAny.y), () => {
+              Break();
+            });
+            const o = ctx.uFz.element(i);
+            If(o.w.greaterThan(0.0), () => {
+              const x = acos(clamp(dot(p, o.xyz), -1.0, 1.0)).add(fn);
+              fz.assign(max(fz, smoothstep(o.w, o.w.sub(0.07), x)));
+            });
+          });
+          If(p.y.greaterThan(ctx.uHeal), () => {
+            fz.assign(0.0);
+          });
+        });
+      }
+
+      if (!AFAR) {
+        If(nr.greaterThan(0.01), () => {
+          const k = smoothstep(0.34, 0.66, b.g.add(m2.sub(0.5).mul(select(ctx.uWear.greaterThan(0.0), float(0.16), float(0.35)))));
+          b.g.assign(mix(b.g, mix(k, min(b.g, k), ctx.uLava), nr.mul(float(1.0).sub(gas))));
+        });
+      }
+
+      const keep = float(1.0).sub(smoothstep(ctx.uHeal.sub(0.01), ctx.uHeal.add(0.01), p.y));
+      const d = dentF(du).mul(keep);
+      const ht = glowF(du).mul(keep);
+      const d0 = dentF(uvBase);
+      const dl = float(0.0032);
+      const h0 = a.a.mul(0.034).sub(dig(d0));
+      const g = vec2(0.0).toVar();
+      const cut = ctx.uWear.greaterThan(0.0);
+      If(cut, () => {
+        g.assign(tCBase.ba.sub(0.5).mul(ctx.uWear).mul(select(uHurt.greaterThan(0.0), float(1.0), float(1.65))));
+      });
+      If(cut.not().or(uHurt.greaterThan(0.0)), () => {
+        g.addAssign(
+          vec2(
+            hh(uvBase.add(vec2(dl.div(float(6.2831853).mul(s)), 0.0))).sub(h0),
+            hh(uvBase.add(vec2(0.0, dl.div(3.14159265)))).sub(h0),
+          ).div(dl),
+        );
+      });
+      if (REAL) {
+        If(abs(ctx.uLook.w.sub(3.0)).lessThan(0.5).and(ctx.uWear.lessThanEqual(0.0)), () => {
+          g.mulAssign(2.0);
+        });
+        g.addAssign(vec2(n3, nb.g).sub(0.5).mul(float(0.02).add(d.r.mul(0.5))).mul(float(1.0).sub(b.g.mul(float(1.0).sub(d.r)).mul(float(1.0).sub(ctx.uLava)))));
+      } else {
+        g.addAssign(vec2(n3, nb.g).sub(0.5).mul(float(0.1).add(d.r.mul(0.5))).mul(float(1.0).sub(b.g.mul(float(1.0).sub(d.r)).mul(float(1.0).sub(ctx.uLava)))));
+      }
+      g.mulAssign(float(1.0).sub(gas.mul(smoothstep(2.7, 1.5, camLen))));
+
+      const a2 = a.rgb.mul(a.rgb);
+      const veg = smoothstep(0.004, 0.03, a2.g.sub(a2.r)).mul(float(1.0).sub(ctx.uLava)).mul(float(1.0).sub(b.g));
+      const steep = smoothstep(0.12, 0.62, length(g));
+      const snow = smoothstep(0.22, 0.5, min(a2.r, min(a2.g, a2.b))).mul(float(1.0).sub(ctx.uLava));
+      const amp = mix(
+        1.0,
+        mix(float(0.3).add(max(low, veg).mul(0.35)), 1.25, steep).mul(float(1.0).sub(snow.mul(0.65))),
+        float(1.0).sub(cty).mul(float(1.0).sub(step(5.5, ctx.uLook.w).mul(0.6))),
+      );
+
+      const cav = AFAR
+        ? float(0.0)
+        : select(
+            gas.greaterThan(0.5).or(nr.lessThan(0.01)),
+            float(0.0),
+            nr.mul(clamp(a.a.sub(ctx.tA.sample(uvBase).level(GFX.map > 2048 ? 6.5 : 5.5).a).mul(9.0), -1.0, 1.0)),
+          );
+      const open = float(1.0).add(cav.mul(select(cav.lessThan(0.0), float(0.55), float(0.22))));
+
+      const bump = vec3(0.0).toVar();
+      if (!AFAR) {
+        If(nr.greaterThan(0.01), () => {
+          const w = b.g.mul(float(1.0).sub(ctx.uLava)).mul(float(1.0).sub(smoothstep(0.1, 0.5, d.r)));
+          const dgLocal = dg.toVar();
+          If(w.greaterThan(0.01), () => {
+            const wv1 = ctx.trl(p, p.add(vec3(ctx.uTime.mul(0.0004), 0.0, ctx.uTime.mul(0.0003))), 90.0, ft).v.xyz;
+            const wv2 = ctx.trl(p, p.sub(vec3(0.0, ctx.uTime.mul(0.0002), ctx.uTime.mul(0.0003))), 310.0, ft).v.xyz;
+            dgLocal.assign(mix(dgLocal, wv1.add(wv2.mul(0.7)).mul(0.12), w));
+          });
+          bump.assign(
+            dgLocal
+              .sub(p.mul(dot(dgLocal, p)))
+              .mul(nr)
+              .mul(ctx.uDet)
+              .mul(amp)
+              .mul(mix(0.42, 1.0, smoothstep(1.62, 1.18, camLen))),
+          );
+          if (REAL) {
+            bump.mulAssign(mix(0.3, 1.0, smoothstep(2.0, 1.25, camLen)));
+          }
+        });
+      }
+
+      const N = normalize(p.sub(E.mul(g.x).mul(1.25)).sub(No.mul(g.y).mul(1.25)).sub(bump));
+      const V = normalize(ctx.uCam.sub(vP));
+      const ck = b.a;
+      const water = b.g.mul(float(1.0).sub(ctx.uLava)).mul(float(1.0).sub(smoothstep(0.1, 0.5, d.r))).toVar();
+
+      const al = a2.mul(float(0.86).add(n3.mul(0.28))).toVar();
+      al.assign(pow(max(al, 0.0), vec3(mix(ctx.uLook.y, 1.12, cl))).mul(ctx.uLook.x).mul(float(1.0).sub(cl.mul(0.25))));
+      if (!AFAR) {
+        If(nr.greaterThan(0.01), () => {
+          const vVal = mix(
+            m2.sub(0.5).mul(0.5).add(m3.sub(0.5).mul(0.9)).add(m1.sub(0.5).mul(0.6)),
+            dv.sub(0.42).mul(1.5).add(m1.sub(0.5).mul(0.35)).add(m3.sub(0.5).mul(0.7)),
+            min(amp, 1.0),
+          ).add(veg.mul(m3.sub(0.5).mul(1.5).add(m2.sub(0.5).mul(1.1))));
+          al.mulAssign(max(float(1.0).add(nr.mul(vVal).mul(float(1.0).sub(water.mul(0.9))).mul(float(1.0).sub(gas.mul(0.7)))), 0.15));
+          al.assign(
+            mix(
+              al,
+              al.mul(vec3(1.22, 1.0, 0.78)),
+              nr
+                .mul(float(1.0).sub(water))
+                .mul(clamp(m2.sub(0.5).mul(1.5).add(m1.sub(0.5).mul(0.8)), -0.4, 0.5))
+                .mul(float(1.0).sub(gas))
+                .mul(float(1.0).sub(cty)),
+            ),
+          );
+          al.divAssign(float(1.0).add(nr.mul(0.9).mul(max(dot(al, vec3(0.33)).sub(0.25), 0.0))));
+          al.mulAssign(mix(1.0, float(0.35).add(dv.mul(1.25)), cty.mul(nr)));
+        });
+        If(cl.greaterThan(0.01), () => {
+          const q = p.mul(vec3(7.0, 30.0, 7.0)).add(vec3(ctx.uTime.mul(0.012), 0.0, 0.0));
+          const z = vec3(fbmG(q, int(3)), fbmG(q.add(9.0), int(3)), fbmG(q.sub(9.0), int(3))).sub(0.5);
+          const f = fbmG(p.mul(vec3(16.0, 62.0, 16.0)).add(z.mul(5.0)), int(4));
+          const e = fbmG(p.mul(vec3(60.0, 150.0, 60.0)).add(z.mul(11.0)).add(f.mul(2.0)), int(3));
+          al.mulAssign(float(1.0).add(cl.mul(f.sub(0.47).mul(1.9).add(e.sub(0.47).mul(0.9)))));
+          al.assign(mix(al, al.mul(vec3(1.2, 1.02, 0.8)), cl.mul(clamp(f.sub(0.5).mul(3.0), -0.5, 0.7))));
+        });
+      }
+
+      const ash = mix(vec3(0.013, 0.011, 0.012), vec3(0.052, 0.044, 0.041), n1.mul(n3).mul(1.5).add(smoothstep(0.75, 0.35, d.r).mul(0.35))).toVar();
+      if (!QUIET) {
+        If(uPit.greaterThan(0.0).and(d0.g.greaterThan(0.03)), () => {
+          const w = uPit.mul(mix(0.3, 1.0, smoothstep(0.0, 0.75, length(g)))).mul(smoothstep(0.03, 0.2, d0.g));
+          const k = d0.g.mul(3.7).add(sin(d0.g.mul(13.0)).mul(0.22)).add(n2.sub(0.5).mul(0.2));
+          ash.addAssign(
+            w
+              .mul(vec3(0.046, 0.034, 0.026).add(ctx.tA.sample(uvBase).level(5.0).rgb.mul(0.055)))
+              .mul(mix(0.55, 1.25, smoothstep(0.15, 0.85, abs(fract(k).mul(2.0).sub(1.0)))))
+              .mul(float(0.75).add(n3.mul(0.5))),
+          );
+        });
+      }
+
+      if (REAL) {
+        If(ctx.uLava.lessThan(0.5).and(gas.lessThan(0.5)), () => {
+          const y = dot(al, vec3(0.25, 0.6, 0.15));
+          al.assign(mix(mix(vec3(y), al, 0.74), mix(vec3(y), al, 0.8).mul(vec3(0.62, 0.6, 0.66)), water));
+          al.mulAssign(mix(1.0, float(0.62).add(dv.mul(0.76)), float(1.0).sub(water).mul(nr).mul(smoothstep(3.2, 1.4, camLen))));
+          al.mulAssign(0.92);
+        });
+      }
+      al.assign(mix(al, ash, smoothstep(0.04, 0.62, d.r)));
+      al.mulAssign(float(1.0).sub(uFrac.mul(0.35)));
+      fz.mulAssign(float(1.0).sub(smoothstep(0.04, 0.3, ht.r)).mul(float(1.0).sub(smoothstep(0.2, 0.8, d.r).mul(0.75))));
+      water.mulAssign(float(1.0).sub(fz));
+      If(fz.greaterThan(0.0), () => {
+        const vein = float(1.0).sub(smoothstep(0.0, 0.045, abs(vnG(p.mul(17.0)).sub(0.5))));
+        al.assign(
+          mix(
+            al,
+            mix(vec3(0.5, 0.7, 0.86), vec3(0.86, 0.94, 1.0), n1.mul(0.6).add(n3.mul(0.5))).mul(float(1.0).sub(vein.mul(0.45))),
+            fz.mul(0.94),
+          ),
+        );
+      });
+
+      const nd = max(dot(N, ctx.uSun), 0.0).mul(smoothstep(-0.06, 0.16, sd));
+      const we = vec3(0.0).toVar();
+      const gone = float(1.0).toVar();
+      if (!QUIET) {
+        If(ctx.uAny.z.greaterThan(0.5), () => {
+          Loop(NW, ({ i }: any) => {
+            If(float(i).greaterThanEqual(ctx.uAny.z), () => {
+              Break();
+            });
+            const w = ctx.uWB.element(i);
+            If(w.w.lessThanEqual(0.0), () => {
+              Continue();
+            });
+            const wa = ctx.uWA.element(i);
+            const x0 = acos(clamp(dot(p, wa.xyz), -1.0, 1.0)).sub(wa.w).div(w.w);
+            const f = min(length(w.rgb).mul(0.72), 1.0);
+            If(x0.greaterThan(3.3), () => {
+              Continue();
+            });
+            If(max(w.r, max(w.g, w.b)).mul(exp(x0.mul(0.42))).lessThan(0.006), () => {
+              gone.mulAssign(float(1.0).sub(f));
+              Continue();
+            });
+            const m = vnG(p.mul(9.0).add(float(i).mul(7.0)));
+            const x = x0.add(m.sub(0.5).mul(2.2)).add(n1.sub(0.5).mul(0.9));
+            const trail = select(x.lessThan(0.0), exp(x.mul(0.42)).mul(0.26).mul(float(0.2).add(m.mul(n1).mul(1.3))), float(0.0));
+            we.addAssign(w.rgb.mul(exp(x.mul(x).negate().mul(3.0)).mul(float(0.12).add(m.mul(m).mul(m).mul(2.2))).add(trail)));
+            gone.mulAssign(float(1.0).sub(f.mul(smoothstep(0.5, -1.5, x))));
+          });
+        });
+      }
+
+      const sh = (REAL
+        ? pit.mul(float(1.0).sub(smoothstep(0.05, 0.75, cloudShadowTex).mul(0.86).mul(ctx.uCloud).mul(gone)))
+        : float(1.0).sub(cloudShadowTex.mul(0.72).mul(ctx.uCloud).mul(gone)).mul(pit)
+      ).toVar();
+
+      // 山影
+      const shadeSteps = REAL ? 7 : 4;
+      If(gas.lessThan(0.5).and(sd.greaterThan(-0.04)).and(sd.lessThan(0.55)), () => {
+        const o0 = vec2(dot(ctx.uSun, E), dot(ctx.uSun, No));
+        const l = max(length(o0), 0.02);
+        const sl = max(sd, 0.0).div(l);
+        const z = a.a.mul(0.05);
+        const o = o0.mul(vec2(float(0.15915494).div(s), 0.31830989)).div(l);
+        const shad = float(0.0).toVar();
+        const mapScale = GFX.map / 6.2832;
+        Loop({ start: 1, end: shadeSteps, type: 'int', name: 'i' }, ({ i }: any) => {
+          const fi2 = float(i.mul(i));
+          const x = REAL ? float(0.0034).add(fi2.mul(0.0011)) : float(0.004).add(fi2.mul(0.0026));
+          const lod = log2(x.mul(mapScale)).sub(1.1);
+          shad.assign(max(shad, ctx.tA.sample(uvBase.add(o.mul(x))).level(lod).a.mul(0.05).sub(z).sub(sl.mul(x)).sub(0.0004).div(float(0.0022).add(x.mul(0.09)))));
+        });
+        sh.mulAssign(float(1.0).sub(clamp(shad, 0.0, 1.0).mul(smoothstep(0.55, 0.4, sd)).mul(0.9)));
+      });
+
+      // 行星環影子
+      If(ctx.uRing.greaterThan(0.0).and(ctx.uSun.y.mul(p.y).lessThan(0.0)), () => {
+        const rr = length(p.sub(ctx.uSun.mul(p.y.div(ctx.uSun.y))).xz);
+        const x = rr.sub(1.34).div(0.91);
+        sh.mulAssign(
+          float(1.0).sub(
+            ctx.uRing
+              .mul(0.78)
+              .mul(smoothstep(0.0, 0.06, x))
+              .mul(smoothstep(1.0, 0.86, x))
+              .mul(smoothstep(0.0, 0.03, abs(x.sub(0.56)).sub(0.022)))
+              .mul(float(0.55).add(vnG(vec3(rr.mul(26.0), 1.0, 2.0)).mul(0.45))),
+          ),
+        );
+      });
+
+      const sunc = REAL
+        ? vec3(1.62, 1.52, 1.42).mul(ctx.uSunC).mul(select(ctx.uAir.greaterThan(0.1), ctx.sunT(float(1.0), sd), vec3(1.0)))
+        : mix(vec3(1.5, 0.55, 0.2), vec3(1.55, 1.45, 1.32), smoothstep(-0.02, 0.35, sd)).mul(ctx.uSunC);
+      const skyl = airTex.rgb.mul(ctx.airB()).mul(AIR_H * 3.2).mul(ctx.uSunC);
+      const amb = REAL ? float(0.35) : float(1.0).add(nr.mul(1.6));
+
+      const c = al
+        .mul(
+          sunc
+            .mul(nd.mul(sh).mul(1.9).add(nr.mul(0.07).mul(smoothstep(-0.05, 0.6, sd)).mul(open)))
+            .add(vec3(0.013, 0.017, 0.026).mul(amb).mul(open))
+            .add(skyl.mul(float(0.62).add(dot(N, p).mul(0.38))).mul(open)),
+        )
+        .mul(float(1.0).sub(uPit.mul(0.3).mul(smoothstep(0.1, 0.9, d.g))))
+        .toVar();
+
+      // 海面反光
+      If(water.greaterThan(0.0), () => {
+        const nW = normalize(p.add(N.sub(p).mul(0.55)));
+        const hW = normalize(ctx.uSun.add(V));
+        const nh = max(dot(nW, hW), 0.0);
+        const A = float(0.021).add(n1.mul(n1).mul(0.03));
+        const D = nh.mul(nh).mul(A.sub(1.0)).add(1.0);
+        const omVH = float(1.0).sub(max(dot(V, hW), 0.0));
+        const F = float(0.022).add(pow(max(omVH, 0.0), 5.0).mul(0.978));
+        const nv = max(dot(nW, V), 0.06);
+        const spec = sunc
+          .mul(min(A.div(D.mul(D)).mul(F).mul(0.3).mul(smoothstep(-0.02, 0.12, sd)).div(nv.add(0.12)), 4.0))
+          .mul(float(0.55).add(n3.mul(0.9)))
+          .mul(sh);
+        const skyRefl = skyl.mul(float(0.03).add(pow(max(float(1.0).sub(nv), 0.0), 5.0).mul(0.5)));
+        c.addAssign(spec.add(skyRefl).mul(water));
+      });
+
+      const H = normalize(ctx.uSun.add(V));
+      c.addAssign(max(ctx.uIce.mul(float(1.0).sub(d.r)), fz.mul(1.6)).mul(pow(max(dot(N, H), 0.0), 30.0)).mul(0.25).mul(sunc).mul(nd));
+      c.addAssign(fz.mul(vec3(0.012, 0.03, 0.045)));
+
+      // 冰透光
+      If(ctx.uThru.greaterThan(0.0), () => {
+        const k = mix(dot(N, ctx.uSun), sd, 0.4);
+        const q = min(k, 0.0);
+        const w = float(0.458).mul(k.add(sqrt(k.mul(k).add(0.0436)))).mul(exp(q.mul(q).negate().mul(2.25)));
+        c.addAssign(
+          al
+            .mul(ctx.uThru)
+            .mul(float(1.0).sub(d.r))
+            .mul(mix(sunc, ctx.uSunC.mul(1.3), 0.6))
+            .mul(vec3(0.57, 1.18, 1.82))
+            .mul(max(w.sub(nd), 0.0))
+            .mul(mix(0.5, 1.0, sh)),
+        );
+      });
+
+      // 結晶星薄膜虹彩
+      If(ctx.uFilm.greaterThan(0.0).and(sd.greaterThan(-0.1)), () => {
+        const nv = max(dot(N, V), 0.0);
+        const nh0 = max(dot(N, H), 0.0);
+        const nh2 = nh0.mul(nh0);
+        const nh4 = nh2.mul(nh2);
+        const nh8 = nh4.mul(nh4);
+        const nh16 = nh8.mul(nh8);
+        const q = float(1.0).sub(nv);
+        const f = mix(
+          film(float(470.0).add(n1.mul(30.0)), nv).mul(vec3(1.0, 0.8, 1.0)),
+          mix(film(float(640.0), nv), vec3(1.0), 0.45),
+          smoothstep(-0.02, 0.1, dot(N.sub(p), vec3(0.55, 0.62, -0.56))),
+        );
+        c.addAssign(
+          ctx.uFilm
+            .mul(float(1.0).sub(d.r))
+            .mul(float(1.0).sub(fz))
+            .mul(f)
+            .mul(sunc.mul(nd).mul(sh).mul(nh16).mul(0.42).add(skyl.mul(q).mul(q).mul(0.9))),
+        );
+      });
+
+      // 夜面城市燈火
+      const night = max(smoothstep(0.1, -0.16, sd), cty.mul(b.r).mul(b.r).mul(0.03));
+      const lit = b.r.mul(night).mul(float(1.0).sub(smoothstep(0.05, 0.45, d.b)));
+      If(lit.greaterThan(0.0004), () => {
+        const f = clamp(float(1.5).div(max(camLen.sub(1.0), 0.05)), 0.7, 9.0);
+        const o = floor(log2(f));
+        const q = exp2(o);
+        const k = f.div(q).sub(1.0);
+        const br = b.r.mul(
+          float(0.05)
+            .add(mix(lamp(p.mul(120.0).mul(q)), lamp(p.mul(240.0).mul(q)), k).mul(float(0.25).add(vnG(p.mul(61.0)).mul(1.5))))
+            .add(cty.mul(b.r).mul(0.34).mul(float(1.0).sub(nr.mul(0.35)))),
+        );
+        const cityTint = mix(
+          ctx.uCity,
+          vec3(1.0, 0.93, 0.8).mul(length(ctx.uCity)),
+          mix(smoothstep(0.55, 0.75, vnG(p.mul(97.0))).mul(0.55), smoothstep(0.45, 0.85, vnG(p.mul(7.0)).mul(0.6).add(vnG(p.mul(97.0)).mul(0.4))).mul(0.6), cty),
+        );
+        c.addAssign(
+          cityTint
+            .mul(br)
+            .mul(night)
+            .mul(float(1.0).sub(smoothstep(0.05, 0.45, d.b)))
+            .mul(float(2.1).add(sin(ctx.uTime.mul(3.0).add(n1.mul(40.0))).mul(0.5)))
+            .mul(float(1.0).sub(float(1.0).sub(sh).mul(0.6))),
+        );
+      });
+
+      // 熔岩海
+      If(ctx.uLava.greaterThan(0.5), () => {
+        const f = vnG(p.mul(26.0).add(vec3(0.0, ctx.uTime.mul(0.12), 0.0))).mul(0.6).add(vnG(p.mul(70.0).sub(ctx.uTime.mul(0.2))).mul(0.4));
+        const lavaArg = b.g
+          .mul(float(0.4).add(f.mul(0.42)))
+          .mul(mix(0.8, 1.06, smoothstep(0.3, 0.04, ck)))
+          .mul(float(1.0).sub(nr.mul(0.42).mul(smoothstep(0.42, 0.66, m1.mul(0.6).add(m2.mul(0.4)).add(t2.w.sub(0.4).mul(0.5))))));
+        c.addAssign(hot(lavaArg).mul(smoothstep(0.1, 0.6, b.g)).mul(float(1.0).sub(d.r.mul(0.8))).mul(0.85).mul(float(1.0).sub(fz.mul(0.96))));
+      });
+
+      // 熱度、地函、裂紋、餘光、動態光源
+      const e = vec3(0.0).toVar();
+      if (!QUIET) {
+        If(ht.r.greaterThan(0.0), () => {
+          const T = ht.r;
+          const crust = smoothstep(0.0, 0.4, ck).mul(float(0.5).add(n1.mul(0.5))).add(n3.mul(0.25));
+          const gl = T.mul(1.22)
+            .sub(float(1.0).sub(T).mul(crust).mul(0.62))
+            .sub(nr.mul(T).mul(float(0.4).add(smoothstep(0.38, 0.62, m1.mul(0.6).add(m2.mul(0.4)).add(t2.w.sub(0.4).mul(0.5))).mul(0.58))));
+          e.assign(hot(gl).mul(float(0.86).add(n3.mul(0.28))));
+          const lum = dot(e, vec3(0.4, 0.4, 0.2));
+          e.assign(
+            mix(
+              e,
+              vec3(0.34, 0.17, 1.25).mul(lum).mul(0.95).add(vec3(0.5, 0.42, 0.7).mul(pow(max(T, 0.0), 6.0))),
+              smoothstep(0.02, 0.55, ht.g).mul(0.92),
+            ),
+          );
+        });
+        If(rim.greaterThan(0.0), () => {
+          e.addAssign(hot(rim.mul(0.95)).mul(rim));
+        });
+        const man = smoothstep(0.62, 1.0, d.g).mul(float(1.0).sub(smoothstep(0.0, 0.3, ck.add(n1.mul(0.12))))).mul(uFrac);
+        e.addAssign(hot(float(0.42).add(sin(ctx.uTime.mul(1.3).add(n2.mul(9.0))).mul(0.12))).mul(man).mul(0.9));
+        If(uFrac.add(uCrit).greaterThan(0.0), () => {
+          const n0 = vnG(p.mul(2.6).add(3.0));
+          const m = smoothstep(n0.mul(0.95), n0.mul(0.95).add(0.22), uFrac.mul(1.18));
+          const ln = m.mul(float(1.0).sub(smoothstep(0.0, float(0.022).add(uFrac.mul(0.062)).add(uCrit.mul(0.24)), ck)));
+          e.addAssign(
+            vec3(1.5, 0.5, 0.09)
+              .mul(ln)
+              .mul(float(0.95).add(sin(ctx.uTime.mul(2.2).add(n0.mul(22.0))).mul(0.4)))
+              .mul(uFrac.add(0.5))
+              .mul(float(1.0).add(uCrit.mul(5.0))),
+          );
+          e.addAssign(vec3(1.6, 0.7, 0.25).mul(uCrit).mul(uCrit).mul(0.8));
+        });
+        e.addAssign(we.mul(vec3(0.3).add(al.mul(1.6))));
+        If(uHot.greaterThan(0.0), () => {
+          c.addAssign(
+            al
+              .mul(2.4)
+              .add(ctx.uAir.mul(0.045))
+              .mul(ctx.ember(vUv))
+              .mul(float(1.0).sub(smoothstep(0.0, 0.35, ht.r)))
+              .mul(mix(0.3, 1.0, smoothstep(1.1, 1.8, camLen))),
+          );
+        });
+        If(ctx.uAny.w.greaterThan(0.5), () => {
+          Loop(NL, ({ i }: any) => {
+            If(float(i).greaterThanEqual(ctx.uAny.w), () => {
+              Break();
+            });
+            const lb = ctx.uLB.element(i);
+            If(lb.r.add(lb.b).greaterThan(0.0), () => {
+              const la = ctx.uLA.element(i);
+              const L = la.xyz.sub(vP);
+              const q = dot(L, L);
+              c.addAssign(al.add(0.02).mul(lb).mul(max(dot(N, L.div(sqrt(max(q, 1e-6)))), 0.0)).div(float(1.0).add(q.mul(la.w))));
+            });
+          });
+        });
+      }
+
+      c.addAssign(e);
+      c.addAssign(vec3(0.45, 1.0, 0.8).mul(exp(pow(p.y.sub(ctx.uHeal).div(0.022), 2.0).negate())).mul(2.6));
+      outRgb.assign(c);
+    });
+
+    const at = ctx.skySample(vP);
+    return vec4(outRgb.mul(float(1.0).sub(at.a)).add(at.rgb), 1.0);
+  })();
+
+  return makeNodeMat({
+    vertexNode: vert,
+    fragmentNode: frag,
+    uniforms: U,
+    defines,
+  });
+}

@@ -7,7 +7,7 @@ import * as Sim from '../sim/index';
 import { V3, prng, sstep } from './core';
 import { camera, scene, setStage, SUN } from './render';
 import { lightU } from './space';
-import FRAG from '../shaders/scree.frag';
+import { createScreeMat } from '../tsl/cosmos/objects';
 
 const N = 150;
 /** 一顆有稜有角的石頭 */
@@ -42,27 +42,8 @@ export const scree = new (class {
   u = { uSun: { value: SUN }, uSunC: lightU.uSunC, uK: { value: 0 }, uRise: { value: 0 } };
   make() {
     if (this.rocks) return [this.rocks, this.dust];
-    this.rocks = new THREE.InstancedMesh(
-      stone(),
-      new THREE.ShaderMaterial({
-        uniforms: this.u,
-        vertexShader: `varying vec3 vP,vO;varying float vS;void main(){vO=position;vS=fract(float(gl_InstanceID)*.618);vec4 w=modelMatrix*instanceMatrix*vec4(position,1.);vP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-        fragmentShader: FRAG,
-      }),
-      N,
-    );
-    this.dust = new THREE.Mesh(
-      new THREE.PlaneGeometry(2, 2),
-      new THREE.ShaderMaterial({
-        uniforms: this.u,
-        defines: { DUST: 1 },
-        vertexShader: `varying vec3 vP;void main(){vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-        fragmentShader: FRAG,
-        blending: THREE.AdditiveBlending,
-        transparent: true,
-        depthWrite: false,
-      }),
-    );
+    this.rocks = new THREE.InstancedMesh(stone(), createScreeMat(this.u, false), N);
+    this.dust = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), createScreeMat(this.u, true));
     setStage(this.rocks, 0, true);
     setStage(this.dust, 30, true);
     return [this.rocks, this.dust];

@@ -1,5 +1,4 @@
 /* ───────────── 渲染器與後製（Three.js r188 WebGPURenderer + RenderPipeline + BloomNode） ───────────── */
-import BAKE_FRAG from '../shaders/bake.frag';
 import * as THREE from './three';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { $, CALM, GFX, PI, Q, TUNE, V3, typeOf } from './core';
@@ -9,6 +8,7 @@ import METER_FRAG from '../shaders/meter.frag';
 import POST_FINAL_FRAG from '../shaders/post-final.frag';
 import UPSCALE_FRAG from '../shaders/upscale.frag';
 import { TSL, buildBasePostNode, worldkilnBloomHighPass } from './tsl';
+import { createBakeMat } from '../tsl/cosmos/bake';
 
 const { uniform, texture } = TSL;
 
@@ -68,16 +68,16 @@ const bakeU = {
 const bakeMats: Record<string, any> = {};
 export function bakeMat(t: any, k: any) {
   if (k === 2) t = t === 8 || t === 10 ? 3 : [3, 5, 9, 11].includes(t) ? t : 0;
-  return (bakeMats[t + '.' + k] ||= pass(BAKE_FRAG, bakeU, { defines: { BAKE: 1, uType: t, uPass: k } }));
+  return (bakeMats[t + '.' + k] ||= createBakeMat(t, k, bakeU));
 }
 
-// 統一 WebGPU（top-down）與 WebGL2（bottom-up）的 RenderTarget 非同步回讀，一律回傳 bottom-up Uint8Array
-export async function readRTBottomUp(rt: any, x: number, yBottom: number, w: number, h: number, layer = 0) {
+// 統一 WebGPU（top-down）與 WebGL2（bottom-up）的 RenderTarget 非同步回讀，一律回傳 top-down Uint8Array（第 0 列對應 passUV.y=0）
+export async function readRTTopDown(rt: any, x: number, yTop: number, w: number, h: number, layer = 0) {
   const isGPU = !!(renderer as any).backend?.isWebGPUBackend;
-  const readY = isGPU ? rt.height - yBottom - h : yBottom;
+  const readY = isGPU ? yTop : rt.height - yTop - h;
   const raw: any = await renderer.readRenderTargetPixelsAsync(rt, x, readY, w, h, 0, layer);
   const src = raw instanceof Uint8Array ? raw : new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
-  if (!isGPU) return src;
+  if (isGPU) return src;
   const out = new Uint8Array(src.length),
     stride = w * 4;
   for (let row = 0; row < h; row++) {
@@ -86,7 +86,7 @@ export async function readRTBottomUp(rt: any, x: number, yBottom: number, w: num
   return out;
 }
 
-// 分條帶烘焙：s/n 指定第幾條（s=0 為南極底端，與原版 WebGL2 座標一致）
+// 分條帶烘焙：s/n 指定第幾條（passUV.y ∈ [s/n, (s+1)/n]，對應 top-down 列 [s*h, (s+1)*h)）
 export function bake(rt: any, p: any, k: any, s = 0, n = 1, layer = 0, er: any = null, river = false) {
   const u = bakeU;
   u.tE.value = er;
@@ -106,8 +106,8 @@ export function bake(rt: any, p: any, k: any, s = 0, n = 1, layer = 0, er: any =
   }
   const h = rt.height / n;
   rt.scissorTest = n > 1;
-  // WebGPURenderer 的 RenderTarget.scissor 一律採 top-down Y，換算成 bottom-up 條帶 s
-  rt.scissor.set(0, rt.height - (s + 1) * h, rt.width, h);
+  // WebGPURenderer 的 RenderTarget.scissor 一律採 top-down Y，與 passUV().y ∈ [s/n, (s+1)/n] 完全對齊
+  rt.scissor.set(0, s * h, rt.width, h);
   const T = rt.texture,
     mip = T.generateMipmaps;
   T.generateMipmaps = mip && s === n - 1;
@@ -239,6 +239,8 @@ export const post = new (class {
     this.sceneTexNode = texture(this.rt.texture);
     this.bloomNode = bloom(this.sceneTexNode, 1.0, 0.55, 0.95);
     this.bloomNode.highPassFn = worldkilnBloomHighPass;
+    // 每次 pipeline.render() 都更新光暈，避免凍結時間或同一幀連拍兩張時殘留上一幕光暈
+    this.bloomNode.updateBeforeType = THREE.NodeUpdateType.RENDER;
 
     this.pipeline = new THREE.RenderPipeline(renderer);
     this.pipeline.outputColorTransform = false;

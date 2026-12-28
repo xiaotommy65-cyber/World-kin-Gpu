@@ -4,7 +4,7 @@ import { $, PLANETS, typeOf } from './core';
 import { bakeMat, camera, canvas, post, quad, renderer, scene } from './render';
 import { air, detail, skins } from './planet';
 import { store } from './store';
-import { EXO, far, heaven, rig, skyBake, univ } from './universe';
+import { EXO, heaven, rig, skyBake, univ } from './universe';
 import { ship } from './ship';
 import { dof } from './dof';
 import { cockpit } from './cockpit';
@@ -75,22 +75,18 @@ export const gpu = {
   },
   async first(p: any) {
     const q = (m: any) => new THREE.Mesh(quad.geometry, m);
-    const L: any[] = [detail.m, air.m, air.v, air.h, air.b, skyBake, heaven.m].map(q);
+    const L: any[] = [detail.m, air.m, air.v, skyBake, heaven.m].map(q);
     for (const k of [0, 1, 2, 3]) L.push(q(bakeMat(typeOf(p).surface, k)));
-    L.push(far.mesh as any);
     const group = new THREE.Group();
     for (const o of L) {
       if (o?.material) this.compiled.add(o.material);
-      if (o !== far.mesh) group.add(o);
+      group.add(o);
     }
     BOOT.to(0.75, '正在準備畫面…');
     try {
       const rt = renderer.getRenderTarget();
       renderer.setRenderTarget(post.rt);
-      await Promise.all([
-        renderer.compileAsync(scene, camera),
-        renderer.compileAsync(group, camera),
-      ]);
+      await renderer.compileAsync(group, camera);
       renderer.setRenderTarget(rt);
     } catch (e) {
       console.warn('compileAsync warning:', e);
@@ -111,17 +107,15 @@ export const gpu = {
     const rt = renderer.getRenderTarget();
     renderer.setRenderTarget(post.rt);
     cockpit.build(ship.mech ? 1 : 0);
-    const w = [
+    await Promise.allSettled([
       renderer.compileAsync(scene, camera),
       renderer.compileAsync(g, camera, scene),
       renderer.compileAsync(cockpit.scene, cockpit.cam),
-      renderer.compileAsync(cockpit.mask, cockpit.cam),
-      dof.warm(camera) as Promise<any>,
-    ];
+    ]);
+    await Promise.allSettled([dof.warm(camera) as Promise<any>]);
     renderer.setRenderTarget(null);
-    w.push(helm.warm());
+    await Promise.allSettled([helm.warm()]);
     renderer.setRenderTarget(rt);
-    await Promise.allSettled(w);
     skins.ok.fill(true);
     if (!now) this.stock();
   },

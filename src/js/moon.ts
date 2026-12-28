@@ -22,8 +22,7 @@ import { ruin } from './ruin';
 import { aimAt, ray } from './input';
 import { TALL } from './ui';
 import { fit } from './loop';
-import MOON_FRAG from '../shaders/moon.frag';
-import MOON_VERT from '../shaders/moon.vert';
+import { createMoonMat } from '../tsl/cosmos/objects';
 
 const MW = GFX.scale < 0.8 ? 512 : 1024; // 隕石坑貼圖的寬度
 const MOONS = [
@@ -219,14 +218,7 @@ export const moon = new (class {
       // 每次開啟都用同一份模型，未裂開時只畫外殼
       g = this.geo.clone();
     for (const k in this.geo.attributes) g.setAttribute(k, this.geo.attributes[k]);
-    const m = new THREE.Mesh(
-      g,
-      new THREE.ShaderMaterial({
-        uniforms: u,
-        vertexShader: MOON_VERT,
-        fragmentShader: MOON_FRAG,
-      }),
-    );
+    const m = new THREE.Mesh(g, createMoonMat(u));
     m.frustumCulled = false;
     m.visible = false;
     (m as any).t = t;

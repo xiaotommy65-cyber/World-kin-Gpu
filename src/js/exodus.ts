@@ -11,8 +11,7 @@ import { U, scars, world } from './planet';
 import { viewU } from './space';
 import { store } from './store';
 import { baked, univ } from './universe';
-import EXODUS_FRAG from '../shaders/exodus.frag';
-import EXODUS_VERT from '../shaders/exodus.vert';
+import { createExodusMat } from '../tsl/cosmos/objects';
 
 export const exodus = new (class {
   declare max: number;
@@ -59,20 +58,7 @@ export const exodus = new (class {
     });
     g.instanceCount = this.max;
     this.u = { uT: { value: 0 }, uRes: viewU.uRes, uSun: U.uSun, uSunC: U.uSunC };
-    this.mesh = new THREE.Mesh(
-      g,
-      new THREE.ShaderMaterial({
-        uniforms: this.u,
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        blending: THREE.CustomBlending,
-        blendSrc: THREE.OneFactor,
-        blendDst: THREE.OneMinusSrcAlphaFactor,
-        vertexShader: EXODUS_VERT,
-        fragmentShader: EXODUS_FRAG,
-      }),
-    );
+    this.mesh = new THREE.Mesh(g, createExodusMat(this.u));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 4.4;
     world.add(this.mesh);

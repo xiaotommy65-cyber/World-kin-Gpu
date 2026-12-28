@@ -6,11 +6,10 @@ import * as THREE from './three';
 import * as Sim from '../sim/index';
 import { CALM, GFX, PI, Q, QUALITY, TAU, TUNE, V3, clamp, lerp, prng, sstep, typeOf } from './core';
 import { game } from './state';
-import { AB, NOISE, STREAK } from './glsl';
 import { drift } from './drift';
-import { GLOW, SUN, bake, blit, camera, mapOpt, mapRT, orbit, pass, post, renderer, scene, setStage } from './render';
+import { SUN, bake, blit, camera, mapOpt, mapRT, orbit, post, renderer, scene, setStage } from './render';
 import { U, air, body, detail, ring, ringMat, ringU, scars, surf, land, vec4s, world } from './planet';
-import { CZ, quadGeo, starU, sunF, sunLight, sunT, viewU } from './space';
+import { quadGeo, starU, sunF, sunLight, sunT, viewU } from './space';
 import { fx, parts, phys, rocks } from './fx';
 import { wear } from './wear';
 import { store, unpackScar } from './store';
@@ -39,17 +38,19 @@ import { stick } from './touch';
 import { course } from './course';
 import { gpu } from './gpu';
 import { AU, LY, LV, CLS, ODD, HOME, galaxy, cellStars, tint, info, orbitAt } from '../sim/index';
-import BLACKHOLE_FRAG from '../shaders/blackhole.frag';
-import DWARF_FRAG from '../shaders/dwarf.frag';
-import FAR_PLANET_FRAG from '../shaders/far-planet.frag';
-import MAGNETAR_FRAG from '../shaders/magnetar.frag';
-import PULSAR_FRAG from '../shaders/pulsar.frag';
-import SKY_BAKE_FRAG from '../shaders/sky-bake.frag';
-import SKY_DETAIL_FRAG from '../shaders/sky-detail.frag';
-import SKY_FRAG from '../shaders/sky.frag';
-import STARS_VERT from '../shaders/stars.vert';
-import SUN_GLOW_FRAG from '../shaders/sun-glow.frag';
-import SUN_FRAG from '../shaders/sun.frag';
+import {
+  createCoilsMat,
+  createDustMat,
+  createExoMat,
+  createFarPlanetMat,
+  createFlowMat,
+  createSkyBakeMat,
+  createSkyDetailMat,
+  createSkyMat,
+  createStarsMat,
+  createSunBallMat,
+  createSunGlowMat,
+} from '../tsl/cosmos/sky';
 export { AU, LY, LV, CLS, ODD, HOME, galaxy, cellStars, tint, info, orbitAt }; // 純邏輯在 src/sim，不碰畫面
 
 export const LIGHT = 47.06,
@@ -177,15 +178,7 @@ export const stars = new (class {
       uG: { value: G2W },
       uMv: { value: new V3() },
     };
-    this.mesh = new THREE.Mesh(
-      g,
-      new THREE.ShaderMaterial({
-        uniforms: this.u,
-        ...GLOW,
-        vertexShader: STARS_VERT,
-        fragmentShader: `varying vec2 q;varying vec3 vC;void main(){float r=dot(q,q);if(r>1.)discard;gl_FragColor=vec4(vC*(exp(-r*4.)-.018),1.);}`,
-      }),
-    );
+    this.mesh = new THREE.Mesh(g, createStarsMat(this.u));
     setStage(this.mesh, -2);
   }
   put(i: number, s: any, c: number[], l: number, k = tint(s.home ? 5750 : info(s).T)) {
@@ -336,16 +329,7 @@ const dust = new (class {
       uS: { value: [new V3(), new V3()] },
       uAl: { value: [0, 0] },
     };
-    this.mesh = new THREE.Mesh(
-      g,
-      new THREE.ShaderMaterial({
-        uniforms: this.u,
-        ...GLOW,
-        vertexShader: `attribute vec4 aA;varying vec2 q;varying vec3 vC;uniform vec3 uO[2],uS[2];uniform float uAl[2],uPx;uniform vec2 uRes;${AB}
-void main(){int l=int(aA.w+.5);vec3 r=fract(aA.xyz-uO[l])-.5;float D=length(r),k=uAl[l]*smoothstep(.5,.34,D)*smoothstep(.015,.06,D);if(k<.01){gl_Position=vec4(2.,2.,2.,1.);return;}vec3 d0=ab(r/D),d1=ab(normalize(r+uS[l]));float sz=(.55+.05/D)*uPx;${STREAK}vC=vec3(.5,.66,.78)*k*(.55+uB*1.6)*sz/(sz+L*.06);}`,
-        fragmentShader: `varying vec2 q;varying vec3 vC;void main(){float r=dot(q,q);if(r>1.)discard;gl_FragColor=vec4(vC*(1.-r),1.);}`,
-      }),
-    );
+    this.mesh = new THREE.Mesh(g, createDustMat(this.u));
     setStage(this.mesh, -1);
   }
   update(v: any, dt: number) {
@@ -382,20 +366,16 @@ const SKYW = GFX.sky,
         wrapS: THREE.RepeatWrapping,
       }),
   );
-export const skyBake = pass(
-  SKY_BAKE_FRAG,
-  {
-    uPos: { value: new V3() },
-    uW: { value: W2G },
-    uNn: { value: 0 },
-    uNt: { value: [0, 0, 0] },
-    uNo: { value: vec4s(3) },
-    uNs: { value: vec4s(3) },
-    uNq: { value: vec4s(3) },
-    ...Object.fromEntries(['uNa', 'uNb', 'uNc'].map(k => [k, { value: [0, 1, 2].map(() => new V3()) }])),
-  },
-  { defines: { BAKE: 1 } },
-);
+export const skyBake = createSkyBakeMat({
+  uPos: { value: new V3() },
+  uW: { value: W2G },
+  uNn: { value: 0 },
+  uNt: { value: [0, 0, 0] },
+  uNo: { value: vec4s(3) },
+  uNs: { value: vec4s(3) },
+  uNq: { value: vec4s(3) },
+  ...Object.fromEntries(['uNa', 'uNb', 'uNc'].map(k => [k, { value: [0, 1, 2].map(() => new V3()) }])),
+});
 /* 天空的細節圖：六面、方向固定，開場烤一次。底圖跟著飛船的位置重烤，只能做得很粗；細的部分全部放在這裡 */
 export const heaven = {
   rt: new THREE.WebGLCubeRenderTarget(GFX.star, {
@@ -404,7 +384,7 @@ export const heaven = {
     minFilter: THREE.LinearMipmapLinearFilter,
     magFilter: THREE.LinearFilter,
   }),
-  m: pass(SKY_DETAIL_FRAG, { uFace: { value: 0 }, uW: { value: W2G } }, { defines: { BAKE: 1 } }),
+  m: createSkyDetailMat({ uFace: { value: 0 }, uW: { value: W2G } }),
   bake() {
     const T = this.rt.texture;
     for (let i = 0; i < 6; i++) {
@@ -423,16 +403,7 @@ export const skyU = {
   t1: { value: skies[1].texture },
   uMix: { value: 0 },
 };
-const sky = new THREE.Mesh(
-  new THREE.SphereGeometry(1, 32, 16),
-  new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    uniforms: skyU,
-    vertexShader: `varying vec3 vD;void main(){vD=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=p.xyww;}`,
-    fragmentShader: SKY_FRAG,
-  }),
-);
+const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), createSkyMat(skyU));
 sky.frustumCulled = false;
 sky.renderOrder = 50;
 /* 實體都畫完才畫天空（深度在最遠處），被擋住的像素就不用算 */ scene.add(sky);
@@ -514,27 +485,11 @@ const mkSunU = () => ({
   sunU = mkSunU(),
   sunU2 = mkSunU();
 const KIND_K: Record<string, number> = { giant: 1, dwarf: 2, magnetar: 3 }; // sun.frag 用的編號
-const sunBall = new THREE.Mesh(
-  new THREE.SphereGeometry(1, 96, 64),
-  new THREE.ShaderMaterial({
-    uniforms: sunU,
-    vertexShader: `uniform int uK;uniform float uTime;varying vec3 vO,vN,vV;${NOISE}void main(){vO=position;vec3 q=position;if(uK==1)q*=1.+.075*(fbm(position*1.7+vec3(0.,uTime*.006,3.),3)-.5);vec4 w=modelMatrix*vec4(q,1.);vN=normalize(mat3(modelMatrix)*position);vV=normalize(cameraPosition-w.xyz);gl_Position=projectionMatrix*viewMatrix*w;}`,
-    fragmentShader: SUN_FRAG,
-  }),
-);
-const sunGlow = new THREE.Mesh(
-  new THREE.PlaneGeometry(2, 2),
-  new THREE.ShaderMaterial({
-    uniforms: sunU,
-    ...GLOW,
-    vertexShader: `uniform float uSz;varying vec2 q;void main(){q=position.xy;vec4 m=modelViewMatrix*vec4(0.,0.,0.,1.);m.xy+=q*uSz;gl_Position=projectionMatrix*m;}`,
-    fragmentShader: SUN_GLOW_FRAG,
-  }),
-);
+const sunBall = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), createSunBallMat(sunU));
+const sunGlow = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), createSunGlowMat(sunU));
 // 雙星的第二顆：同一套著色器，自己的顏色與大小
-const sunBall2 = new THREE.Mesh(sunBall.geometry, sunBall.material.clone()),
-  sunGlow2 = new THREE.Mesh(sunGlow.geometry, sunGlow.material.clone());
-sunBall2.material.uniforms = sunGlow2.material.uniforms = sunU2;
+const sunBall2 = new THREE.Mesh(sunBall.geometry, createSunBallMat(sunU2)),
+  sunGlow2 = new THREE.Mesh(sunGlow.geometry, createSunGlowMat(sunU2));
 sunBall2.visible = sunGlow2.visible = false;
 /* 特殊恆星：一片面向鏡頭的四邊形，逐像素追蹤光線。單位＝恆星半徑（黑洞為事件視界） */
 const exoU = {
@@ -564,26 +519,14 @@ function bendMaps() {
   exoU.uPath.value = P;
   exoU.uTurn.value = T;
 }
-const EXV = `uniform float uSz;varying vec3 vR;void main(){vec4 m=modelViewMatrix*vec4(0.,0.,0.,1.);m.xy+=position.xy*uSz;vR=transpose(mat3(viewMatrix))*m.xyz;gl_Position=projectionMatrix*m;}`;
-const exoMat = (f: string) =>
-  new THREE.ShaderMaterial({
-    uniforms: exoU,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.CustomBlending,
-    blendSrc: THREE.OneFactor,
-    blendDst: THREE.OneMinusSrcAlphaFactor,
-    vertexShader: EXV,
-    fragmentShader: `precision highp float;varying vec3 vR;uniform vec3 uO,uAx;uniform float uTime,uMix;uniform sampler2D t0,t1;${NOISE}${f}`,
-  });
 export const EXO: Record<string, { r: number; m: ShaderMat }> = {
   // 黑洞：查光線路徑表（sim/bend.ts），穿過盤面時畫吸積盤，背景星空跟著彎曲
-  hole: { r: 15, m: exoMat(BLACKHOLE_FRAG) },
+  hole: { r: 15, m: createExoMat('hole', exoU) },
   // 脈衝星：兩道傾斜於自轉軸的輻射束，視線與光束中心線的最近距離決定亮度
-  pulsar: { r: 64, m: exoMat(PULSAR_FRAG) },
+  pulsar: { r: 64, m: createExoMat('pulsar', exoU) },
   // 白矮星：殘骸環與拋出去的外殼（外殼的大小寫在 info 的 sh）；磁星：星震的火球與往外推的薄殼
-  dwarf: { r: 64, m: exoMat(DWARF_FRAG) },
-  magnetar: { r: 46, m: exoMat(MAGNETAR_FRAG) },
+  dwarf: { r: 64, m: createExoMat('dwarf', exoU) },
+  magnetar: { r: 46, m: createExoMat('magnetar', exoU) },
 };
 const exo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), EXO.hole.m);
 setStage(exo, -1, true);
@@ -595,26 +538,15 @@ sunGlow.renderOrder = sunGlow2.renderOrder = -1;
 /* 雙星之間的氣流：大的那顆被扯出一道火，繞著小的那顆轉進去 */
 const flow = new THREE.Mesh(
   new THREE.PlaneGeometry(1, 1, 120, 14),
-  new THREE.ShaderMaterial({
-    uniforms: {
-      ...starU,
-      uP: { value: new V3() },
-      uQ: { value: new V3() },
-      uN: { value: new V3(0, 1, 0) },
-      uRp: { value: 1 },
-      uRq: { value: 1 },
-      uCp: { value: new V3() },
-      uCq: { value: new V3() },
-    },
-    ...GLOW,
-    side: THREE.DoubleSide,
-    vertexShader: `${CZ}uniform vec3 uP,uQ,uN;uniform float uRp,uRq;varying vec2 vS;varying float vF;varying vec3 vO;
- vec3 path(float u){vec3 x=normalize(uQ-uP),y=cross(uN,x);vec3 a=uP+x*uRp*.80;float w=2.35+(max(u,.42)-.42)/.58*7.4,r=uRq*mix(1.95,1.03,smoothstep(.42,1.,u));if(u>.42)return uQ+(x*cos(w)-y*sin(w))*r;
-  vec3 b=uQ+(x*cos(2.35)-y*sin(2.35))*uRq*1.95,t=normalize(x*-sin(2.35)-y*cos(2.35)),c=b-t*distance(a,b)*.55;float s=clamp(u/.42,0.,1.);return mix(mix(a,c,s),mix(c,b,s),s);}
- void main(){float u=uv.x,g=uv.y*6.2831853;vec3 p=path(u),t=normalize(path(min(u+.004,1.))-path(max(u-.004,0.))),s=normalize(cross(t,uN));float r=mix(uRp*.40,uRq*.13,smoothstep(0.,.36,u));vec2 k=vec2(cos(g),sin(g));vec3 n=s*k.x+uN*k.y;p+=(s*k.x+uN*k.y*mix(1.,.5,smoothstep(.2,.6,u)))*r;
-  vS=vec2(u,uv.y);vO=vec3(u*9.,k*1.4);vF=abs(dot(n,normalize(uEye-p)));gl_Position=projectionMatrix*viewMatrix*vec4(cz(p),1.);}`,
-    fragmentShader: `precision highp float;varying vec2 vS;varying float vF;varying vec3 vO;uniform float uTime,uA;uniform vec3 uCp,uCq;${NOISE}void main(){float n=fbm(vec3(vO.x*1.3-uTime*.55,vO.yz*1.7),4),z=rdg(vec3(vO.x*.7-uTime*.35,vO.yz*3.6),4);float a=pow(vF,1.6)*smoothstep(.22,.72,n*.55+z*.55)*smoothstep(0.,.05,vS.x)*smoothstep(1.,.84,vS.x);
-  gl_FragColor=vec4(mix(pow(uCp,vec3(3.))*1.1,uCq*1.2,smoothstep(.15,.85,vS.x))*a*(1.+.9*vS.x)*uA,1.);}`,
+  createFlowMat({
+    ...starU,
+    uP: { value: new V3() },
+    uQ: { value: new V3() },
+    uN: { value: new V3(0, 1, 0) },
+    uRp: { value: 1 },
+    uRq: { value: 1 },
+    uCp: { value: new V3() },
+    uCq: { value: new V3() },
   }),
 );
 /* 磁星的磁力線：偶極場被越擰越緊，撐不住就斷開、放出耀斑，再從鬆的狀態重新開始 */
@@ -639,18 +571,7 @@ const coils = new THREE.Mesh(
     g.setAttribute('aL', new THREE.InstancedBufferAttribute(a, 4));
     return g;
   })(),
-  new THREE.ShaderMaterial({
-    uniforms: { ...starU, uR: { value: 8 }, uB1: { value: new THREE.Matrix3() }, uPxv: { value: 0.001 } },
-    ...GLOW,
-    side: THREE.DoubleSide,
-    vertexShader: `${CZ}attribute vec4 aL;uniform float uR,uTw,uFl,uTime,uPxv;uniform mat3 uB1;varying vec2 vS;varying float vK,vH;varying vec3 vC;
- vec3 line(float u){float L=aL.x,s0=asin(sqrt(1./L)),th=mix(s0,3.14159265-s0,u),s=sin(th),q=s*s,puff=1.+(.10*uTw+.22*uFl)*q*q,r=L*q*puff,f=aL.y+uTw*(aL.w<.5?1.25:aL.w<1.5?.85:.5)*cos(th)*(.8+.4*aL.z)+uFl*.30*sin(u*17.+aL.z*40.)*q;return uB1*vec3(cos(f)*s*r,cos(th)*r,sin(f)*s*r)*uR;}
- void main(){float u=clamp(uv.x,.001,.999);vec3 P=line(u),a=cz(line(max(u-.006,0.))),b=cz(line(min(u+.006,1.))),c=cz(P);vec4 A=viewMatrix*vec4(a,1.),B=viewMatrix*vec4(b,1.),C=viewMatrix*vec4(c,1.);if(C.z>-.05){gl_Position=vec4(2.,2.,2.,1.);return;}
-  vec2 t=B.xy/-B.z-A.xy/-A.z;t=length(t)>1e-7?normalize(t):vec2(1.,0.);float r0=uR*(.050+.055*aL.z)*(1.+1.2*uFl)/uUn*length(c-cameraPosition)/max(length((P-uEye)/uUn),1e-4),w=max(r0,-C.z*uPxv*1.6);C.xy+=vec2(-t.y,t.x)*(uv.y*2.-1.)*w*2.6;
-  vS=vec2(u,uv.y*2.-1.);vH=aL.z;vK=(aL.w<.5?1.:aL.w<1.5?.62:.34)*min(1.,r0/(-C.z*uPxv*1.6)*1.5+.25)*smoothstep(.15,1.2,-C.z)*min(1.,.012/max(w/-C.z,1e-6));vC=mix(vec3(.24,.92,.56),vec3(.75,1.25,.98),aL.z*.6);gl_Position=projectionMatrix*C;}`,
-    fragmentShader: `precision highp float;varying vec2 vS;varying float vK,vH;varying vec3 vC;uniform float uTime,uFl,uTw,uA;void main(){float y=vS.y*vS.y,g=exp(-y*26.)*1.25+exp(-y*4.2)*.22-.004,s=vH>.5?1.:-1.,p=fract(vS.x*1.5*s-uTime*(.22+.2*vH)+vH*7.),pl=exp(-p*7.)*smoothstep(0.,.05,p)*1.3+.30,ends=.55+.55*pow(abs(vS.x*2.-1.),4.);
-  vec3 c=mix(vC,vec3(2.3,.55,.50),clamp(uFl*.8+smoothstep(1.5,2.6,uTw)*.42,0.,1.));gl_FragColor=vec4(max(c*g*(pl*ends*(.75+.35*uTw)+uFl*.9)*vK*uA,0.),1.);}`,
-  }),
+  createCoilsMat({ ...starU, uR: { value: 8 }, uB1: { value: new THREE.Matrix3() }, uPxv: { value: 0.001 } }),
 );
 for (const m of [flow, coils]) {
   setStage(m, -1, true);
@@ -679,11 +600,7 @@ export const far = new (class {
   sun = new THREE.InstancedBufferAttribute(new Float32Array(SEATS * 3), 3);
   mesh = new THREE.InstancedMesh(
     new THREE.SphereGeometry(1, 64, 32).setAttribute('aSeat', this.seat),
-    new THREE.ShaderMaterial({
-      uniforms: this.u,
-      vertexShader: `attribute float aSeat;uniform vec4 uSun[12];varying vec2 vUv;varying vec3 vN,vV,vO;flat varying vec3 vS;flat varying int vK;void main(){vK=int(aSeat+.5);vUv=uv;vO=position;vN=normalize(mat3(instanceMatrix)*position);vS=normalize(uSun[vK].xyz*mat3(instanceMatrix));vec4 w=instanceMatrix*vec4(position,1.);vV=normalize(cameraPosition-w.xyz);gl_Position=projectionMatrix*viewMatrix*w;}`,
-      fragmentShader: FAR_PLANET_FRAG,
-    }),
+    createFarPlanetMat(this.u),
     SEATS,
   );
   ring = new THREE.InstancedMesh(

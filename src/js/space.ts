@@ -21,8 +21,6 @@ export const viewU = {
 };
 export const sunT = { value: 0 }, // 恆星自己的時間
   sunF = { value: 0 }; // 磁星耀斑的強度
-// 頂點著色器裡用的「先算離鏡頭多遠，再照同一條公式壓縮」，和 comp() 一致
-export const CZ = `uniform vec3 uEye;uniform float uUn;vec3 cz(vec3 p){p=(p-uEye)/uUn;float d=max(length(p),1e-4);return cameraPosition+p*((d<100.?d:200.-1e4/d)/d);}`;
 export const starU = {
   uEye: { value: new V3() },
   uUn: { value: 1 },

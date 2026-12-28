@@ -5,13 +5,13 @@
    - 位置 at 用恆星系座標（和 rig.pos 相同，雙精度），所以能從機體旁一路退到銀河外。
    離星球 60 個半徑以上時，眼前的星球改由遠方行星那一套來畫，和自由飛行遠離時相同。
    運鏡的數學在 src/sim/drone.ts，焦段與時間在 src/data/shots.ts。 */
-import SKY_BAKE_FRAG from '../shaders/sky-bake.frag';
+import { createPlateMat, createSkyBakeMat } from '../tsl/cosmos/sky';
 import * as THREE from './three';
 import { unwind } from './weapons';
 import * as Sim from '../sim/index';
 import { $, GFX, QUALITY, V3, clamp, sstep } from './core';
 import { game, pilot } from './state';
-import { NOLOOK, blit, camera, pass, post, renderer, scene } from './render';
+import { NOLOOK, blit, camera, post, renderer, scene } from './render';
 import { gpu } from './gpu';
 import { U, world } from './planet';
 import { viewU } from './space';
@@ -60,28 +60,17 @@ const plate = {
   make() {
     if (this.mesh) return;
     const v = () => ({ value: new V3() });
-    this.bake = pass(
-      SKY_BAKE_FRAG,
-      { uPos: v(), uW: { value: W2G }, uX: v(), uY: v(), uZ: v() },
-      { defines: { PLATE: 1 } },
-    );
+    this.bake = createSkyBakeMat({ uPos: v(), uW: { value: W2G }, uX: v(), uY: v(), uZ: v() }, true);
     this.mesh = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
-      new THREE.ShaderMaterial({
-        uniforms: {
-          t: { value: null },
-          uA: { value: 0 },
-          uS: { value: 1 },
-          uG: { value: 1 },
-          uX: v(),
-          uY: v(),
-          uZ: v(),
-        },
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        vertexShader: `uniform vec3 uX,uY,uZ;uniform float uS;varying vec2 q;void main(){q=position.xy;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*(uZ+(uX*q.x+uY*q.y)*uS),1.);gl_Position=p.xyww;}`,
-        fragmentShader: `uniform sampler2D t;uniform float uA,uG;varying vec2 q;void main(){vec2 e=smoothstep(vec2(1.),vec2(.8),abs(q));gl_FragColor=vec4(texture2D(t,q*.5+.5).rgb*uG,uA*e.x*e.y);}`,
+      createPlateMat({
+        t: { value: null },
+        uA: { value: 0 },
+        uS: { value: 1 },
+        uG: { value: 1 },
+        uX: v(),
+        uY: v(),
+        uZ: v(),
       }),
     );
     this.mesh.frustumCulled = false;

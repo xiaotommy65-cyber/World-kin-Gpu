@@ -4,7 +4,7 @@
 import * as THREE from './three';
 import * as Sim from '../sim/index';
 import { V3 } from './core';
-import { bake, mapRT, readRTBottomUp, renderer } from './render';
+import { bake, mapRT, readRTTopDown } from './render';
 import { crew, patience } from './crew';
 import { DW, DH, HW, HH } from '../sim/index';
 export { DW, DH, HW, HH }; // 純邏輯在 src/sim，不碰畫面
@@ -44,13 +44,29 @@ export class ScarField extends Sim.CraterField {
     this.clear();
   }
   // 讀回 GPU 烘焙的雜訊與人口密度，分條帶非同步讀回（WebGPURenderer 不支援同步 readRenderTargetPixels）
+  popGen = 0;
+  popAcc = 0;
+  popGoal = 0;
+  pending: Promise<any>[] = [];
+  async wait() {
+    while (this.pending.length) {
+      const list = this.pending.splice(0);
+      await Promise.allSettled(list);
+    }
+  }
   ask(p: any, s: any, n: any, er: any = null) {
+    if (s === 0) {
+      this.popGen++;
+      this.popAcc = 0;
+      this.popGoal = p.pop || 0;
+    }
+    const gen = this.popGen;
     const h = DH / n;
     this.rb ||= mapRT(DW, DH, false);
     this.buf ||= new Uint8Array(DW * h * 4);
     bake(this.rb, p, 3, s, n, 0, er, !!er);
-    const r: any = { s, n, b: null as Uint8Array | null, ok: false, p: null as Promise<any> | null };
-    r.p = readRTBottomUp(this.rb, 0, s * h, DW, h).then(
+    const r: any = { s, n, gen, b: null as Uint8Array | null, ok: false, taken: false, p: null as Promise<any> | null };
+    r.p = readRTTopDown(this.rb, 0, s * h, DW, h).then(
       (data: Uint8Array) => {
         r.b = data;
         r.ok = true;
@@ -59,21 +75,26 @@ export class ScarField extends Sim.CraterField {
         this.torn = true;
       },
     );
+    this.pending.push(r.p);
     return r;
   }
   take(r: any) {
     if (r.ok && r.b) {
       const sum = this.field(r.b, r.s, r.n);
       this.tell(r.s, r.n);
+      if (r.gen === this.popGen) this.popAcc += sum;
       return sum;
     }
-    // 同步快速完成路徑：等非同步回讀到位後自動補寫雜訊場與人口
-    r.p?.then(() => {
-      if (r.ok && r.b) {
-        this.field(r.b, r.s, r.n);
+    // 同步快速完成路徑：等非同步回讀到位後自動補寫雜訊場並校正 popK
+    const p2 = r.p?.then(() => {
+      if (r.ok && r.b && r.gen === this.popGen) {
+        const sum = this.field(r.b, r.s, r.n);
         this.tell(r.s, r.n);
+        this.popAcc += sum;
+        if (this.popGoal > 0 && this.popAcc > 0) this.popK = this.popGoal / this.popAcc;
       }
     });
+    if (p2) this.pending.push(p2);
     return 1;
   }
   // 把第 s 條雜訊圖交給背景執行緒。field 填的是從下往上數的第 s 條
@@ -115,10 +136,9 @@ const put=(i,x)=>postMessage([id,i,x],[x.buffer]);if(a.heat>0)put(-1,K.warm(a,A)
     L.t.needsUpdate = true;
   }
   override send(L: any, x0: number, x1: number, y0: number, y1: number) {
-    const b = this.box;
-    b.min.set(x0, y0);
-    b.max.set(x1 + 1, y1 + 1);
-    renderer.copyTextureToTexture(L.src, L.t, b, b.min);
+    // WebGPURenderer 的 copyTextureToTexture 屬於 GPU-to-GPU 複製，不可用未上傳的 L.src 當來源；
+    // L.t 與 L.d 共用同一份 CPU 像素緩衝，直接標記 needsUpdate 透過 writeTexture / texSubImage2D 上傳
+    L.t.needsUpdate = true;
     this.sent += (x1 - x0 + 1) * (y1 - y0 + 1) * 4;
   }
 }

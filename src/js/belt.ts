@@ -7,9 +7,9 @@ import * as THREE from './three';
 import * as Sim from '../sim/index';
 import { GFX, QUALITY, TAU, V3, clamp, lerp, mix32, prng, rnd, rvec, sstep } from './core';
 import { game } from './state';
-import { NOISE, RAMP } from './glsl';
-import { GLOW, SUN, scene, setStage } from './render';
-import { CZ, quadGeo, starU, sunLight, sunT, viewU } from './space';
+import { SUN, scene, setStage } from './render';
+import { quadGeo, starU, sunLight, sunT, viewU } from './space';
+import { createBeltFarMat, createBeltRockMat } from '../tsl/cosmos/objects';
 import { K, fx, parts } from './fx';
 import { comp, rig, systemOf, univ } from './universe';
 import { laser, ship } from './ship';
@@ -17,16 +17,6 @@ import { sfx } from './sound';
 import { input, ray } from './input';
 import { foes } from './foes';
 
-const ROCKF = `precision highp float;varying vec3 vO,vW;varying float vS,vE;uniform vec3 uSunW,uSunC;uniform float uTime;${NOISE}${RAMP}
-float pit(vec3 p){vec3 i=floor(p),f=p-i;float h=0.;for(int a=0;a<=1;a++)for(int b=0;b<=1;b++)for(int c=0;c<=1;c++){vec3 g=vec3(a,b,c),k=h33(i+g+vS);float R=.20+.42*k.y*k.y,d=length(g+(k-.5)*.5-f)/R;h+=d<1.?(d*d-1.)*R*.8+.22*R*smoothstep(.6,1.,d):.22*R*exp((1.-d)*5.);}return h;}
-float hgt(vec3 o){vec3 q=o+vS*7.;return pit(q*1.7)*.34+pit(q*4.3)*.13+(fbm(q*2.1,4)-.5)*.22+(vn(q*19.)*.6+vn(q*47.)*.4-.5)*.032;}
-void main(){vec3 fx=dFdx(vW),fy=dFdy(vW),n=normalize(cross(fx,fy)),v=normalize(cameraPosition-vW);if(dot(n,v)<0.)n=-n;float gl=dot(n,uSunW);float D=length(cameraPosition-vW);
- vec3 q=vO+vS*7.;float a=fbm(q*2.1,4),b=vn(q*19.)*.6+vn(q*47.)*.4,h=hgt(vO);
- vec3 r1=cross(fy,n),r2=cross(n,fx);float det=dot(fx,r1);vec3 gr=sign(det)*((hgt(vO+dFdx(vO))-h)*r1+(hgt(vO+dFdy(vO))-h)*r2);float ln=length(gr);float lim=abs(det)*1.6;if(ln>lim)gr*=lim/ln;n=normalize(abs(det)*n-gr*vE);
- // 三種石頭：含碳的深灰、含鐵的紅褐、帶冰的灰白
- vec3 c=vS<.5?mix(vec3(.075,.070,.066),vec3(.16,.145,.13),a):vS<.86?mix(vec3(.15,.085,.055),vec3(.27,.18,.125),a):mix(vec3(.17,.185,.20),vec3(.33,.36,.385),smoothstep(.35,.7,a));c*=.62+.75*b;c*=1.+clamp(h*1.5,-.45,.5);
- float nd=max(dot(n,uSunW),0.)*smoothstep(-.12,.38,gl),sp=pow(max(dot(normalize(uSunW+v),n),0.),24.)*(vS<.5?.05:vS<.86?.10:.26);
- vec3 l=c*(uSunC*nd*2.15+vec3(.026,.030,.040)*(1.4+n.y)+uSunC*.030*max(dot(n,v),0.))+uSunC*sp*nd;gl_FragColor=vec4(l,1.);}`;
 const ORIGIN = new V3(); // 太空裡鏡頭就是原點
 export const belt = new (class {
   declare low: boolean;
@@ -73,11 +63,7 @@ export const belt = new (class {
     this.at = new V3();
     this.s = new V3();
     this.in = false;
-    const mat = new THREE.ShaderMaterial({
-      uniforms: { uSunW: { value: SUN }, uSunC: sunLight, uTime: sunT },
-      vertexShader: `attribute float aS;varying vec3 vO,vW;varying float vS,vE;${NOISE}void main(){vec3 p=position,o=vec3(aS*61.,aS*17.,aS*37.);float r=min(1.,.64+.60*fbm(p*1.05+o,3)-.12*smoothstep(.62,.8,vn(p*1.7-o)));p*=r;vO=p;vS=aS;vE=length(mat3(instanceMatrix)[0]);vec4 w=modelMatrix*instanceMatrix*vec4(p,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-      fragmentShader: ROCKF,
-    });
+    const mat = createBeltRockMat({ uSunW: { value: SUN }, uSunC: sunLight, uTime: sunT });
     // 兩種細緻度：畫面上夠大的用細的網格，其餘用粗的
     this.lod = (
       this.low
@@ -118,17 +104,7 @@ export const belt = new (class {
       uC: sunLight,
       uK: { value: 1 },
     };
-    this.far = new THREE.Mesh(
-      f,
-      new THREE.ShaderMaterial({
-        uniforms: this.fu,
-        ...GLOW,
-        vertexShader: `${CZ}attribute vec4 aA;uniform vec4 uB;uniform vec2 uRes;uniform float uPx,uK,uTime;uniform vec3 uC;varying vec2 q;varying vec3 vC;
-   void main(){q=position.xy;float a=aA.x+uB.w,R=uB.x*(1.+aA.y*uB.y);vec3 P=vec3(cos(a)*R,aA.z*uB.z,-sin(a)*R),e=P-uEye;float d=length(e),big=aA.w*aA.w*aA.w*aA.w,s=(.95+1.5*big)*uPx;vec4 c=projectionMatrix*viewMatrix*vec4(cz(P),1.);if(c.w<.05){gl_Position=vec4(2.,2.,2.,1.);return;}
-    c.xy+=position.xy*s/uRes*2.*c.w*.5;gl_Position=c;float ph=.45+.55*max(dot(normalize(P),e/d),0.),tw=.75+.25*sin(uTime*(.5+aA.w*2.)+aA.x*40.);vC=uC*vec3(.95,.86,.74)*ph*tw*(.34+1.7*big)*uK*smoothstep(30.,400.,d)*clamp(uB.x*.35/d,.42,1.);}`,
-        fragmentShader: `varying vec2 q;varying vec3 vC;void main(){float r=dot(q,q);if(r>1.)discard;gl_FragColor=vec4(vC*(1.-r),1.);}`,
-      }),
-    );
+    this.far = new THREE.Mesh(f, createBeltFarMat(this.fu));
     setStage(this.far, -1, true);
   }
   // 哪些恆星系有小行星帶：母星系固定有，其他由獨立雜湊決定，只放在夠寬的行星間隙

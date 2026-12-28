@@ -256,13 +256,27 @@ async function captureRun({ distDir, backend, scenes, width = 640, height = 360,
     r.abort();
   });
 
-  await page.addInitScript(freeze);
+  // 保留 Three.js WebGL2 _clientWaitAsync 的 rAF 輪詢（test），避免 readRenderTargetPixelsAsync 被凍結卡住
+  await page.addInitScript(() => {
+    let s = 1234567, vt = 0, n = 0;
+    Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const raf = requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = f => {
+      if (f && String(f).includes('clientWaitSync')) return raf(f);
+      return raf(() => {
+        let up = false;
+        try { up = !!window.WORLDKILN; } catch {}
+        if (up && ++n > 3) { window.parked = true; return; }
+        f((vt += 1000 / 60));
+      });
+    };
+  });
 
   const backendParam = backend === 'webgl' ? '&backend=webgl' : '';
   const query = `?q=mid&wear=0&foes=0&start=0&cine=0&hush=0&dawn=0${backendParam}${extraQuery}`;
   await page.goto(`http://localhost:${port}/${query}`);
-  await page.waitForFunction(() => window.WORLDKILN?.game?.mode === 'play', null, { timeout: 30000 });
-  await page.waitForFunction(() => window.parked, null, { polling: 50, timeout: 30000 });
+  await page.waitForFunction(() => window.WORLDKILN?.game?.mode === 'play', null, { timeout: 60000 });
+  await page.waitForFunction(() => window.parked, null, { polling: 50, timeout: 60000 });
 
   const backendInfo = await page.evaluate(() => {
     const r = window.WORLDKILN.renderer;
@@ -310,9 +324,20 @@ async function captureRun({ distDir, backend, scenes, width = 640, height = 360,
       await page.evaluate(setup, [id, false]);
     }
 
-    // 主動繪製兩幀讓自動曝光、RenderPipeline 與畫面完全穩定
+    // 等非同步 GPU 回讀（scars 人口分布）到位，若期間有新回讀則重建城市並更新畫面
     await page.evaluate(async () => {
       const W = window.WORLDKILN;
+      const hadPending = (W.scars?.pending?.length || 0) > 0;
+      if (W.scars?.wait) await Promise.race([W.scars.wait(), new Promise(r => setTimeout(r, 2000))]);
+      if (W.univ?.focus) {
+        if (W.city && (hadPending || !W.city.town)) {
+          const g = W.city.build(W.univ.focus);
+          while (!g.next().done) {}
+          W.city.born = -99;
+        }
+        W.city?.gather?.(W.shakeCam);
+      }
+      W.hud?.tick?.(0);
       W.post.fresh = true;
       await W.post.render(W.world.parent, W.shakeCam, 0);
       await W.post.render(W.world.parent, W.shakeCam, 0);

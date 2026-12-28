@@ -13,7 +13,7 @@ const LOOK = 'render core exotic'; // 改到外觀一定要跑的三段
 export const KIN = { render: 'ultra skins fine stills vistas', core: 'pace', lean: 'full', collapse: 'swarm', files: 'sounds', react: 'burn', exodus: 'trail', save: 'wipe', mend: 'lost', tuner: 'bench' };
 const js = {
   // 底層：誰都會用到，壞了到處都壞
-  'core state space three main wire bus glsl range pool spring': ALL,
+  'core state space three tsl main wire bus glsl range pool spring': ALL,
   render: LOOK + ' lean photo',
   wear: LOOK + ' wear lean photo universe',
   'planet scars': LOOK + ' weapons collapse lean mend',
@@ -181,6 +181,7 @@ add(shaders, f => ['frag', 'vert', 'glsl'].map(e => `src/shaders/${f}.${e}`));
 // 其餘檔案：由上往下，先符合的算數
 const RULES = [
   [/^src\/.*\.d\.ts$|^src\/sim\/tsconfig\.json$|^tsconfig\.json$/, NONE], // 只影響型別檢查
+  [/^src\/tsl\//, LOOK + ' photo'],
   [/^src\/[\w-]*phone[\w-]*\.css$/, 'hush phone touch thumbs menu fit'],
   [/^src\/guide\.css$/, 'guide feel'],
   [/^src\/.*\.css$/, 'hush touch phone menu weapons photo fit'],

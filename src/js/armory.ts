@@ -4426,7 +4426,7 @@ export const armory = {
       const m = new THREE.Mesh(qg, mat);
       m.frustumCulled = false;
       qs.add(m);
-      return { scene, hold, cam, qs, qc: new THREE.Camera(), mat };
+      return { scene, hold, cam, qs, qc: new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1), mat };
     })());
     // 保存渲染器狀態
     const rt = r.getRenderTarget(),
@@ -4504,26 +4504,39 @@ export const armory = {
     U.uP.value = px;
     r.setRenderTarget(B);
     r.render(st.qs, st.qc);
-    const buf = new Uint8Array(px * px * 4);
-    r.readRenderTargetPixels(B, 0, 0, px, px, buf);
-    // 還原
+    // 還原場景與渲染目標（先取得非同步讀回 Promise，WebGPU 與 WebGL2 皆適用）
+    const readP = r.readRenderTargetPixelsAsync(B, 0, 0, px, px);
     g.add(root);
     root.position.copy(keep.p);
     root.quaternion.copy(keep.q);
     g.updateMatrixWorld(true);
     U.t.value = null;
     A.dispose();
-    B.dispose();
     this.tick(T);
     r.setRenderTarget(rt, fc, ml);
     r.setClearColor(cc, ca);
     r.autoClear = ac;
     const cv = document.createElement('canvas');
     cv.width = cv.height = px;
-    const x = cv.getContext('2d')!,
-      im = x.createImageData(px, px);
-    for (let y = 0; y < px; y++) im.data.set(buf.subarray((px - 1 - y) * px * 4, (px - y) * px * 4), y * px * 4);
-    x.putImageData(im, 0, 0);
+    const fill = readP.then((raw: any) => {
+      const buf = raw instanceof Uint8Array ? raw : new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
+      const x = cv.getContext('2d')!,
+        im = x.createImageData(px, px);
+      const flipY = !(r as any).backend?.isWebGPUBackend;
+      for (let y = 0; y < px; y++) {
+        const sy = flipY ? px - 1 - y : y;
+        im.data.set(buf.subarray(sy * px * 4, (sy + 1) * px * 4), y * px * 4);
+      }
+      x.putImageData(im, 0, 0);
+      B.dispose();
+      return cv;
+    });
+    (cv as any)._ready = fill;
     return (this.thumbs[key] = cv);
+  },
+  async thumbAsync(id: any, px = 128, r: any) {
+    const cv = this.thumb(id, px, r);
+    if ((cv as any)._ready) await (cv as any)._ready;
+    return cv;
   },
 };

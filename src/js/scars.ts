@@ -4,7 +4,7 @@
 import * as THREE from './three';
 import * as Sim from '../sim/index';
 import { V3 } from './core';
-import { bake, mapRT, renderer } from './render';
+import { bake, mapRT, readRTBottomUp, renderer } from './render';
 import { crew, patience } from './crew';
 import { DW, DH, HW, HH } from '../sim/index';
 export { DW, DH, HW, HH }; // 純邏輯在 src/sim，不碰畫面
@@ -43,29 +43,38 @@ export class ScarField extends Sim.CraterField {
     }
     this.clear();
   }
-  // 讀回 GPU 烘焙的雜訊與人口密度，分條帶做。ask 先請顯示卡準備，不停下來等；ok 變成 true 之後用 take 收下
+  // 讀回 GPU 烘焙的雜訊與人口密度，分條帶非同步讀回（WebGPURenderer 不支援同步 readRenderTargetPixels）
   ask(p: any, s: any, n: any, er: any = null) {
     const h = DH / n;
     this.rb ||= mapRT(DW, DH, false);
     this.buf ||= new Uint8Array(DW * h * 4);
     bake(this.rb, p, 3, s, n, 0, er, !!er);
-    const r = { s, n, b: this.buf, ok: false };
-    if (!this.rush)
-      renderer.readRenderTargetPixelsAsync(this.rb, 0, s * h, DW, h, r.b).then(
-        () => (r.ok = true),
-        () => {}, // 顯示卡中斷：由 take 當場讀
-      );
+    const r: any = { s, n, b: null as Uint8Array | null, ok: false, p: null as Promise<any> | null };
+    r.p = readRTBottomUp(this.rb, 0, s * h, DW, h).then(
+      (data: Uint8Array) => {
+        r.b = data;
+        r.ok = true;
+      },
+      () => {
+        this.torn = true;
+      },
+    );
     return r;
   }
   take(r: any) {
-    const h = DH / r.n;
-    // 還沒好就當場讀。先前那次之後可能還會寫進舊的緩衝，所以換一塊新的
-    if (!r.ok)
-      renderer.readRenderTargetPixels(this.rb, 0, r.s * h, DW, h, (r.b = this.buf = new Uint8Array(DW * h * 4)));
-    if (renderer.getContext().isContextLost()) this.torn = true;
-    const sum = this.field(r.b, r.s, r.n);
-    this.tell(r.s, r.n);
-    return sum;
+    if (r.ok && r.b) {
+      const sum = this.field(r.b, r.s, r.n);
+      this.tell(r.s, r.n);
+      return sum;
+    }
+    // 同步快速完成路徑：等非同步回讀到位後自動補寫雜訊場與人口
+    r.p?.then(() => {
+      if (r.ok && r.b) {
+        this.field(r.b, r.s, r.n);
+        this.tell(r.s, r.n);
+      }
+    });
+    return 1;
   }
   // 把第 s 條雜訊圖交給背景執行緒。field 填的是從下往上數的第 s 條
   tell(s: number, n: number) {

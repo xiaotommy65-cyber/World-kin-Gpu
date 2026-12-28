@@ -120,7 +120,7 @@ export const helm = new (class {
   private _q = new THREE.Quaternion();
   private _m = new THREE.Matrix4();
   private mem = new Map<any, string>();
-  private cam = new THREE.Camera();
+  private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1);
   private sc = new THREE.Scene();
   private v4 = () => Array.from({ length: N }, () => new THREE.Vector4());
   u = {

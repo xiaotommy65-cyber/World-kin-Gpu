@@ -1,7 +1,7 @@
 /* ───────────── HUD ───────────── */
 import { $, CALM, PI, TAU, clamp } from './core';
 import { game } from './state';
-import { renderer } from './render';
+import { readRTBottomUp } from './render';
 import { store } from './store';
 import { far, info, univ } from './universe';
 import { ship } from './ship';
@@ -124,7 +124,7 @@ export const hud: HudShape = {
     if (!c) return;
     const W = 512,
       H = 256,
-      rd = (rt: any) => renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H, new Uint8Array(W * H * 4)),
+      rd = (rt: any) => readRTBottomUp(rt, 0, 0, W, H, P.seat || 0),
       got = await Promise.all([rd(far.a), rd(far.b)]).catch(() => null);
     if (!got || P.btn?.firstChild !== c) return; // 顯示卡中斷，或已經離開這個恆星系
     const [a, b] = got,

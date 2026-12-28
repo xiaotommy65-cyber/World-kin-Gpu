@@ -12,6 +12,7 @@ import * as Sim from '../sim/index';
 import { $, GFX, QUALITY, V3, clamp, sstep } from './core';
 import { game, pilot } from './state';
 import { NOLOOK, blit, camera, pass, post, renderer, scene } from './render';
+import { gpu } from './gpu';
 import { U, world } from './planet';
 import { viewU } from './space';
 import { fx } from './fx';
@@ -745,7 +746,7 @@ export const drone = {
     this.snap = null;
     const [x, y, w, h] = this.on ? this.crop() : [0, 0, innerWidth, innerHeight],
       v = cam.view?.enabled ? { ...cam.view } : null, // 遊戲鏡頭可能為了讓開介面平移過，照片保持一樣的構圖
-      long = Math.min(GFX === QUALITY.low ? 1920 : 2560, renderer.capabilities.maxTextureSize),
+      long = Math.min(GFX === QUALITY.low ? 1920 : 2560, gpu.maxTextureSize()),
       k = long / Math.max(w, h),
       W = Math.round(w * k),
       H = Math.round(h * k),

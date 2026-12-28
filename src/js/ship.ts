@@ -294,7 +294,7 @@ export const ship = new (class {
         );
       m.frustumCulled = false;
       sc.add(m);
-      return { rt, sc, m: m.material, cam: new THREE.Camera(), x: new V3(), y: new V3(), z: new V3() };
+      return { rt, sc, m: m.material, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1), x: new V3(), y: new V3(), z: new V3() };
     })());
     const z = S.z.copy(SUN).applyQuaternion(this._q.copy(this.g.quaternion).invert()).normalize(),
       x = S.x

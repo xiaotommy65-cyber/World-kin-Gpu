@@ -11,7 +11,6 @@ import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { slim } from './slim-three.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const DIST = path.join(ROOT, 'dist');
@@ -74,14 +73,8 @@ const plugin = (raw, files) => ({
       return { contents: `${head}export default \`${(raw ? text : squeeze(text)).replace(/\\/g, '\\\\')}\`;`, loader: 'js', resolveDir: path.dirname(a.path) };
     });
     b.onLoad({ filter: /src[\\/]js[\\/]files\.ts$/ }, () => ({ contents: `export const FILES=${JSON.stringify(Object.fromEntries([...files].map(([k, v]) => [k, v.to])))};`, loader: 'js' }));
-    // GLTFLoader 自己帶一份它要用的 Three.js 零件：併進主要那份的話，每個玩家開場都要多下載，而多半用不到
-    b.onResolve({ filter: /^three$/ }, a => (/[\\/]jsm[\\/](loaders|utils)[\\/]/.test(a.importer) ? { path: path.join(ROOT, 'node_modules/three/build/three.core.js'), suffix: '?gltf' } : undefined));
-    // Three.js 自成一塊，只含用到的名稱：遊戲更新時玩家不必重新下載它
-    b.onLoad({ filter: /src[\\/]js[\\/]three\.ts$/ }, () => {
-      const code = list('js', /\.ts$/).map(read).join('\n'), names = [...new Set([...code.matchAll(/\bTHREE\.([A-Z]\w*)/g)].map(m => m[1]))].filter(n => n !== 'OrbitControls').sort();
-      return { contents: `export {${names}} from 'three';export {OrbitControls} from 'three/addons/controls/OrbitControls.js';`, loader: 'js', resolveDir: path.join(SRC, 'js') };
-    });
-    b.onLoad({ filter: /three\.module\.js$/ }, a => ({ contents: slim(fs.readFileSync(a.path, 'utf8')).js, loader: 'js' }));
+    // 確保 addons（OrbitControls、GLTFLoader 等）與主程式共用同一份 three.webgpu / three.core
+    b.onResolve({ filter: /^three$/ }, a => (/[\\/]jsm[\\/](loaders|utils|controls)[\\/]/.test(a.importer) ? { path: path.join(ROOT, 'node_modules/three/build/three.webgpu.js') } : undefined));
   },
 });
 
@@ -185,11 +178,11 @@ export async function build(dir = DIST, { raw = false, sfx = path.join(ROOT, 'sf
   put('index.html', html.replace('content="@version"', `content="${version}"`)); // 頁面靠它認出自己是不是最新的那一版
   put('sw.js', read('pwa/sw.js').replace("'@version'", `'${version}'`).replace("['@hashed']", JSON.stringify(hashed)).replace("['@files']", JSON.stringify(plain)).replace("['@models']", JSON.stringify(shapes)).replace("['@sounds']", JSON.stringify(sounds)));
 
-  const size = f => files.get(name(f)).length, sum = L => L.reduce((n, f) => n + size(f), 0), three = [...all].find(f => Object.keys(out[f].inputs).some(i => i.endsWith('three.core.js')));
+  const size = f => files.get(name(f)).length, sum = L => L.reduce((n, f) => n + size(f), 0), three = [...all].find(f => Object.keys(out[f].inputs).some(i => /three\.(webgpu|core)\.js/.test(i)));
   return {
     遊戲程式: sum(first.filter(f => f.endsWith('.js') && f !== three)),
     用到才載: sum([...all].filter(f => !first.includes(f))),
-    'Three.js': size(three),
+    'Three.js': three ? size(three) : 0,
     ...(shapes.length ? { 模型: [...extra].filter(([k]) => k.startsWith('models/')).reduce((n, [, v]) => n + v.b.length, 0) } : {}),
     字型: sum(fonts),
     樣式: size(css),

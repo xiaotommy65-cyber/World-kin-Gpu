@@ -112,7 +112,7 @@ export const bench = {
     const t0 = performance.now();
     for (let i = 0; i < 240 && !gpu.full; i++) {
       lab.say(
-        `正在準備著色器（${renderer.info.programs!.length} 支，${Math.round(i / 2)} 秒）。第一次會比較久，請不要切到別的程式。`,
+        `正在準備著色器（${(renderer.info as any).programs?.length || 0} 支，${Math.round(i / 2)} 秒）。第一次會比較久，請不要切到別的程式。`,
       );
       await new Promise(r => setTimeout(r, 500));
     }
@@ -149,8 +149,8 @@ export const bench = {
     return a.reduce((n, f) => n + f[2], 0) / a.length;
   },
   stock() {
-    const { memory: m, programs: p } = renderer.info;
-    return { geo: m.geometries, tex: m.textures, prog: p!.length };
+    const { memory: m } = renderer.info;
+    return { geo: m.geometries, tex: m.textures, prog: (renderer.info as any).programs?.length || 0 };
   },
   next(p: string) {
     this.ph = p;
@@ -170,7 +170,7 @@ export const bench = {
     // 實測的最後一次會算進下一幀，那不是卡頓，記在實測頭上
     const ph = this.was.endsWith('實測') ? this.was : this.ph;
     this.was = this.ph;
-    this.f.push([ph, ms, c, this.all, renderer.info.render.calls, renderer.info.programs!.length, W]);
+    this.f.push([ph, ms, c, this.all, renderer.info.render.calls, (renderer.info as any).programs?.length || 0, W]);
     renderer.info.reset();
     if (!this.ph.endsWith('實測')) this.play += ms / 1000; // 慢的機器光是實測就要好幾分鐘，不算進時限
     if (this.play > 240) return this.end('測試超時，已取消');
@@ -283,13 +283,11 @@ export const bench = {
       return tuner.say(err);
     }
     const F = this.f.slice(1).filter((f: any) => !f[0].endsWith('實測')),
-      gl = renderer.getContext(),
-      x = gl.getExtension('WEBGL_debug_renderer_info'),
       s = renderer.getDrawingBufferSize(new THREE.Vector2()),
       r = post.rt,
       out = [
         '星窯效能報告',
-        `顯示卡：${gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)}`,
+        `顯示卡：${gpu.backendName}`,
         `瀏覽器：${navigator.userAgent}`,
         `裝置：${navigator.hardwareConcurrency || '?'} 核心，記憶體 ${(navigator as any).deviceMemory || '?'} GB 以上，螢幕 ${innerWidth}×${innerHeight}（${devicePixelRatio} 倍）`,
         `解析度：內部 ${r.width}×${r.height}，螢幕 ${s.x}×${s.y}，畫質${GFX.name}，倍率 ${this.s0.toFixed(2)} → ${scale.toFixed(2)}`,

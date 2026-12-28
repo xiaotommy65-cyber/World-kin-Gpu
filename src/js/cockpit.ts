@@ -6,6 +6,7 @@
 import { loft } from './facet';
 import { BONES } from './bones';
 import * as THREE from './three';
+import { TSL } from './tsl';
 import { CALM, PI, TUNE, V3, clamp, lerp, sstep } from './core';
 import { game } from './state';
 import { spring, sprung } from './spring';
@@ -95,17 +96,16 @@ export const cockpit = new (class {
       vertexShader: vert,
       fragmentShader: COCKPIT_F,
     });
-    // 同一個形狀，只寫深度：先畫它，被窗框和操控台擋住的地方就不必畫外面的世界
-    this.mask = new THREE.Mesh(
-      new THREE.BufferGeometry(),
-      new THREE.ShaderMaterial({
-        uniforms: this.u,
-        side: THREE.DoubleSide,
-        colorWrite: false,
-        vertexShader: vert,
-        fragmentShader: `void main(){gl_FragColor=vec4(0.);}`,
-      }),
-    );
+    // 同一個形狀，只寫深度（以 TSL depthNode = 0.0 壓在最前面，取代原生 gl.depthRange）
+    const maskMat = new THREE.NodeMaterial() as any;
+    maskMat.side = THREE.DoubleSide;
+    maskMat.colorWrite = false;
+    maskMat.depthTest = false;
+    maskMat.depthWrite = true;
+    maskMat.depthNode = TSL.float(0.0);
+    maskMat.fragmentNode = TSL.vec4(0, 0, 0, 0);
+    maskMat.uniforms = this.u;
+    this.mask = new THREE.Mesh(new THREE.BufferGeometry(), maskMat);
     this.mask.frustumCulled = this.mask.matrixAutoUpdate = false;
     // 機體：同一份頂點與骨頭，陽光改用鏡頭座標；看不到的骨頭收到裁切範圍外
     const src = ship.hull.material;
@@ -758,10 +758,8 @@ export const cockpit = new (class {
     this.mask.matrixWorld.copy(g.matrixWorld);
     this.mask.matrixWorldAutoUpdate = false;
     if (hel) return; // 頭盔幾乎不擋視線，不值得先佔深度
-    const gl = renderer.getContext();
-    gl.depthRange(0, 0); // 全部壓在最前面
+    // depthNode = 0.0 已在 TSL 階段壓在最近深度面，無需呼叫 gl.depthRange
     renderer.render(this.mask, this.cam);
-    gl.depthRange(0, 1);
   }
   // 疊在主畫面上
   draw() {

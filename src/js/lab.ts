@@ -9,22 +9,18 @@ import { air, atmo, clouds, globe, skins } from './planet';
 import { ship } from './ship';
 import { resize, scale } from './loop';
 
-const px = new Uint8Array(4);
 let full = false; // 連遊戲中每一格另外要準備的（機體影子、大氣表）一起量
-// 畫 n 次的平均毫秒數
+// 畫 n 次的平均毫秒數（移除原生 gl.readPixels，支援 WebGPU 與 WebGL2）
 function shoot(n: number) {
-  const gl = renderer.getContext(),
-    go = (k: number) => {
-      while (k--) {
-        if (full) {
-          air.update();
-          ship.shade();
-        }
-        post.render(scene, shakeCam, 0);
+  const go = (k: number) => {
+    while (k--) {
+      if (full) {
+        air.update();
+        ship.shade();
       }
-      renderer.setRenderTarget(null);
-      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    };
+      post.render(scene, shakeCam, 0);
+    }
+  };
   go(1);
   const t = performance.now();
   go(n);

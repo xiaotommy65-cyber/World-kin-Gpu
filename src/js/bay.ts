@@ -20,12 +20,16 @@ export const bay = {
   img: new Map<string, string>(),
   src(id: string) {
     if (!late.armory.now) this.load().catch(() => {});
-    return lateSrc('arm', id, late.armory.now && this.thumb(id));
+    return lateSrc('arm', id, this.img.get(id));
   },
-  thumb(id: string) {
+  async thumb(id: string) {
     let s = this.img.get(id);
-    if (!s) this.img.set(id, (s = late.armory.now!.armory.thumb(id, 128, renderer).toDataURL() as string));
-    return s;
+    if (!s && late.armory.now) {
+      const cv = await late.armory.now.armory.thumbAsync(id, 128, renderer);
+      s = cv.toDataURL() as string;
+      this.img.set(id, s);
+    }
+    return s || '';
   },
   async load() {
     const { armory } = await late.armory.load();

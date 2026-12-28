@@ -84,11 +84,14 @@ const EMPTY = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAI
 export const lateSrc = (kind: string, id: string, src: string | undefined) =>
   src ? `src="${src}"` : `src="${EMPTY}" data-late="${kind}:${id}"`;
 /** 補上留白的圖片，一格畫面補一張 */
-export const lateFill = async (kind: string, make: (id: string) => string) => {
+export const lateFill = async (kind: string, make: (id: string) => string | Promise<string>) => {
   for (const e of document.querySelectorAll<HTMLImageElement>(`img[data-late^="${kind}:"]`)) {
     if (!e.isConnected || !e.dataset.late) continue;
-    e.src = make(e.dataset.late.slice(kind.length + 1));
-    delete e.dataset.late;
+    const src = await make(e.dataset.late.slice(kind.length + 1));
+    if (src) {
+      e.src = src;
+      delete e.dataset.late;
+    }
     await new Promise(r => setTimeout(r));
   }
 };

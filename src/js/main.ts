@@ -101,7 +101,9 @@ import { tracks } from './tracks';
 import { wear } from './wear';
 import { gyro } from './gyro';
 
-BOOT.to(0.62, '正在讀取存檔…');
+BOOT.to(0.62, '正在準備畫面…');
+await renderer.init();
+BOOT.to(0.64, '正在讀取存檔…');
 ship.init();
 cockpit.init();
 helm.init();

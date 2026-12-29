@@ -5,6 +5,7 @@ import { game } from './state';
 import { NL, NW } from './glsl';
 import { SUN, fxTex, scene, setStage, post } from './render';
 import { U, world } from './planet';
+import { aaa, aaaCfg, aaaU } from './aaa';
 import { late } from './late';
 import { createParticleMat, createRockMat } from '../tsl/combat/vfx';
 
@@ -276,6 +277,8 @@ interface FxShape {
   ca: number;
   waves: any;
   lights: any;
+  xLights: any;
+  xLi: number;
   wi: number;
   li: number;
   wave(n: any, a1: any): void;
@@ -302,6 +305,8 @@ export const fx: FxShape = {
   ca: 0,
   waves: Array.from({ length: NW }, () => ({ t: 9, d: 1 })),
   lights: Array.from({ length: NL }, () => ({ t: 9, d: 1 })),
+  xLights: Array.from({ length: 24 }, () => ({ t: 9, d: 1, c: [0, 0, 0] })),
+  xLi: 0,
   wi: 0,
   li: 1,
   wave(n, { d = 1.2, max = 0.6, w = 0.05, c = [2, 1.2, 0.6], delay = 0 }) {
@@ -313,6 +318,12 @@ export const fx: FxShape = {
     this.li = (this.li % (NL - 1)) + 1;
     Object.assign(this.lights[this.li], { t: 0, d, c });
     U.uLA.value[this.li].set(n.x * (1 + h), n.y * (1 + h), n.z * (1 + h), f);
+    if (aaa.on && aaaCfg.xLights > 0) {
+      const cap = Math.min(24, aaaCfg.xLights);
+      const i = (this.xLi = (this.xLi + 1) % cap);
+      Object.assign(this.xLights[i], { t: 0, d: Math.max(d, 0.35), c });
+      aaaU.uXLA.value[i].set(n.x * (1 + h), n.y * (1 + h), n.z * (1 + h), f);
+    }
   },
   punch(shake, stop = 0, flash = 0, c = [1, 0.85, 0.65]) {
     this.shake = Math.min(1.7, this.shake + shake);
@@ -354,6 +365,24 @@ export const fx: FxShape = {
       const f = Math.pow(1 - o.t / o.d, 2);
       b.set(o.c[0] * f, o.c[1] * f, o.c[2] * f);
     }
+    // Phase 2E #2：更新 24 盞擴充動態戰場點光（靜默期自動歸零，0 著色器負擔）
+    let xTop = 0;
+    if (aaa.on && aaaCfg.xLights > 0) {
+      const cap = Math.min(24, aaaCfg.xLights);
+      for (let i = 0; i < cap; i++) {
+        const o = this.xLights[i],
+          b = aaaU.uXLB.value[i];
+        o.t += dt;
+        if (o.t >= o.d) {
+          b.set(0, 0, 0);
+          continue;
+        }
+        const f = Math.pow(1 - o.t / o.d, 2);
+        b.set(o.c[0] * f, o.c[1] * f, o.c[2] * f);
+        xTop = i + 1;
+      }
+    }
+    aaaU.uXLCount.value = xTop;
     this.nova = Math.max(0, (this.nova || 0) - rd * 0.55);
     this.flash.multiplyScalar(Math.exp(-rd * lerp(8.5, 2.2, this.nova)));
     this.shake = Math.max(0, this.shake - rd * (1.1 + this.shake * 0.9));
@@ -456,8 +485,16 @@ export function burst(
       col[1] * 1.15,
       col[2] * 1.15,
     );
-  // D5 WebGPU Compute 物理轟炸火雨疊加（僅於 WebGPU AAA 啟用，不更動原版粒子與模擬）
+  // D5 WebGPU Compute 物理轟炸火雨疊加 ＋ Phase 2E #2 動態戰場點光
   const fxPower = sparks + fire * 2 + debris * 6;
+  if (aaa.on && aaaCfg.xLights > 0 && (fire >= 4 || glow > 0)) {
+    const cap = Math.min(24, aaaCfg.xLights);
+    const i = ((fx as any).xLi = (((fx as any).xLi || 0) + 1) % cap);
+    const locL = toLocal(p);
+    const rL = 1.04 + 0.08 * Math.min(s, 2.0);
+    Object.assign((fx as any).xLights[i], { t: 0, d: 0.45 + 0.25 * Math.min(s, 2.0), c: [col[0] * 1.4, col[1] * 1.25, col[2] * 1.1] });
+    aaaU.uXLA.value[i].set(locL.x * rL, locL.y * rL, locL.z * rL, 14.0);
+  }
   if (fxPower >= 12) {
     const loc = toLocal(p).multiplyScalar(1.006);
     const gpuCount = Math.min(8192, Math.round(fxPower * 28));

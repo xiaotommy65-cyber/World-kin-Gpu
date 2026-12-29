@@ -3,7 +3,7 @@ import * as TSL from 'three/tsl';
 import { aaaU } from '../../js/aaa';
 import { GFX } from '../../js/core';
 import { NL, NW } from '../../js/glsl';
-import { makeNodeMat, refTex2D, refTexArray, refU } from '../helpers';
+import { makeNodeMat, refArr, refTex2D, refTexArray, refU } from '../helpers';
 import { sampleSpaceIBL } from '../craft/ibl';
 import { makeGrainLib } from '../lib/grain';
 import { h33 } from '../lib/noise';
@@ -45,6 +45,7 @@ const {
   step,
   smoothstep,
   select,
+  BRDF_EON,
   fwidth,
   positionLocal,
   modelViewMatrix,
@@ -106,9 +107,13 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
   const tBioDiff = refTexArray(aaaU.tBioDiff);
   const tBioNorm = refTexArray(aaaU.tBioNorm);
   const uBioPBR = refU(aaaU.uBioPBR, 'float');
-  // D6 WebGPU Compute 零延遲熔岩熱擴散與彈坑餘輝層（總計 15 張 <= 16 上限）
+  // D6 WebGPU Compute 零延遲熔岩熱擴散與彈坑餘輝覆蓋層（總計 15 張 <= 16 上限）
   const tLava = refTex2D(aaaU.tLava);
   const uLavaGPU = refU(aaaU.uLavaGPU, 'float');
+  // Phase 2E #2：24 盞擴充動態戰場點光（0 額外貼圖插槽）
+  const uXLA = refArr(aaaU.uXLA, 'vec4');
+  const uXLB = refArr(aaaU.uXLB, 'vec3');
+  const uXLCount = refU(aaaU.uXLCount, 'float');
   const { vn4, vnG, fbmG } = makeGrainLib(ctx.tN);
 
   const vP = varying(vec3(0.0), 'vPlP');
@@ -833,12 +838,28 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
         uAAA.mul(float(1.0).sub(ctx.uLava)).mul(float(1.0).sub(gas)),
       );
 
-      const c = alEff
+      // Phase 2E #1：Three.js r188 BRDF_EON 能量守恆粗糙漫反射（夾上限並依 nd 柔合，防掠射輪廓 s/max(NL,NV) 奇異值爆亮）
+      const eonRough = mix(mix(float(0.88), landRough, pbrBlend), float(0.32), clamp(ctx.uIce.add(fz), 0.0, 1.0));
+      const eonRaw = BRDF_EON({
+        lightDirection: ctx.uSun,
+        diffuseColor: clamp(alEff, vec3(0.0), vec3(1.0)),
+        roughness: eonRough,
+        normalView: N,
+        viewDirection: V,
+      }).mul(3.14159265);
+      const eonSafe = min(eonRaw, alEff.mul(1.28));
+      const eonW = uAAA.mul(float(1.0).sub(water)).mul(float(1.0).sub(gas)).mul(smoothstep(0.02, 0.22, nd));
+      const alSun = mix(alEff, eonSafe, eonW);
+
+      const c = alSun
         .mul(
           sunc
-            .mul(nd.mul(sh).mul(mix(1.9, 1.78, uAAA)).add(nr.mul(0.07).mul(smoothstep(-0.05, 0.6, sd)).mul(open)))
-            .add(vec3(0.013, 0.017, 0.026).mul(amb).mul(open))
-            .add(skyl.mul(float(0.62).add(dot(N, p).mul(0.38))).mul(open)),
+            .mul(nd.mul(sh).mul(mix(1.9, 1.78, uAAA)).add(nr.mul(0.07).mul(smoothstep(-0.05, 0.6, sd)).mul(open))),
+        )
+        .add(
+          alEff.mul(
+            vec3(0.013, 0.017, 0.026).mul(amb).mul(open).add(skyl.mul(float(0.62).add(dot(N, p).mul(0.38))).mul(open)),
+          ),
         )
         .mul(float(1.0).sub(uPit.mul(mix(0.3, 0.46, uAAA)).mul(smoothstep(0.1, 0.9, d.g))))
         .toVar();
@@ -1145,6 +1166,21 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
               const L = la.xyz.sub(vP);
               const q = dot(L, L);
               c.addAssign(al.add(0.02).mul(lb).mul(max(dot(N, L.div(sqrt(max(q, 1e-6)))), 0.0)).div(float(1.0).add(q.mul(la.w))));
+            });
+          });
+        });
+        // Phase 2E #2：24 盞擴充動態戰場點光（多發飛彈、轟炸火球同時照亮地表）
+        If(uAAA.greaterThan(0.5).and(uXLCount.greaterThan(0.5)), () => {
+          Loop(24, ({ i }: any) => {
+            If(float(i).greaterThanEqual(uXLCount), () => {
+              Break();
+            });
+            const lb = uXLB.element(i);
+            If(lb.r.add(lb.g).add(lb.b).greaterThan(0.001), () => {
+              const la = uXLA.element(i);
+              const L = la.xyz.sub(vP);
+              const q = dot(L, L);
+              c.addAssign(al.add(0.02).mul(lb).mul(0.58).mul(max(dot(N, L.div(sqrt(max(q, 1e-6)))), 0.0)).div(float(1.0).add(q.mul(la.w))));
             });
           });
         });

@@ -151,9 +151,15 @@ export const post = new (class {
   declare volRT: RT;
   declare volBlurRT: RT;
   declare ssrRT: RT;
+  declare ssgiRaw: RT;
+  declare ssgiBlur: RT;
   declare taaRT: RT[];
   declare taaIdx: number;
   declare jitterIdx: number;
+  declare fullW: number;
+  declare fullH: number;
+  declare intW: number;
+  declare intH: number;
   declare ana1RT: RT;
   declare ana2RT: RT;
   declare cmpRT: RT;
@@ -163,6 +169,8 @@ export const post = new (class {
   declare volMat: any;
   declare volBlurMat: any;
   declare ssrMat: any;
+  declare ssgiMat: any;
+  declare ssgiBlurMat: any;
   declare taaMat: any;
   declare ana1Mat: any;
   declare ana2Mat: any;
@@ -235,9 +243,15 @@ export const post = new (class {
     this.volRT = new THREE.RenderTarget(4, 4, hf);
     this.volBlurRT = new THREE.RenderTarget(4, 4, hf);
     this.ssrRT = new THREE.RenderTarget(4, 4, hf);
+    this.ssgiRaw = new THREE.RenderTarget(4, 4, hf);
+    this.ssgiBlur = new THREE.RenderTarget(4, 4, hf);
     this.taaRT = [new THREE.RenderTarget(4, 4, hf), new THREE.RenderTarget(4, 4, hf)];
     this.taaIdx = 0;
     this.jitterIdx = 0;
+    this.fullW = 4;
+    this.fullH = 4;
+    this.intW = 4;
+    this.intH = 4;
     this.ana1RT = new THREE.RenderTarget(4, 4, hf);
     this.ana2RT = new THREE.RenderTarget(4, 4, hf);
     this.cmpRT = new THREE.RenderTarget(4, 4, { depthBuffer: false });
@@ -247,6 +261,8 @@ export const post = new (class {
     this.volMat = null;
     this.volBlurMat = null;
     this.ssrMat = null;
+    this.ssgiMat = null;
+    this.ssgiBlurMat = null;
     this.taaMat = null;
     this.ana1Mat = null;
     this.ana2Mat = null;
@@ -305,6 +321,8 @@ export const post = new (class {
       uAnaOn: { value: 0 },
       tSSR: { value: null as any },
       uSSROn: { value: 0 },
+      tSSGI: { value: null as any },
+      uSSGIOn: { value: 0 },
       tCmp: { value: null as any },
     };
 
@@ -339,6 +357,8 @@ export const post = new (class {
       rd: 0,
       width: 4,
       height: 4,
+      fullWidth: 4,
+      fullHeight: 4,
       rtD: this.rtD,
       depthTexture: this.rtD.depthTexture,
       colorRT: this.rtD,
@@ -518,31 +538,89 @@ export const post = new (class {
         },
       })
       .add({
+        name: 'ssgi',
+        stage: 'post_overlay',
+        enabled: () => aaaCfg.ssgi && aaaCfg.ssgiDirs > 0,
+        resize: (w, h) => {
+          const hw = Math.max(4, w >> 1),
+            hh = Math.max(4, h >> 1);
+          this.ssgiRaw.setSize(hw, hh);
+          this.ssgiBlur.setSize(hw, hh);
+        },
+        off: ctx => {
+          ctx.compUniforms.uSSGIOn.value = 0;
+        },
+        run: ctx => {
+          const M = late.postAAA.now;
+          if (!M) {
+            ctx.compUniforms.uSSGIOn.value = 0;
+            return;
+          }
+          if (!this.ssgiMat) {
+            this.ssgiMat = M.createSSGIMat(this.rtD.depthTexture, {
+              tColor: { value: this.rtD.texture },
+              uPx: { value: new THREE.Vector2() },
+              uProj: { value: new THREE.Vector4() },
+              uParam: { value: new THREE.Vector4(3, 3, 0, 1.45) },
+            });
+            this.ssgiBlurMat = M.createSSGIBlurMat({
+              tSSGI: { value: this.ssgiRaw.texture },
+              uPx: { value: new THREE.Vector2() },
+            });
+          }
+          const activeCam = ctx.activeCam;
+          const tanY = Math.tan(((activeCam.fov || 38) * PI) / 360);
+          const tanX = tanY * (activeCam.aspect || ctx.compUniforms.uAsp.value || 1);
+          this.ssgiMat.uniforms.tColor.value = this.rtD.texture;
+          this.ssgiMat.uniforms.uPx.value.set(1 / ctx.width, 1 / ctx.height);
+          this.ssgiMat.uniforms.uProj.value.set(tanX, tanY, activeCam.near || 0.05, activeCam.far || 300);
+          this.ssgiMat.uniforms.uParam.value.set(
+            aaaCfg.ssgiDirs,
+            aaaCfg.ssgiSteps,
+            (this.jitterIdx & 7) * 0.618034,
+            1.45,
+          );
+          this.ssgiBlurMat.uniforms.uPx.value.set(1 / this.ssgiRaw.width, 1 / this.ssgiRaw.height);
+          blit(this.ssgiMat, this.ssgiRaw);
+          blit(this.ssgiBlurMat, this.ssgiBlur);
+          ctx.compUniforms.tSSGI.value = this.ssgiBlur.texture;
+          ctx.compUniforms.uSSGIOn.value = 1;
+        },
+      })
+      .add({
         name: 'taa',
         stage: 'post_overlay',
-        enabled: () => aaaCfg.taa,
-        resize: (w, h) => {
-          this.taaRT[0].setSize(w, h);
-          this.taaRT[1].setSize(w, h);
+        enabled: () => aaaCfg.taa || aaaCfg.taauScale < 0.99,
+        resize: (w, h, fullW = w, fullH = h) => {
+          this.taaRT[0].setSize(fullW, fullH);
+          this.taaRT[1].setSize(fullW, fullH);
         },
         run: ctx => {
           const M = late.postAAA.now;
           if (!M) return;
+          M.initCinematicLuts();
           if (!this.taaMat) {
             this.taaMat = M.createTAAMat(this.rtD.depthTexture, {
               tCurr: { value: this.rtD.texture },
               tPrev: { value: this.taaRT[0].texture },
               uPx: { value: new THREE.Vector2() },
+              uSrcPx: { value: new THREE.Vector2() },
+              uJitter: { value: new THREE.Vector2() },
+              uUpscale: { value: 0 },
               uReproj: { value: this.reprojM },
               uBlend: { value: 0 },
             });
           }
           const nextTaa = 1 - this.taaIdx;
+          const upOn = ctx.width < ctx.fullWidth ? 1 : 0;
           this.taaMat.uniforms.tCurr.value = this.rtD.texture;
           this.taaMat.uniforms.tPrev.value = this.taaRT[this.taaIdx].texture;
-          this.taaMat.uniforms.uPx.value.set(1 / ctx.width, 1 / ctx.height);
-          // 第一階段方向性邊緣抗鋸齒在所有視角（含頭盔/座艙）皆全程啟動；第二階段時間穩定以保守 0.34 權重防殘影糊化
-          this.taaMat.uniforms.uBlend.value = ctx.fresh || ctx.overK > 0.05 ? 0 : 0.34;
+          this.taaMat.uniforms.uPx.value.set(1 / ctx.fullWidth, 1 / ctx.fullHeight);
+          this.taaMat.uniforms.uSrcPx.value.set(1 / ctx.width, 1 / ctx.height);
+          this.taaMat.uniforms.uUpscale.value = upOn;
+          // TAAU 模式下提高穩態時間累積權重（0.56），讓亞像素抖動樣本快速收斂至 100% 銳利原生解析度
+          const steadyBlend = upOn ? 0.56 : 0.34;
+          this.taaMat.uniforms.uBlend.value = ctx.fresh || ctx.overK > 0.05 ? 0 : steadyBlend;
           blit(this.taaMat, this.taaRT[nextTaa]);
           this.taaIdx = nextTaa;
           ctx.colorRT = this.taaRT[this.taaIdx];
@@ -606,14 +684,21 @@ export const post = new (class {
   size(w: number, h: number, W = w, _H = h) {
     w = Math.max(4, w | 0);
     h = Math.max(4, h | 0);
+    const sc = aaa.on && aaaCfg.taauScale < 0.99 ? aaaCfg.taauScale : 1.0;
+    const iw = Math.max(4, Math.round(w * sc));
+    const ih = Math.max(4, Math.round(h * sc));
+    this.fullW = w;
+    this.fullH = h;
+    this.intW = iw;
+    this.intH = ih;
     this.big = W > w * 1.02;
     this.ldr.setSize(w, h);
     this.upx.uniforms.uPx.value.set(1 / w, 1 / h);
     this.upx.uniforms.uSz.value.set(w, h);
     this.rt.setSize(w, h);
-    this.rtD.setSize(w, h);
+    this.rtD.setSize(iw, ih);
     this.cmpRT.setSize(w, h);
-    this.graph.resize(w, h);
+    this.graph.resize(iw, ih, w, h);
     this.fresh = true;
     this.comp.uniforms.uAsp.value = w / h;
     this.comp.uniforms.uPx.value.set(1 / w, 1 / h);
@@ -670,16 +755,27 @@ export const post = new (class {
     const target = useDepth ? this.rtD : this.rt;
     this.pic = target;
 
-    // A4 8 點 Halton 亞像素投影抖動（僅於啟用 TAA 之連續影格套用，繪完立刻還原避免干擾點選與 HUD）
+    // 若 AAA 啟用 TAAU 且尺寸尚未同步（如執行期切換 aaa.set），自動重算 rtD 尺寸
+    const wantScale = useDepth && aaaCfg.taauScale < 0.99 ? aaaCfg.taauScale : 1.0;
+    const wantW = Math.max(4, Math.round(this.fullW * wantScale));
+    const wantH = Math.max(4, Math.round(this.fullH * wantScale));
+    if (wantW !== this.intW || wantH !== this.intH) {
+      this.size(this.fullW, this.fullH, this.big ? Math.round(this.fullW * 1.1) : this.fullW, this.fullH);
+    }
+
+    // A4 / Phase 2E #1：8 點 Halton 亞像素投影抖動（僅於啟用 TAA/TAAU 之連續影格套用）
     const p8 = cam.projectionMatrix.elements[8],
       p9 = cam.projectionMatrix.elements[9];
-    const doJitter = useDepth && aaaCfg.taa && !this.fresh && this.over.k < 0.5;
+    const doJitter = useDepth && (aaaCfg.taa || aaaCfg.taauScale < 0.99) && !this.fresh && this.over.k < 0.5;
+    let jx = 0,
+      jy = 0;
     if (doJitter) {
-      const [jx, jy] = HALTON_8[this.jitterIdx & 7];
+      [jx, jy] = HALTON_8[this.jitterIdx & 7];
       this.jitterIdx++;
       cam.projectionMatrix.elements[8] = p8 + (jx * 2) / Math.max(4, target.width);
       cam.projectionMatrix.elements[9] = p9 + (jy * 2) / Math.max(4, target.height);
     }
+    if (this.taaMat) this.taaMat.uniforms.uJitter.value.set(jx, jy);
 
     // 1. 繪製主世界（若在座艙中先由 prep() 壓入座艙遮罩深度 0.0，確保主世界與空間場皆準確被座艙框遮蔽）
     renderer.setRenderTarget(target);
@@ -707,6 +803,8 @@ export const post = new (class {
     ctx.rd = rd;
     ctx.width = target.width;
     ctx.height = target.height;
+    ctx.fullWidth = this.fullW;
+    ctx.fullHeight = this.fullH;
     ctx.colorRT = target;
     ctx.overK = this.over.k;
     ctx.fresh = this.fresh;

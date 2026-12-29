@@ -5,3 +5,5 @@ export { createVolumetricBlurMat, createVolumetricMat } from '../tsl/post/volume
 export { createTAAMat } from '../tsl/post/taa';
 export { createAnamorphicPass1Mat, createAnamorphicPass2Mat } from '../tsl/post/anamorphic';
 export { createSSRMat } from '../tsl/post/ssr';
+export { createSSGIBlurMat, createSSGIMat } from '../tsl/post/ssgi';
+export { initCinematicLuts } from './cinematic-luts';

@@ -71,7 +71,7 @@
 - 地表烘焙（`src/tsl/cosmos/bake.ts`）每型每層各編一支（`bakeMat`），不要併回一支：Windows 的驅動會編兩三分鐘。
 - **WebGPU Mipmap 陷阱**：多條帶或立方體烘焙（`render.ts`、`universe.ts`）**不可**在 `s===0` 時把 `T.generateMipmaps` 設為 `false`，否則 WebGPU 會永久建立 `mipLevelCount=1` 的不可變貼圖；必須常駐 `true` 並改用 Three.js r188 原生 `T.mipmapsAutoUpdate = (最後一條)`。
 - **WebGPU Sampler 上限（≤ 16）**：片元著色器多生態貼圖一律打包成 `DataArrayTexture`（如 `tBioDiff`、`tBioNorm`），`planet.ts` 目前總計 15 張（含 `tLava` ≤ 16）。動態分支內取樣一律加顯式 `.level(lod)` 確保 WGSL uniform control flow 合法。
-- **WebGPU 裝置分級與延遲載入**：AAA 後製（`post-aaa.ts`）、Compute 管線（`gpu-fx.ts`）、CC0 PBR 貼圖（`pbr-pack.ts`）皆走 `late.ts` 動態載入；WebGL2 與省電檔（`off`）零下載。計時一律用 Three.js r188 `THREE.GPUTimer`（勿用已移除的 `trackTimestamp` / `resolveTimestampsAsync`）。3D `StorageTexture` 寫入需先包 `storageTexture3D(tex).toWriteOnly()`。
+- **WebGPU 裝置分級與延遲載入**：AAA 後製（`post-aaa.ts` + `cinematic-luts.ts`）、Compute 管線（`gpu-fx.ts`）、CC0 PBR 貼圖（`pbr-pack.ts`）皆走 `late.ts` 動態載入；WebGL2 與省電檔（`off`）零下載。計時一律用 Three.js r188 `THREE.GPUTimer`（勿用已移除的 `trackTimestamp` / `resolveTimestampsAsync`）。3D `StorageTexture` 寫入需先包 `storageTexture3D(tex).toWriteOnly()`。`BRDF_EON` 務必鉗制上限（`min(eonRaw, al * 1.28)`）並乘 `smoothstep(0.02, 0.22, nd)`，避免掠射角輪廓 `s / max(NL, NV)` 奇異值爆亮。
 - 著色器裡 `pow` 的底數先夾在 0 以上：一個 NaN 像素會被光暈擴散成整片黑。`tri()` 換軸時兩個座標要一起換。切門檻的雜訊用 `fbr()`，用 `fbm()` 會出現方方的邊，但地形不要改用它。
 - 要內部尺寸讀 `viewU.uRes`，不要讀畫布。計時用傳進來的 `rd`，`frame()` 可能跳過某次更新。
 - 畫面中央用 `mid()`、準心用 `aimAt()`、飛行中瞄準用 `hitAt`，不要自己寫 `innerHeight/2` 或直接用 `pick`：直向手機的星球會往上讓。介面位置要先除以 `ui.z`。

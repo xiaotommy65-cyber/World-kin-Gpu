@@ -35,6 +35,19 @@ export interface AAAConfig {
   pbrAssets: 'none' | 'metal' | 'full';
   /** D7 GPU Compute city frustum/horizon culling */
   gpuCull: boolean;
+  /** Phase 2E #1: TAAU internal render scale (1.0 = native, 0.75-0.80 = temporal upscale) */
+  taauScale: number;
+  /** Phase 2E #1: 32^3 Filmic 3D LUT + optical lens dirt */
+  lut3d: boolean;
+  lensDirt: boolean;
+  /** Phase 2E #1: Energy-conserving Oren-Nayar (BRDF_EON) on dry planets & asteroids */
+  eon: boolean;
+  /** Phase 2E #2: Half-res SSGI indirect bounce + bilateral denoise */
+  ssgi: boolean;
+  ssgiDirs: number;
+  ssgiSteps: number;
+  /** Phase 2E #2: Extended dynamic combat point lights (0 / 12 / 24) */
+  xLights: number;
 }
 
 const TIER_PRESETS: Record<AAATier, AAAConfig> = {
@@ -58,12 +71,20 @@ const TIER_PRESETS: Record<AAATier, AAAConfig> = {
     lavaRes: 0,
     pbrAssets: 'none',
     gpuCull: false,
+    taauScale: 1.0,
+    lut3d: false,
+    lensDirt: false,
+    eon: false,
+    ssgi: false,
+    ssgiDirs: 0,
+    ssgiSteps: 0,
+    xLights: 0,
   },
   mobile: {
     tier: 'mobile',
     ibl: true,
     gtao: false,
-    taa: false,
+    taa: true,
     godrays: false,
     anamorphic: true,
     volumetric: true,
@@ -79,6 +100,14 @@ const TIER_PRESETS: Record<AAATier, AAAConfig> = {
     lavaRes: 256,
     pbrAssets: 'metal',
     gpuCull: false,
+    taauScale: 0.75,
+    lut3d: true,
+    lensDirt: true,
+    eon: true,
+    ssgi: false,
+    ssgiDirs: 0,
+    ssgiSteps: 0,
+    xLights: 12,
   },
   desktop: {
     tier: 'desktop',
@@ -100,6 +129,14 @@ const TIER_PRESETS: Record<AAATier, AAAConfig> = {
     lavaRes: 512,
     pbrAssets: 'full',
     gpuCull: true,
+    taauScale: 0.80,
+    lut3d: true,
+    lensDirt: true,
+    eon: true,
+    ssgi: true,
+    ssgiDirs: 3,
+    ssgiSteps: 3,
+    xLights: 24,
   },
   ultra: {
     tier: 'ultra',
@@ -121,6 +158,14 @@ const TIER_PRESETS: Record<AAATier, AAAConfig> = {
     lavaRes: 512,
     pbrAssets: 'full',
     gpuCull: true,
+    taauScale: 0.80,
+    lut3d: true,
+    lensDirt: true,
+    eon: true,
+    ssgi: true,
+    ssgiDirs: 4,
+    ssgiSteps: 4,
+    xLights: 24,
   },
 };
 
@@ -163,6 +208,15 @@ export const aaaU = {
   /** D6 WebGPU Compute 零延遲熔岩熱擴散與彈坑餘輝覆蓋層（RGBA16Float StorageTexture） */
   tLava: { value: null as THREE.Texture | null },
   uLavaGPU: { value: 0 },
+  /** Phase 2E #1: 32³ 電影 3D LUT 與光學鏡頭微塵 */
+  tLut3D: { value: null as THREE.Texture | null },
+  uLutOn: { value: 0 },
+  tLensDirt: { value: null as THREE.Texture | null },
+  uDirtOn: { value: 0 },
+  /** Phase 2E #2: 24 盞擴充動態戰場點光（(x,y,z,falloff) + (r,g,b)） */
+  uXLA: { value: Array.from({ length: 24 }, () => new THREE.Vector4(0, 0, 0, 1)) },
+  uXLB: { value: Array.from({ length: 24 }, () => new V3()) },
+  uXLCount: { value: 0 },
 };
 
 const forceLegacy = Q.get('legacy') === '1';
@@ -171,6 +225,7 @@ const initCompare = Q.get('compare') === '1';
 
 function applyTier(t: AAATier) {
   Object.assign(aaaCfg, TIER_PRESETS[t]);
+  if (Q.get('taau') === '0' || Q.has('res')) aaaCfg.taauScale = 1.0;
   aaaU.uAAA.value = t === 'off' ? 0 : 1;
 }
 

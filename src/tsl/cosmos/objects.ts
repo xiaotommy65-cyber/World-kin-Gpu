@@ -48,6 +48,7 @@ const {
   step,
   smoothstep,
   select,
+  BRDF_EON,
   dFdx,
   dFdy,
   fwidth,
@@ -90,6 +91,9 @@ export function createCityMat(
   const uAAA = refU(aaaU.uAAA, 'float');
   const uIBL = refU(aaaU.uIBL, 'float');
   const tIBL = refTex2D(aaaU.tIBL);
+  const uXLA = refArr(aaaU.uXLA, 'vec4');
+  const uXLB = refArr(aaaU.uXLB, 'vec3');
+  const uXLCount = refU(aaaU.uXLCount, 'float');
 
   const sA = gpuHandle ? storage(gpuHandle.sA, 'vec4', gpuHandle.count) : null;
   const sB = gpuHandle ? storage(gpuHandle.sB, 'vec4', gpuHandle.count) : null;
@@ -419,6 +423,20 @@ export function createCityMat(
             const L = la.xyz.sub(vP);
             const q = dot(L, L);
             c.addAssign(al.add(0.02).mul(lb).mul(float(0.25).add(max(dot(N, L.div(sqrt(max(q, 1e-6)))), 0.0).mul(0.75))).div(float(1.0).add(q.mul(la.w))));
+          });
+        });
+      });
+      If(uAAA.greaterThan(0.5).and(uXLCount.greaterThan(0.5)), () => {
+        Loop(24, ({ i }: any) => {
+          If(float(i).greaterThanEqual(uXLCount), () => {
+            Break();
+          });
+          const lb = uXLB.element(i);
+          If(lb.r.add(lb.g).add(lb.b).greaterThan(0.001), () => {
+            const la = uXLA.element(i);
+            const L = la.xyz.sub(vP);
+            const q = dot(L, L);
+            c.addAssign(al.add(0.02).mul(lb).mul(0.52).mul(float(0.25).add(max(dot(N, L.div(sqrt(max(q, 1e-6)))), 0.0).mul(0.75))).div(float(1.0).add(q.mul(la.w))));
           });
         });
       });
@@ -926,6 +944,7 @@ export function createCometMat(U: Record<string, any>) {
 export function createBeltRockMat(U: Record<string, any>) {
   const uSunW = refU(U.uSunW, 'vec3');
   const uSunC = refU(U.uSunC, 'vec3');
+  const uAAA = refU(aaaU.uAAA, 'float');
 
   const aS = attribute('aS', 'float');
   const vO = varying(vec3(0.0), 'vBrO');
@@ -1009,8 +1028,18 @@ export function createBeltRockMat(U: Record<string, any>) {
     const c = c0.mul(float(0.62).add(b.mul(0.75))).mul(float(1.0).add(clamp(h.mul(1.5), -0.45, 0.5)));
     const nd = max(dot(n, uSunW), 0.0).mul(smoothstep(-0.12, 0.38, gl));
     const sp = pow(max(dot(normalize(uSunW.add(v)), n), 0.0), 24.0).mul(select(vS.lessThan(0.5), float(0.05), select(vS.lessThan(0.86), float(0.1), float(0.26))));
-    const l = c
-      .mul(uSunC.mul(nd).mul(2.15).add(vec3(0.026, 0.03, 0.04).mul(float(1.4).add(n.y))).add(uSunC.mul(0.03).mul(max(dot(n, v), 0.0))))
+    // Phase 2E #1：小行星帶岩石採用 EON 能量守恆粉塵粗糙漫反射（鉗制防掠射奇異值）
+    const eonRaw = BRDF_EON({
+      lightDirection: uSunW,
+      diffuseColor: clamp(c, vec3(0.0), vec3(1.0)),
+      roughness: float(0.92),
+      normalView: n,
+      viewDirection: v,
+    }).mul(3.14159265);
+    const cSun = mix(c, min(eonRaw, c.mul(1.28)), uAAA.mul(smoothstep(0.02, 0.22, nd)));
+    const l = cSun
+      .mul(uSunC.mul(nd).mul(2.15))
+      .add(c.mul(vec3(0.026, 0.03, 0.04).mul(float(1.4).add(n.y)).add(uSunC.mul(0.03).mul(max(dot(n, v), 0.0)))))
       .add(uSunC.mul(sp).mul(nd));
     return vec4(l, 1.0);
   })();

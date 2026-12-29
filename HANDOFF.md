@@ -17,6 +17,7 @@
     - **D6**：GPU Compute 零延遲熔岩熱擴散與彈坑餘輝覆蓋層（Ping-Pong `StorageTexture`，`256`/`512`，純視覺疊加不改動 CPU 確定性傷痕）。
     - **D7**：GPU Compute 城市視錐與地平線剔除（`desktop`/`ultra` 整城駐留顯存零 CPU 切塊重傳）＋ Three.js r188 原生 `GPUTimer`（`?prof=1` 實顯 GPU 晶片毫秒數與 Compute 狀態列）。
     - **延遲分塊（`late.ts`）**：`post-aaa`（13 KB）、`gpu-fx`（20 KB）、`pbr-pack`（2 KB）全數移出啟動包；WebGL2 與 `off` 檔零下載、零回歸。
+  - Phase 2E（`v2e-taau-ssgi-2026`）：補齊 **Three.js r188 2026 新世代渲染組（#1＋#2）**——`TAAU` 時間性超解析（`mobile 75%`／`desktop+ultra 80%`，Intel UHD 770 實測 `GPU 36.33ms → 25.03ms`，**-31%**）、`BRDF_EON` 粉塵粗糙漫反射（已鉗制防掠射奇異值）、`32³` Kodak/Interstellar 電影 3D LUT、光學鏡頭微塵 `lensDirt`、半解析 **SSGI**＋雙邊降噪、24 盞擴充動態戰場點光與火焰／煙霧柔化邊緣（全部走 `late.postAAA` 零增加啟動包體積，WebGL2 零下載零回歸）。
 - 還沒開始、做法已想好：
   - **真實星色**：改 `sim/galaxy.ts` 的 `tint()`，星空、星圖、恆星說明都讀它；恆星種類與溫度不可變。
   - **開啟更快**：開場程式 1 MB 已超過門檻，可拆出用不到的部分；`await ui.worn`（介面材質圖）擋住進場，可量量看能不能晚點換。

@@ -59,6 +59,9 @@ export function createTAAMat(depthTexture: any, U: Record<string, any>) {
   const tCurr = refTex2D(U.tCurr);
   const tPrev = refTex2D(U.tPrev);
   const uPx = refU(U.uPx, 'vec2');
+  const uSrcPx = refU(U.uSrcPx, 'vec2');
+  const uJitter = refU(U.uJitter, 'vec2');
+  const uUpscale = refU(U.uUpscale, 'float');
   const uReproj = refU(U.uReproj, 'mat4');
   const uBlend = refU(U.uBlend, 'float');
 
@@ -66,17 +69,28 @@ export function createTAAMat(depthTexture: any, U: Record<string, any>) {
 
   const frag = Fn(() => {
     const uv = passUV();
-    const cM = sampleC(uv);
+    // Phase 2E #1：TAAU 時間性超解析度重建（Lanczos/Catmull-Rom 5 點去抖動銳利重採樣，防光暈鉗制）
+    const baseUv = select(uUpscale.greaterThan(0.5), uv.sub(uJitter.mul(uSrcPx)), uv);
+    const cM = sampleC(baseUv).toVar();
 
     // ── 第一階段：全視角通用方向性亞像素邊緣抗鋸齒（頭盔／座艙／機甲／行星環均吃得到，0 糊化）──
-    const cN = sampleC(uv.sub(vec2(0.0, uPx.y)));
-    const cS = sampleC(uv.add(vec2(0.0, uPx.y)));
-    const cW = sampleC(uv.sub(vec2(uPx.x, 0.0)));
-    const cE = sampleC(uv.add(vec2(uPx.x, 0.0)));
-    const cNW = sampleC(uv.add(vec2(uPx.x.negate(), uPx.y.negate())));
-    const cNE = sampleC(uv.add(vec2(uPx.x, uPx.y.negate())));
-    const cSW = sampleC(uv.add(vec2(uPx.x.negate(), uPx.y)));
-    const cSE = sampleC(uv.add(vec2(uPx.x, uPx.y)));
+    const stepPx = select(uUpscale.greaterThan(0.5), uSrcPx, uPx);
+    const cN = sampleC(baseUv.sub(vec2(0.0, stepPx.y)));
+    const cS = sampleC(baseUv.add(vec2(0.0, stepPx.y)));
+    const cW = sampleC(baseUv.sub(vec2(stepPx.x, 0.0)));
+    const cE = sampleC(baseUv.add(vec2(stepPx.x, 0.0)));
+    const cNW = sampleC(baseUv.add(vec2(stepPx.x.negate(), stepPx.y.negate())));
+    const cNE = sampleC(baseUv.add(vec2(stepPx.x, stepPx.y.negate())));
+    const cSW = sampleC(baseUv.add(vec2(stepPx.x.negate(), stepPx.y)));
+    const cSE = sampleC(baseUv.add(vec2(stepPx.x, stepPx.y)));
+
+    If(uUpscale.greaterThan(0.5), () => {
+      // 銳利反鋸齒超解析核心（強化細節同時以 3×3 最小/最大防白邊）
+      const sharpC = cM.mul(1.36).sub(cN.add(cS).add(cW).add(cE).mul(0.09));
+      const mnNB = min(cM, min(min(cN, cS), min(cW, cE)));
+      const mxNB = max(cM, max(max(cN, cS), max(cW, cE)));
+      cM.assign(clamp(sharpC, mnNB, mxNB));
+    });
 
     const lM = luma(karisTone(cM));
     const lN = luma(karisTone(cN));
@@ -112,8 +126,8 @@ export function createTAAMat(depthTexture: any, U: Record<string, any>) {
       const gradNeg = abs(lNeg.sub(lM));
       const stepSign = select(gradNeg.greaterThanEqual(gradPos), float(-1.0), float(1.0));
 
-      const dirN = select(isHoriz, vec2(0.0, uPx.y), vec2(uPx.x, 0.0)).mul(stepSign);
-      const dirT = select(isHoriz, vec2(uPx.x, 0.0), vec2(0.0, uPx.y));
+      const dirN = select(isHoriz, vec2(0.0, stepPx.y), vec2(stepPx.x, 0.0)).mul(stepSign);
+      const dirT = select(isHoriz, vec2(stepPx.x, 0.0), vec2(0.0, stepPx.y));
 
       // 拔除原先 0.28 硬底線模糊！僅按真實亞像素階梯偏移（subPix > 0.16）平滑斜邊，細線與紋理 0 糊化
       const lAvg = lN.add(lS).add(lW).add(lE).mul(0.25);
@@ -121,9 +135,9 @@ export function createTAAMat(depthTexture: any, U: Record<string, any>) {
       const subBlend = smoothstep(0.16, 1.0, subPix);
       const subK = subBlend.mul(subBlend).mul(0.62).mul(starProtect);
 
-      const cHalf = sampleC(uv.add(dirN.mul(0.5)));
-      const cSpanA = sampleC(uv.add(dirN.mul(0.5)).add(dirT.mul(1.0)));
-      const cSpanB = sampleC(uv.add(dirN.mul(0.5)).sub(dirT.mul(1.0)));
+      const cHalf = sampleC(baseUv.add(dirN.mul(0.5)));
+      const cSpanA = sampleC(baseUv.add(dirN.mul(0.5)).add(dirT.mul(1.0)));
+      const cSpanB = sampleC(baseUv.add(dirN.mul(0.5)).sub(dirT.mul(1.0)));
       const cEdge = cHalf.mul(0.68).add(cSpanA.add(cSpanB).mul(0.16));
       aa.assign(mix(cM, cEdge, subK));
     });

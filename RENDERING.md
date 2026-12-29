@@ -6,6 +6,7 @@
 > - **D1 Compute FFT 海洋（`src/tsl/cosmos/ocean-fft.ts`）**：16 Pass `128×128` 2D Stockham IFFT，輸出 `RGBA16Float` `StorageTexture`（波高、解析斜率與 Jacobian 折疊白沫）。
 > - **D2 實拍掃描 PBR 多生態陣列（`src/js/pbr-pack.ts`）**：5 組 Poly Haven CC0 1.0 無縫 `512×512` 材質打包為兩張 `DataArrayTexture`（`tBioDiff`、`tBioNorm`，僅 `desktop`/`ultra` 下載），於低空球面三平面雙尺度混貼。
 > - **D3–D7 WebGPU 紅利與分裝置分級（`aaa.ts` + `late.ts` 延遲分塊）**：`off`（WebGL2/省電）零下載；`mobile`（`64³` 3D 雲、16K 火雨、256 熔岩、58 KB `metal_plate`、略過 SSR/GTAO/TAA/生態陣列）；`desktop`（`96³` 雲、98K 火雨、512 熔岩、SSR 16 步、GPU 城市剔除、全生態陣列）；`ultra`（`128³` 雲、197K 火雨、512 熔岩、SSR 24 步、GPU 城市剔除）。`?prof=1` 使用 r188 原生 `THREE.GPUTimer` 量測 GPU 晶片毫秒數。
+> - **Phase 2E（2026 r188 渲染組 #1＋#2）**：`TAAU` 時間性超解析（`mobile 75%` / `desktop+ultra 80%`，UHD 770 實測 `GPU 36.33ms → 25.03ms`，`?taau=0` 可關）、`BRDF_EON` 能量守恆粗糙漫反射（乾燥岩星／沙丘／小行星，已鉗制防掠射奇異值）、`32³` 電影 3D LUT（`cinematic-luts.ts`）、光學鏡頭微塵 `lensDirt`、半解析 **SSGI**＋雙邊保邊濾波（`src/tsl/post/ssgi.ts`）、24 盞擴充動態戰場點光（`aaaU.uXLA`/`uXLB`）與火焰／煙霧柔化邊緣。
 
 目標：手機直向也看得出差別，但不能換來卡頓。所有項目都掛在 `QUALITY` 分級（`core.ts`），雲端環境沒有顯示卡，**這裡的取捨依據是截圖與取樣數，不是真機幀率**；真機數字請看遊戲內「效能測試」的報告。
 

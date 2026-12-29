@@ -3,7 +3,7 @@ import * as TSL from 'three/tsl';
 import { aaaU } from '../../js/aaa';
 import { GFX } from '../../js/core';
 import { NL, NW } from '../../js/glsl';
-import { makeNodeMat, refTex3D, refU } from '../helpers';
+import { makeNodeMat, refArr, refTex3D, refU } from '../helpers';
 import { makeGrainLib } from '../lib/grain';
 import { seep } from '../lib/ramp';
 import { AIR_H, bindPlanetU } from './air';
@@ -56,6 +56,9 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
   const uAAA = refU(aaaU.uAAA, 'float');
   const tCloud3D = refTex3D(aaaU.tCloud3D);
   const uCloud3D = refU(aaaU.uCloud3D, 'float');
+  const uXLA = refArr(aaaU.uXLA, 'vec4');
+  const uXLB = refArr(aaaU.uXLB, 'vec3');
+  const uXLCount = refU(aaaU.uXLCount, 'float');
   const { vn4, vnG } = makeGrainLib(ctx.tN);
 
   const vUv = varying(vec2(0.0), 'vClUv');
@@ -425,6 +428,17 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
             const lb = ctx.uLB.element(i);
             const L = la.xyz.sub(vP);
             c.addAssign(base.mul(lb).mul(0.2).div(float(1.0).add(dot(L, L).mul(la.w).mul(2.2))));
+          });
+        });
+        If(uAAA.greaterThan(0.5).and(uXLCount.greaterThan(0.5)), () => {
+          Loop(24, ({ i }: any) => {
+            If(float(i).greaterThanEqual(uXLCount), () => {
+              Break();
+            });
+            const la = uXLA.element(i);
+            const lb = uXLB.element(i);
+            const L = la.xyz.sub(vP);
+            c.addAssign(base.mul(lb).mul(0.14).div(float(1.0).add(dot(L, L).mul(la.w).mul(2.2))));
           });
         });
         c.addAssign(base.mul(bFire).mul(0.35));

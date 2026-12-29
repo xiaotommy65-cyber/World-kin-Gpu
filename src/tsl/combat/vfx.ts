@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { makeNodeMat, refArr, refTex2D, refU } from '../helpers';
+import { aaaU } from '../../js/aaa';
 import { fbm, vn } from '../lib/noise';
 import { hot } from '../lib/ramp';
 import { plasma } from '../lib/plasma';
@@ -65,11 +66,13 @@ export function createParticleMat(U: Record<string, any>) {
   const aB = attribute('aB', 'vec4');
   const aC = attribute('aC', 'vec4');
   const tB = refTex2D(U.tB);
+  const uAAA = refU(aaaU.uAAA, 'float');
 
   const q = varying(vec2(0.0), 'q');
   const vC = varying(vec4(0.0), 'vC');
   const vA = varying(float(0.0), 'vA');
   const vS = varying(float(0.0), 'vS');
+  const vSoft = varying(float(1.0), 'vSoft');
 
   const vert = Fn(() => {
     const k = aC.w;
@@ -105,6 +108,11 @@ export function createParticleMat(U: Record<string, any>) {
     vC.assign(vec4(rgb, aC.w));
     vA.assign(t);
     vS.assign(fract(aB.w.mul(913.7)).mul(40.0));
+    // Phase 2E #2：火焰與煙霧粒子貼近地表或鏡頭時柔和羽化，消除硬切穿插邊界
+    const altR = length(aA.xyz);
+    const surfSoft = select(k.greaterThan(0.5).and(k.lessThan(2.5)), smoothstep(0.996, 1.018, altR), float(1.0));
+    const camSoft = smoothstep(0.025, 0.14, D);
+    vSoft.assign(mix(float(1.0), surfSoft.mul(camSoft), uAAA));
     return cameraProjectionMatrix.mul(m);
   });
 
@@ -185,7 +193,7 @@ export function createParticleMat(U: Record<string, any>) {
         });
       });
 
-    return out;
+    return out.mul(vSoft);
   });
 
   return makeNodeMat({

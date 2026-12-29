@@ -2,7 +2,7 @@
 import * as TSL from 'three/tsl';
 import { aaaU } from '../../js/aaa';
 import { GFX } from '../../js/core';
-import { makePassMat, passUV, refArr, refTex2D, refU } from '../helpers';
+import { makePassMat, passUV, refArr, refTex2D, refTex3D, refU } from '../helpers';
 
 const {
   Fn,
@@ -153,6 +153,12 @@ export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<
   const uAnaOn = refU(U.uAnaOn, 'float');
   const tSSR = refTex2D(U.tSSR);
   const uSSROn = refU(U.uSSROn, 'float');
+  const tSSGI = refTex2D(U.tSSGI);
+  const uSSGIOn = refU(U.uSSGIOn, 'float');
+  const tLut3D = refTex3D(aaaU.tLut3D);
+  const uLutOn = refU(aaaU.uLutOn, 'float');
+  const tLensDirt = refTex2D(aaaU.tLensDirt);
+  const uDirtOn = refU(aaaU.uDirtOn, 'float');
   const tCmp = refTex2D(U.tCmp);
   const uAAA = refU(aaaU.uAAA, 'float');
   const uSplit = refU(aaaU.uSplit, 'float');
@@ -400,6 +406,17 @@ export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<
     If(uSSROn.greaterThan(0.5), () => {
       c.addAssign(tSSR.sample(toRT(uv)).level(0.0).rgb.mul(0.42).mul(flareGuard).mul(core));
     });
+    // Phase 2E #2：半解析螢幕空間全域光照間接反彈（高發光體自動豁免，防止火焰／太陽二次增亮）
+    If(uSSGIOn.greaterThan(0.5), () => {
+      const lC = max(c.r, max(c.g, c.b));
+      const giGuard = float(1.0).div(float(1.0).add(lC.mul(lC).mul(0.85)));
+      c.addAssign(tSSGI.sample(toRT(uv)).level(0.0).rgb.mul(0.38).mul(giGuard).mul(flareGuard).mul(core));
+    });
+    // Phase 2E #1：光學鏡頭微塵（僅於強光／太陽／爆炸光暈掃過處浮現）
+    If(uDirtOn.greaterThan(0.5).and(uAAA.greaterThan(0.5)), () => {
+      const dirt = tLensDirt.sample(toRT(uv)).level(0.0).rgb;
+      c.addAssign(dirt.mul(bloomSample).mul(0.34).mul(flareGuard).mul(core));
+    });
 
     // 套用自動曝光適應
     c.mulAssign(expoMul);
@@ -440,7 +457,15 @@ export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<
       // 細緻電影微粒（暗部與中灰處微幅有機顆粒，消除漸層色帶）
       const grain = fract(sin(dot(screenCoordinate.xy.add(uTime.mul(13.7)), vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5);
       const grainMask = float(1.0).sub(smoothstep(0.45, 0.95, lg)).mul(0.011);
-      c.assign(clamp(cVib.add(grain.mul(grainMask)), vec3(0.0), vec3(1.0)));
+      const cPreLut = clamp(cVib.add(grain.mul(grainMask)), vec3(0.0), vec3(1.0));
+      // Phase 2E #1：32³ Kodak/Interstellar 電影 3D LUT 色彩映射（純黑保留、冷暗暖亮柔和高光肩部）
+      If(uLutOn.greaterThan(0.5), () => {
+        const uvw = vec3(float(0.5 / 32.0)).add(cPreLut.mul(float(31.0 / 32.0)));
+        const lutCol = tLut3D.sample(uvw).level(0.0).rgb;
+        c.assign(mix(cPreLut, lutCol, float(0.52)));
+      }).Else(() => {
+        c.assign(cPreLut);
+      });
     });
 
     // 黑白閃（滿三段蓄力命中瞬間的兩格極端過曝／剪影）

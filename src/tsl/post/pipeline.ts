@@ -1,5 +1,6 @@
 /* ───────────── 完整後製管線：自動測光、BloomNode 高光篩選、AgX／次元斬／引力透鏡／動態模糊／景深／黑白閃、邊緣自適應放大（M4 TSL） ───────────── */
 import * as TSL from 'three/tsl';
+import { aaaU } from '../../js/aaa';
 import { GFX } from '../../js/core';
 import { makePassMat, passUV, refArr, refTex2D, refU } from '../helpers';
 
@@ -142,6 +143,11 @@ export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<
   const uAOOn = refU(U.uAOOn, 'float');
   const tRays = refTex2D(U.tRays);
   const uRaysOn = refU(U.uRaysOn, 'float');
+  const tAna = refTex2D(U.tAna);
+  const uAnaOn = refU(U.uAnaOn, 'float');
+  const tCmp = refTex2D(U.tCmp);
+  const uAAA = refU(aaaU.uAAA, 'float');
+  const uSplit = refU(aaaU.uSplit, 'float');
 
   // 經典 WebGL UV（y=0 在底部、y=1 在頂部）轉 Three.js r188 RenderTarget 取樣 UV（v=0 在頂部）
   const toRT = (u: any) => vec2(u.x, float(1.0).sub(u.y));
@@ -303,11 +309,14 @@ export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<
       c.mulAssign(mix(float(1.0), aoVal, emissiveGuard));
     });
 
-    // 疊加 BloomNode 光暈 + 碎玻璃邊光 + A3 體積丁達爾光柱
+    // 疊加 BloomNode 光暈 + 碎玻璃邊光 + A3 體積丁達爾光柱 + A4 電影級水平變形耀斑
     const bloomSample = bloomNode.getTextureNode().sample(toRT(uv)).level(0.0).rgb;
     c.addAssign(bloomSample.mul(uBloom).mul(core).add(vec3(0.55, 0.8, 1.15).mul(rim)));
     If(uRaysOn.greaterThan(0.5), () => {
       c.addAssign(tRays.sample(toRT(uv)).level(0.0).rgb.mul(core));
+    });
+    If(uAnaOn.greaterThan(0.5), () => {
+      c.addAssign(tAna.sample(toRT(uv)).level(0.0).rgb.mul(uBloom.mul(0.85).add(0.28)).mul(core));
     });
 
     // 自動曝光適應
@@ -327,9 +336,32 @@ export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<
     c.addAssign(uFlash.mul(float(0.1).add(exp(qF.mul(-9.0)).mul(0.95)).add(max(max(uFlash.r, uFlash.g).sub(0.55), 0.0).mul(3.0))));
 
     // AgX 色調曲線 + 鏡頭暗角 + 對比與飽和
-    c.assign(agxToneMap(c).mul(float(1.0).sub(dot(v, v).mul(0.27))));
+    c.assign(agxToneMap(c).mul(float(1.0).sub(dot(v, v).mul(mix(0.27, 0.34, uAAA)))));
     c.assign(clamp(c.sub(0.42).mul(uGrade.x).add(0.42), vec3(0.0), vec3(1.0)));
     c.assign(clamp(mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, uGrade.y), vec3(0.0), vec3(1.0)));
+
+    // A4 電影級深空高反差調色（暗部壓黑 Toe Compression + 電影冷暗/暖亮分離調色 Split Toning + 選擇性自然飽和度）
+    If(uAAA.greaterThan(0.5), () => {
+      const l0 = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      // 深邃太空暗部壓實，同時保持高光區絲滑通透
+      const toe = mix(float(0.82), float(1.04), smoothstep(0.02, 0.42, l0));
+      const cToe = clamp(c.mul(toe), vec3(0.0), vec3(1.0));
+      // 電影冷暗（鈷青）與暖亮（象牙金）分離調色
+      const shadowTint = vec3(0.94, 0.985, 1.075);
+      const hiTint = vec3(1.045, 1.01, 0.955);
+      const graded = cToe.mul(mix(shadowTint, hiTint, smoothstep(0.18, 0.78, l0)));
+      // 選擇性自然鮮豔度（低飽和處微幅提鮮，已高飽和的火焰/霓虹不溢出）
+      const mx = max(graded.r, max(graded.g, graded.b));
+      const mn = min(graded.r, min(graded.g, graded.b));
+      const sat = mx.sub(mn);
+      const vib = float(1.0).add(float(1.0).sub(sat).mul(0.16));
+      const lg = dot(graded, vec3(0.2126, 0.7152, 0.0722));
+      const cVib = clamp(mix(vec3(lg), graded, vib), vec3(0.0), vec3(1.0));
+      // 細緻電影微粒（暗部與中灰處微幅有機顆粒，消除漸層色帶）
+      const grain = fract(sin(dot(screenCoordinate.xy.add(uTime.mul(13.7)), vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5);
+      const grainMask = float(1.0).sub(smoothstep(0.45, 0.95, lg)).mul(0.011);
+      c.assign(clamp(cVib.add(grain.mul(grainMask)), vec3(0.0), vec3(1.0)));
+    });
 
     // 黑白閃（滿三段蓄力命中瞬間的兩格極端過曝／剪影）
     If(uInk.z.greaterThan(0.5), () => {
@@ -350,6 +382,15 @@ export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<
         max(float(1.0).sub(smoothstep(0.022, 0.085, V)), smoothstep(0.35, 1.05, burn)),
       );
       c.assign(vec3(clamp(f.add(g.mul(0.05)), 0.0, 1.0)).mul(vec3(0.985, 0.995, 1.0)));
+    });
+
+    // 即時前後分割對比模式（?compare=1 或按 \ 鍵：左半原版 1:1 WebGPU，右半 AAA 次世代 WebGPU）
+    If(uSplit.greaterThan(0.005).and(uSplit.lessThan(0.995)), () => {
+      const cmpCol = tCmp.sample(toRT(vUv)).level(0.0).rgb;
+      const onLeft = step(vUv.x, uSplit);
+      const lineDist = abs(vUv.x.sub(uSplit));
+      const divider = smoothstep(uPx.x.mul(2.2), float(0.0), lineDist);
+      c.assign(mix(mix(c, cmpCol, onLeft), vec3(0.55, 0.92, 1.0), divider));
     });
 
     // 降解析度放大模式：將亮度放進 alpha 給 upscale 使用；否則加微弱螢幕抖動防色帶

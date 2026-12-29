@@ -72,15 +72,20 @@ export function createGodRaysMat(depthTexture: any, U: Record<string, any>) {
         cur.addAssign(stepVec);
       }
 
-      // 依離太陽的距離做柔順光錐衰減，避免遠端螢幕角落過亮發灰
-      const radialFalloff = smoothstep(1.55, 0.05, distAsp);
+      // 依離太陽的距離做柔順光錐衰減，並在直視太陽正盤面核心處收斂強度避免沖淡太陽黑子細節
+      const radialFalloff = smoothstep(1.55, 0.08, distAsp);
+      const centerD = tDepth.sample(uv).level(0.0).r;
+      const centerSc = tScene.sample(uv).level(0.0).rgb;
+      const centerLum = max(centerSc.r, max(centerSc.g, centerSc.b));
+      const selfDiscGuard = float(1.0).sub(smoothstep(0.995, 0.9999, centerD).mul(smoothstep(1.2, 2.5, centerLum)).mul(0.58));
       const col = acc
         .div(float(STEPS))
         .mul(uSunScr.z)
         .mul(uSunScr.w)
         .mul(radialFalloff)
+        .mul(selfDiscGuard)
         .mul(vec3(0.85, 0.92, 1.0).add(uSunC.mul(0.25)));
-      out.assign(vec4(min(col, vec3(1.6)), 1.0));
+      out.assign(vec4(min(col, vec3(1.4)), 1.0));
     });
 
     return out;

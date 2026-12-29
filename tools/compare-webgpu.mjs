@@ -352,8 +352,7 @@ async function captureRun({ distDir, backend, scenes, width = 640, height = 360,
       W.ship?.light?.();
       W.spaceIBL?.update?.();
       W.post.fresh = true;
-      await W.post.render(W.world.parent, W.shakeCam, 0);
-      await W.post.render(W.world.parent, W.shakeCam, 0);
+      for (let f = 0; f < 4; f++) await W.post.render(W.world.parent, W.shakeCam, 0);
     });
 
     const buf = await page.screenshot({ type: 'png' });

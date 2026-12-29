@@ -140,6 +140,8 @@ export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<
   const uDof = refU(U.uDof, 'vec2');
   const tAO = refTex2D(U.tAO);
   const uAOOn = refU(U.uAOOn, 'float');
+  const tRays = refTex2D(U.tRays);
+  const uRaysOn = refU(U.uRaysOn, 'float');
 
   // 經典 WebGL UV（y=0 在底部、y=1 在頂部）轉 Three.js r188 RenderTarget 取樣 UV（v=0 在頂部）
   const toRT = (u: any) => vec2(u.x, float(1.0).sub(u.y));
@@ -301,9 +303,12 @@ export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<
       c.mulAssign(mix(float(1.0), aoVal, emissiveGuard));
     });
 
-    // 疊加 BloomNode 光暈 + 碎玻璃邊光
+    // 疊加 BloomNode 光暈 + 碎玻璃邊光 + A3 體積丁達爾光柱
     const bloomSample = bloomNode.getTextureNode().sample(toRT(uv)).level(0.0).rgb;
     c.addAssign(bloomSample.mul(uBloom).mul(core).add(vec3(0.55, 0.8, 1.15).mul(rim)));
+    If(uRaysOn.greaterThan(0.5), () => {
+      c.addAssign(tRays.sample(toRT(uv)).level(0.0).rgb.mul(core));
+    });
 
     // 自動曝光適應
     const meterVal = tE.sample(vec2(0.5, 0.5)).level(0.0).r;

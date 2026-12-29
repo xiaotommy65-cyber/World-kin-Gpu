@@ -1,6 +1,7 @@
 /* ───────────── 行星環著色器（ring.frag 原味 TSL 轉譯，支援近距與 FAR 實體化遠方行星環） ───────────── */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import { aaaU } from '../../js/aaa';
 import { makeNodeMat, refU } from '../helpers';
 import { h31, vn } from '../lib/noise';
 
@@ -40,6 +41,7 @@ export function createRingMat(uniforms: Record<string, any>, defines: Record<str
   const uSunC = refU(uniforms.uSunC, 'vec3');
   const uSunWUniform = !FAR ? refU(uniforms.uSunW, 'vec3') : null;
   const uCamUniform = !FAR ? refU(uniforms.uCam, 'vec3') : null;
+  const uAAA = refU(aaaU.uAAA, 'float');
 
   const vP = varying(vec3(0.0), 'vRingP');
   const vSunW = FAR ? varying(vec3(0.0), 'vRingSun') : null;
@@ -87,10 +89,15 @@ export function createRingMat(uniforms: Record<string, any>, defines: Record<str
     const V = normalize(cam.sub(vP));
     const fs = pow(max(dot(V, sunW).negate(), 0.0), 6.0);
     const gl = step(0.985, h31(floor(vec3(vP.x.mul(340.0), vP.z.mul(340.0), 1.0)))).mul(smoothstep(3.2, 1.6, length(cam.sub(vP))));
+    // AAA 強化行星環冰晶閃爍、逆光前向散射與深邃本影對比
     const col = mix(vec3(0.4, 0.64, 0.8), vec3(0.92, 0.83, 0.7), smoothstep(0.3, 0.72, b))
       .mul(uSunC)
-      .mul(float(0.02).add(sh.mul(float(0.44).add(fs.mul(1.5)).add(gl.mul(1.4)))));
-    return vec4(col, a.mul(0.66).mul(uFade));
+      .mul(
+        mix(0.02, 0.008, uAAA).add(
+          sh.mul(float(0.44).add(fs.mul(mix(1.5, 2.6, uAAA))).add(gl.mul(mix(1.4, 2.8, uAAA)))).mul(mix(1.0, 1.18, uAAA)),
+        ),
+      );
+    return vec4(col, a.mul(mix(0.66, 0.76, uAAA)).mul(uFade));
   })();
 
   return makeNodeMat({

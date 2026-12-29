@@ -1,8 +1,9 @@
 /* ───────────── 雲層著色器（clouds.frag + clouds-real.frag + lib-volume + lib-blast-clouds 轉譯） ───────────── */
 import * as TSL from 'three/tsl';
+import { aaaU } from '../../js/aaa';
 import { GFX } from '../../js/core';
 import { NL, NW } from '../../js/glsl';
-import { makeNodeMat } from '../helpers';
+import { makeNodeMat, refU } from '../helpers';
 import { makeGrainLib } from '../lib/grain';
 import { seep } from '../lib/ramp';
 import { AIR_H, bindPlanetU } from './air';
@@ -52,6 +53,7 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
   const VOL = volSteps > 0;
   const REAL = !!GFX.real;
   const ctx = bindPlanetU(U);
+  const uAAA = refU(aaaU.uAAA, 'float');
   const { vn4, vnG } = makeGrainLib(ctx.tN);
 
   const vUv = varying(vec2(0.0), 'vClUv');
@@ -320,8 +322,52 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
         cov.mulAssign(float(1.0).sub(smoothstep(0.02, 0.25, h)));
 
         const sunOff = vec2(dot(ctx.uSun, E).div(float(6.2831853).mul(s)), dot(ctx.uSun, No).div(3.14159265)).mul(0.016);
-        const dif = smoothstep(-0.12, 0.5, sd).mul(clamp(float(0.86).add(t.r.sub(tx2(cu.add(sunOff)).r).mul(1.7)), 0.32, 1.25)).toVar();
-        const sc = mix(vec3(1.1, 0.52, 0.3), vec3(1.3, 1.28, 1.25), smoothstep(-0.05, 0.3, sd)).mul(ctx.uSunC);
+        const difLegacy = smoothstep(-0.12, 0.5, sd).mul(clamp(float(0.86).add(t.r.sub(tx2(cu.add(sunOff)).r).mul(1.7)), 0.32, 1.25));
+        const dif = difLegacy.toVar();
+
+        // AAA 5 步立體積雲自陰影光線步進＋Beer-Powder 糖霜效應＋Henyey-Greenstein 前向銀邊散射
+        const silverRim = float(0.0).toVar();
+        const cloudSkyFill = vec3(0.0).toVar();
+        If(uAAA.greaterThan(0.5), () => {
+          const kCloud = vec2(float(0.15915494).div(s), 0.31830989);
+          const so = vec2(dot(ctx.uSun, E), dot(ctx.uSun, No)).mul(kCloud);
+          const topH = cov.mul(float(0.55).add(t.g.mul(0.75)));
+          const occ = float(0.0).toVar();
+          const slopeG = float(0.0).toVar();
+          const slC = max(sd, 0.04).mul(38.0);
+          for (let ci = 1; ci <= 5; ci++) {
+            const x = float(ci * 0.0022 * (1.0 + ci * 0.38));
+            const cc = ctx.tC.sample(cu.add(so.mul(x))).level(1.2);
+            const ct = cc.r.mul(float(0.55).add(cc.g.mul(0.75)));
+            if (ci <= 2) {
+              slopeG.addAssign(topH.sub(ct).mul(ci === 1 ? 1.85 : 0.85));
+            }
+            occ.addAssign(max(ct.sub(topH).sub(x.mul(slC)), 0.0).mul(1.0 - ci * 0.12));
+          }
+          // Beer-Powder 多散射讓雲頂蓬鬆明亮、雲腹層層陰影立體分明
+          const beer = exp(occ.negate().mul(2.45));
+          const powder = float(1.0).sub(exp(cov.negate().mul(3.2))).mul(0.55).add(0.45);
+          const lit3D = beer.mul(clamp(float(0.72).add(slopeG.mul(1.75)), 0.16, 1.32)).mul(powder);
+          const muC = dot(vr, ctx.uSun);
+          // 逆光雲緣銀邊高光（Silver Lining）
+          silverRim.assign(
+            float(1.0)
+              .sub(smoothstep(0.12, 0.72, cov))
+              .mul(pow(max(muC, 0.0), 5.0))
+              .mul(smoothstep(-0.14, 0.28, sd))
+              .mul(1.45),
+          );
+          const difAAA = smoothstep(-0.12, 0.45, sd).mul(lit3D.mul(0.95).add(0.03)).add(silverRim);
+          dif.assign(mix(dif, difAAA, uAAA));
+          // 雲底冷藍天光散射（與暖白雲頂形成冷暖立體色階）
+          cloudSkyFill.assign(
+            ctx.tAir.sample(ctx.airUV(float(1.012), sd)).level(0.0).rgb.mul(ctx.airB()).mul(AIR_H * 2.1).mul(ctx.uSunC).mul(uAAA),
+          );
+        });
+
+        const scLegacy = mix(vec3(1.1, 0.52, 0.3), vec3(1.3, 1.28, 1.25), smoothstep(-0.05, 0.3, sd)).mul(ctx.uSunC);
+        const scAAA = mix(vec3(1.55, 0.54, 0.22), vec3(1.18, 1.18, 1.2), smoothstep(-0.06, 0.26, sd)).mul(ctx.uSunC);
+        const sc = mix(scLegacy, scAAA, uAAA);
         const base = mix(mix(vec3(0.72, 0.73, 0.75), vec3(0.3, 0.22, 0.2), ctx.uLava), vec3(0.09, 0.08, 0.08), ash.div(ash.add(cov.mul(ctx.uCloud)).add(0.001)));
         dif.mulAssign(float(1.0).add(nr.mul(tx.sub(0.45).mul(1.5).sub(0.22))));
         if (VOL) {
@@ -345,7 +391,9 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
           });
         }
         dif.addAssign(smoothstep(-0.12, 0.5, sd).mul(clamp(dot(bTilt, ctx.uSun).negate().mul(0.7), -0.45, 0.3)));
-        const c = base.mul(sc.mul(max(dif, 0.0)).add(vec3(0.008, 0.012, 0.02).mul(float(1.0).add(nr.mul(2.0))))).toVar();
+        const c = base
+          .mul(sc.mul(max(dif, 0.0)).add(cloudSkyFill).add(vec3(0.008, 0.012, 0.02).mul(mix(float(1.0).add(nr.mul(2.0)), float(0.35), uAAA))))
+          .toVar();
         If(ctx.uAny.w.greaterThan(0.5), () => {
           Loop(NL, ({ i }: any) => {
             If(float(i).greaterThanEqual(ctx.uAny.w), () => {

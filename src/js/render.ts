@@ -8,6 +8,7 @@ import { HUBS } from './glsl';
 import { civOf, hubsOf } from '../sim/city';
 import { createBakeMat } from '../tsl/cosmos/bake';
 import { createGTAOBlurMat, createGTAOMat } from '../tsl/post/gtao';
+import { createGodRaysMat } from '../tsl/post/godrays';
 import {
   buildPostFinalNode,
   createMeterMat,
@@ -123,6 +124,8 @@ export const mapOpt = (mip = true) => ({
   mapRT = (w: any, h: any, mip = true) => new THREE.RenderTarget(w, h, mapOpt(mip) as any);
 
 export const _mq = new THREE.Quaternion(),
+  _rayV = new V3(),
+  _rayF = new V3(),
   NOLOOK = { con: 1.04, sat: 1.06 };
 
 export const post = new (class {
@@ -130,8 +133,10 @@ export const post = new (class {
   declare rtD: RT;
   declare aoRaw: RT;
   declare aoBlur: RT;
+  declare raysRT: RT;
   declare gtaoMat: any;
   declare gtaoBlurMat: any;
+  declare godraysMat: any;
   declare full: RT;
   declare pic: RT;
   declare mips: RT[];
@@ -189,8 +194,10 @@ export const post = new (class {
     });
     this.aoRaw = new THREE.RenderTarget(4, 4, hf);
     this.aoBlur = new THREE.RenderTarget(4, 4, hf);
+    this.raysRT = new THREE.RenderTarget(4, 4, hf);
     this.gtaoMat = null;
     this.gtaoBlurMat = null;
+    this.godraysMat = null;
     this.pic = this.rt;
     this.full = this.rt;
     this.mips = [0, 1, 2, 3, 4, 5].map(() => new THREE.RenderTarget(4, 4, hf));
@@ -234,6 +241,8 @@ export const post = new (class {
       uDof: { value: new THREE.Vector2() },
       tAO: { value: null as any },
       uAOOn: { value: 0 },
+      tRays: { value: null as any },
+      uRaysOn: { value: 0 },
     };
 
     this.comp = { uniforms: postU } as any;
@@ -288,6 +297,7 @@ export const post = new (class {
       hh = Math.max(4, h >> 1);
     this.aoRaw.setSize(hw, hh);
     this.aoBlur.setSize(hw, hh);
+    this.raysRT.setSize(hw, hh);
     this.comp.uniforms.uAsp.value = w / h;
     this.comp.uniforms.uPx.value.set(1 / w, 1 / h);
   }
@@ -333,8 +343,40 @@ export const post = new (class {
       blit(this.gtaoBlurMat, this.aoBlur);
       C.tAO.value = this.aoBlur.texture;
       C.uAOOn.value = 1;
+
+      // A3 半解析深度遮蔽體積丁達爾光柱（穿過行星環、行星暗邊與機甲輪廓）
+      if (!this.godraysMat) {
+        this.godraysMat = createGodRaysMat(this.rtD.depthTexture, {
+          tScene: { value: this.rtD.texture },
+          uSunScr: { value: new THREE.Vector4(0.5, 0.5, 0, 0.52) },
+          uSunC: { value: new V3(1, 0.96, 0.9) },
+          uAsp: C.uAsp,
+        });
+      }
+      // 將世界方向 SUN 投影到鏡頭螢幕座標（RT 頂起 UV）
+      const sunFar = _rayV.copy(SUN).multiplyScalar(120).add(cam.position);
+      const camFwd = _rayF.set(0, 0, -1).applyQuaternion(cam.quaternion);
+      const fwdDot = camFwd.dot(SUN);
+      sunFar.project(cam);
+      const sunU = sunFar.x * 0.5 + 0.5;
+      const sunV = 0.5 - sunFar.y * 0.5; // 頂起 RT UV
+      // 當太陽位於前方半球或側面掠射角（fwdDot > -0.35）時柔順淡入光柱；正對背後時歸零
+      const rayVis = Math.max(0, Math.min(1, (fwdDot + 0.35) / 0.65)) * (1 - 0.55 * this.over.k);
+      if (rayVis > 0.01) {
+        // 當太陽在鏡頭側後方接近邊緣時，把投影點柔順拉向同側螢幕外緣
+        const sx = fwdDot > 0.05 ? Math.max(-0.5, Math.min(1.5, sunU)) : sunU < 0.5 ? 1.35 : -0.35;
+        const sy = fwdDot > 0.05 ? Math.max(-0.5, Math.min(1.5, sunV)) : 0.35;
+        this.godraysMat.uniforms.tScene.value = this.rtD.texture;
+        this.godraysMat.uniforms.uSunScr.value.set(sx, sy, rayVis, 0.48);
+        blit(this.godraysMat, this.raysRT);
+        C.tRays.value = this.raysRT.texture;
+        C.uRaysOn.value = 1;
+      } else {
+        C.uRaysOn.value = 0;
+      }
     } else {
       C.uAOOn.value = 0;
+      C.uRaysOn.value = 0;
     }
 
     this.mark('光暈與調色');

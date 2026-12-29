@@ -394,7 +394,13 @@ export function createCityMat(U: Record<string, any>) {
         });
       });
       c.addAssign(e.add(hot(vE.x.mul(1.1)).mul(exp(max(vF.w, 0.0).negate().mul(0.45))).mul(step(0.02, vE.x))));
-      out.assign(c.mul(float(1.0).sub(at.a)).add(at.rgb));
+      // A3 低軌大氣距離景深霧（Aerial Perspective）：將遠景天際線摩天樓自然融進藍紫/琥珀大氣散射光中，拉出巨幅城市尺度感
+      const camDist = length(ctx.uCam.sub(vP));
+      const aerial = float(1.0).sub(exp(max(camDist.sub(0.11), 0.0).negate().mul(3.1))).mul(uAAA);
+      const sunFwd = pow(max(dot(V.negate(), ctx.uSun), 0.0), 4.0);
+      const hazeCol = mix(skyl.mul(0.52).add(vec3(0.02, 0.032, 0.055)), sunc.mul(0.45).add(skyl.mul(0.4)), sunFwd.mul(day));
+      const cHazed = mix(c, hazeCol, clamp(aerial.mul(0.68), 0.0, 0.72));
+      out.assign(cHazed.mul(float(1.0).sub(at.a)).add(at.rgb));
     });
     return vec4(out, 1.0);
   })();

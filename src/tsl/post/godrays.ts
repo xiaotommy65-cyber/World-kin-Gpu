@@ -1,0 +1,90 @@
+/* ───────────── 半解析深度遮蔽體積丁達爾光柱（Volumetric Crepuscular God-Rays, A3） ─────────────
+   以恆星螢幕投影座標為中心進行 24 步交錯梯度噪點放射步進，
+   結合主場景 DepthTexture（行星、衛星、行星環、摩天樓與 46 骨機甲實時遮蔽光束）與高亮度大氣邊緣／日冕 HDR，
+   在太空逆光、行星環縫隙與大氣晨昏弧上產生極具電影感的光柱散射。 */
+import * as TSL from 'three/tsl';
+import { makePassMat, passUV, refTex2D, refU } from '../helpers';
+
+const {
+  Fn,
+  If,
+  float,
+  vec2,
+  vec3,
+  vec4,
+  dot,
+  length,
+  min,
+  max,
+  clamp,
+  fract,
+  smoothstep,
+  select,
+  texture,
+  screenCoordinate,
+} = TSL as any;
+
+export function createGodRaysMat(depthTexture: any, U: Record<string, any>) {
+  const tDepth = texture(depthTexture);
+  const tScene = refTex2D(U.tScene);
+  /** (sunUvX, sunUvY [top-down RT UV], weight [0..1], strength) */
+  const uSunScr = refU(U.uSunScr, 'vec4');
+  const uSunC = refU(U.uSunC, 'vec3');
+  const uAsp = refU(U.uAsp, 'float');
+
+  const frag = Fn(() => {
+    const uv = passUV();
+    const out = vec4(0.0, 0.0, 0.0, 1.0).toVar();
+
+    If(uSunScr.z.greaterThan(0.005), () => {
+      const sunUv = uSunScr.xy;
+      // 限制單步最大放射長度，即使太陽在螢幕外側仍能穩定拉出自然斜射光柱而不撕裂
+      const toSun = sunUv.sub(uv);
+      const distAsp = length(toSun.mul(vec2(uAsp, 1.0)));
+      const maxSpan = float(0.72);
+      const span = min(distAsp, maxSpan);
+      const dir = select(distAsp.greaterThan(1e-4), toSun.mul(span.div(distAsp)), vec2(0.0));
+
+      const STEPS = 20;
+      const stepVec = dir.div(float(STEPS));
+      // 交錯梯度噪點抖動起點，徹底消除放射條紋帶紋
+      const jitter = fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715)))));
+
+      const cur = uv.add(stepVec.mul(jitter)).toVar();
+      const acc = vec3(0.0).toVar();
+      const decay = float(1.0).toVar();
+
+      for (let i = 0; i < STEPS; i++) {
+        const su = clamp(cur, vec2(0.002), vec2(0.998));
+        const d = tDepth.sample(su).level(0.0).r;
+        const sc = min(tScene.sample(su).level(0.0).rgb, vec3(6.0));
+        const lum = max(sc.r, max(sc.g, sc.b));
+
+        // 兩種光束來源：
+        // 1) 未被前景遮蔽的明亮天空／大氣邊緣／日冕（depth 接近遠裁面且具高亮）
+        const skyPass = smoothstep(0.996, 0.9999, d).mul(smoothstep(0.28, 1.35, lum));
+        // 2) 超高能自發光核心（太陽盤面、滿段長槍耀斑、大氣亮弧）
+        const hdrPass = smoothstep(1.15, 2.8, lum).mul(0.75);
+        const emit = max(skyPass, hdrPass);
+
+        acc.addAssign(sc.mul(emit).mul(decay));
+        decay.mulAssign(0.925);
+        cur.addAssign(stepVec);
+      }
+
+      // 依離太陽的距離做柔順光錐衰減，避免遠端螢幕角落過亮發灰
+      const radialFalloff = smoothstep(1.55, 0.05, distAsp);
+      const col = acc
+        .div(float(STEPS))
+        .mul(uSunScr.z)
+        .mul(uSunScr.w)
+        .mul(radialFalloff)
+        .mul(vec3(0.85, 0.92, 1.0).add(uSunC.mul(0.25)));
+      out.assign(vec4(min(col, vec3(1.6)), 1.0));
+    });
+
+    return out;
+  });
+
+  return makePassMat(frag(), U);
+}

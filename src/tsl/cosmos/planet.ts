@@ -604,9 +604,9 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
         : float(1.0).sub(cloudShadowTex.mul(mix(0.72, 0.88, uAAA)).mul(ctx.uCloud).mul(gone)).mul(pit)
       ).toVar();
 
-      // 山影
-      const shadeSteps = REAL ? 7 : 4;
-      If(gas.lessThan(0.5).and(sd.greaterThan(-0.04)).and(sd.lessThan(0.55)), () => {
+      // 山影（AAA 在各畫質下皆啟用 7 步高精度山脈水平面自陰影，雕塑日照山脊長影）
+      const shadeSteps = select(uAAA.greaterThan(0.5), int(7), int(REAL ? 7 : 4)).toVar();
+      If(gas.lessThan(0.5).and(sd.greaterThan(-0.04)).and(sd.lessThan(mix(0.55, 0.68, uAAA))), () => {
         const o0 = vec2(dot(ctx.uSun, E), dot(ctx.uSun, No));
         const l = max(length(o0), 0.02);
         const sl = max(sd, 0.0).div(l);
@@ -614,13 +614,15 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
         const o = o0.mul(vec2(float(0.15915494).div(s), 0.31830989)).div(l);
         const shad = float(0.0).toVar();
         const mapScale = GFX.map / 6.2832;
-        Loop({ start: 1, end: shadeSteps, type: 'int', name: 'i' }, ({ i }: any) => {
+        Loop({ start: int(1), end: shadeSteps, type: 'int', name: 'i' }, ({ i }: any) => {
           const fi2 = float(i.mul(i));
-          const x = REAL ? float(0.0034).add(fi2.mul(0.0011)) : float(0.004).add(fi2.mul(0.0026));
+          const xLegacy = REAL ? float(0.0034).add(fi2.mul(0.0011)) : float(0.004).add(fi2.mul(0.0026));
+          const xAAA = float(0.003).add(fi2.mul(0.00115));
+          const x = mix(xLegacy, xAAA, uAAA);
           const lod = log2(x.mul(mapScale)).sub(1.1);
           shad.assign(max(shad, ctx.tA.sample(uvBase.add(o.mul(x))).level(lod).a.mul(0.05).sub(z).sub(sl.mul(x)).sub(0.0004).div(float(0.0022).add(x.mul(0.09)))));
         });
-        sh.mulAssign(float(1.0).sub(clamp(shad, 0.0, 1.0).mul(smoothstep(0.55, 0.4, sd)).mul(0.9)));
+        sh.mulAssign(float(1.0).sub(clamp(shad, 0.0, 1.0).mul(smoothstep(mix(0.55, 0.68, uAAA), 0.38, sd)).mul(mix(0.9, 0.96, uAAA))));
       });
 
       // 行星環影子
@@ -667,7 +669,7 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
             .add(vec3(0.013, 0.017, 0.026).mul(amb).mul(open))
             .add(skyl.mul(float(0.62).add(dot(N, p).mul(0.38))).mul(open)),
         )
-        .mul(float(1.0).sub(uPit.mul(0.3).mul(smoothstep(0.1, 0.9, d.g))))
+        .mul(float(1.0).sub(uPit.mul(mix(0.3, 0.46, uAAA)).mul(smoothstep(0.1, 0.9, d.g))))
         .toVar();
 
       // 海面反光（AAA 雙瓣 GGX 太陽耀斑：銳利鑽石碎浪反光＋廣域海面波光＋深藍菲涅耳反射）

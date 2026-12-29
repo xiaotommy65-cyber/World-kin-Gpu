@@ -138,6 +138,8 @@ export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<
   const uPinch = refU(U.uPinch, 'vec4');
   const tDof = refTex2D(U.tDof);
   const uDof = refU(U.uDof, 'vec2');
+  const tAO = refTex2D(U.tAO);
+  const uAOOn = refU(U.uAOOn, 'float');
 
   // 經典 WebGL UV（y=0 在底部、y=1 在頂部）轉 Three.js r188 RenderTarget 取樣 UV（v=0 在頂部）
   const toRT = (u: any) => vec2(u.x, float(1.0).sub(u.y));
@@ -290,6 +292,14 @@ export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<
       .add(sceneTexNode.sample(toRT(uv.sub(vec2(0.0, uPx.y)))).level(0.0).rgb)
       .mul(0.25);
     c.assign(max(c.add(clamp(c.sub(nb).div(vec3(1.0).add(nb)), vec3(-0.25), vec3(0.25)).mul(uSharp).mul(float(1.0).sub(bl)).mul(vec3(1.0).add(c))), vec3(0.0)));
+
+    // AAA 半解析 GTAO 接觸環境光遮蔽合成（高發光體自動免受遮蔽，保護恆星、霓虹、熔岩與爆炸火光）
+    If(uAOOn.greaterThan(0.5), () => {
+      const aoVal = tAO.sample(toRT(uv)).level(0.0).r;
+      const lum = max(c.r, max(c.g, c.b));
+      const emissiveGuard = float(1.0).div(float(1.0).add(lum.mul(lum).mul(0.95)));
+      c.mulAssign(mix(float(1.0), aoVal, emissiveGuard));
+    });
 
     // 疊加 BloomNode 光暈 + 碎玻璃邊光
     const bloomSample = bloomNode.getTextureNode().sample(toRT(uv)).level(0.0).rgb;

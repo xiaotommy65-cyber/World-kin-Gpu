@@ -1,8 +1,10 @@
 /* ───────────── 立體城市／衛星／軌道浮塢／逆光碎石薄霧／彗星／小行星帶（M2-2 TSL 轉譯） ───────────── */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import { aaaU } from '../../js/aaa';
 import { NL, NW } from '../../js/glsl';
 import { makeNodeMat, refArr, refTex2D, refU } from '../helpers';
+import { sampleSpaceIBL } from '../craft/ibl';
 import { fbm, h31, h33, vn } from '../lib/noise';
 import { hot } from '../lib/ramp';
 import { AIR_H, bindPlanetU } from './air';
@@ -81,6 +83,9 @@ export function createCityMat(U: Record<string, any>) {
   const uPx = refU(U.uPx, 'float');
   const uToneA = refU(U.uToneA, 'vec3');
   const uToneB = refU(U.uToneB, 'vec3');
+  const uAAA = refU(aaaU.uAAA, 'float');
+  const uIBL = refU(aaaU.uIBL, 'float');
+  const tIBL = refTex2D(aaaU.tIBL);
 
   const iA = attribute('iA', 'vec4');
   const iB = attribute('iB', 'vec4');
@@ -315,8 +320,9 @@ export function createCityMat(U: Record<string, any>) {
       al.assign(mix(al, vec3(0.02, 0.017, 0.016).mul(float(0.6).add(sd)), vK.w.mul(0.85)));
       const fz = max(vE.x.negate(), 0.0);
       al.assign(mix(al, vec3(0.3, 0.44, 0.54).mul(float(0.6).add(sd.mul(0.6))), fz.mul(float(0.45).add(top.mul(0.4)))));
-      const ao = mix(0.3, 1.0, smoothstep(-1.0, 7.0, vF.w));
-      const sh = mix(smoothstep(-2.0, 3.0, vF.w.sub(float(9.0).mul(float(1.0).sub(smoothstep(0.0, 0.75, up))))), 1.0, 0.12);
+      // AAA 強化都市峽谷垂直遮蔽＋玻璃帷幕真實 HDRI 反射＋街谷暖光與建築立體感
+      const ao = mix(mix(0.3, 0.08, uAAA), 1.0, smoothstep(-1.0, mix(7.0, 10.0, uAAA), vF.w));
+      const sh = mix(smoothstep(-2.0, 3.0, vF.w.sub(float(9.0).mul(float(1.0).sub(smoothstep(0.0, 0.75, up))))), 1.0, mix(0.12, 0.05, uAAA));
       const nd = max(dot(N, ctx.uSun), 0.0);
       const sunc = mix(vec3(1.5, 0.55, 0.2), vec3(1.55, 1.45, 1.32), smoothstep(-0.02, 0.35, up)).mul(ctx.uSunC);
       const skyl = ctx.tAir.sample(ctx.airUV(float(1.0), up)).level(0.0).rgb.mul(ctx.airB()).mul(AIR_H * 3.2).mul(ctx.uSunC);
@@ -327,15 +333,24 @@ export function createCityMat(U: Record<string, any>) {
             .mul(nd)
             .mul(day)
             .mul(sh)
-            .mul(1.9)
-            .add(vec3(0.013, 0.017, 0.026).mul(2.0).add(skyl).mul(float(0.62).add(dot(N, vUp).mul(0.38))).mul(ao))
+            .mul(mix(1.9, 2.35, uAAA))
+            .add(vec3(0.013, 0.017, 0.026).mul(mix(2.0, 0.85, uAAA)).add(skyl.mul(mix(1.0, 1.15, uAAA))).mul(float(0.62).add(dot(N, vUp).mul(0.38))).mul(ao))
             .add(vec3(0.05).mul(day).mul(ao).mul(ctx.uSunC)),
         )
         .toVar();
       const edge = pow(max(float(1.0).sub(max(dot(N, V), 0.0)), 0.0), 4.0);
+      // 摩天樓玻璃帷幕即時反射動態太空 HDRI（映出天空星雲、大氣與日照亮邊）
+      const cityIbl = min(sampleSpaceIBL(tIBL, R, mix(0.35, 0.12, gls)), vec3(2.2))
+        .mul(gls.mul(0.75).add(0.15))
+        .mul(float(0.2).add(edge.mul(1.1)))
+        .mul(ao)
+        .mul(float(1.0).sub(vK.w))
+        .mul(uAAA)
+        .mul(uIBL);
       c.addAssign(
         fz
           .mul(vec3(0.012, 0.03, 0.045))
+          .add(cityIbl)
           .add(
             gls
               .mul(0.8)
@@ -344,10 +359,19 @@ export function createCityMat(U: Record<string, any>) {
                 skyl
                   .mul(float(0.1).add(edge.mul(0.7)))
                   .mul(ao)
-                  .add(sunc.mul(pow(max(dot(R, ctx.uSun), 0.0), 60.0)).mul(day).mul(sh).mul(float(0.25).add(gls.mul(1.1))).mul(float(1.0).sub(vK.w))),
+                  .add(sunc.mul(pow(max(dot(R, ctx.uSun), 0.0), 60.0)).mul(day).mul(sh).mul(float(0.25).add(gls.mul(mix(1.1, 1.75, uAAA)))).mul(float(1.0).sub(vK.w))),
               ),
           ),
       );
+      // AAA 街谷暖色與冷青霓虹地底泛光（從摩天樓底層縫隙升起，拉出《銀翼殺手》立體層次）
+      const canyonGlow = mix(vec3(1.0, 0.56, 0.24), vec3(0.22, 0.65, 1.0), step(0.55, fract(sd.mul(17.3))))
+        .mul(exp(max(vF.w, 0.0).mul(-0.26)))
+        .mul(float(0.08).add(night.mul(0.22)))
+        .mul(live)
+        .mul(uAAA);
+      c.addAssign(canyonGlow);
+      // 強化都市燈火立體對比
+      e.mulAssign(mix(1.0, 1.48, uAAA));
       c.addAssign(
         al
           .mul(ctx.uCity)

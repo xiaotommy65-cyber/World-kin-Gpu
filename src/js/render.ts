@@ -3,9 +3,11 @@ import * as THREE from './three';
 import * as TSL from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { $, CALM, GFX, PI, Q, TUNE, V3, typeOf } from './core';
+import { aaa } from './aaa';
 import { HUBS } from './glsl';
 import { civOf, hubsOf } from '../sim/city';
 import { createBakeMat } from '../tsl/cosmos/bake';
+import { createGTAOBlurMat, createGTAOMat } from '../tsl/post/gtao';
 import {
   buildPostFinalNode,
   createMeterMat,
@@ -125,6 +127,11 @@ export const _mq = new THREE.Quaternion(),
 
 export const post = new (class {
   declare rt: RT;
+  declare rtD: RT;
+  declare aoRaw: RT;
+  declare aoBlur: RT;
+  declare gtaoMat: any;
+  declare gtaoBlurMat: any;
   declare full: RT;
   declare pic: RT;
   declare mips: RT[];
@@ -173,6 +180,17 @@ export const post = new (class {
       samples: GFX.msaa,
       resolveDepthBuffer: false,
     });
+    // WebGPU AAA 專用主場景緩衝（帶 DepthTexture，供半解析 GTAO 與 A3 體積光柱零重繪取樣深度）
+    const dTex = new THREE.DepthTexture(4, 4);
+    this.rtD = new THREE.RenderTarget(4, 4, {
+      type: THREE.HalfFloatType,
+      samples: 0,
+      depthTexture: dTex,
+    });
+    this.aoRaw = new THREE.RenderTarget(4, 4, hf);
+    this.aoBlur = new THREE.RenderTarget(4, 4, hf);
+    this.gtaoMat = null;
+    this.gtaoBlurMat = null;
     this.pic = this.rt;
     this.full = this.rt;
     this.mips = [0, 1, 2, 3, 4, 5].map(() => new THREE.RenderTarget(4, 4, hf));
@@ -214,6 +232,8 @@ export const post = new (class {
       uPinch: { value: new THREE.Vector4(0, 0, 1, 0) },
       tDof: { value: null as any },
       uDof: { value: new THREE.Vector2() },
+      tAO: { value: null as any },
+      uAOOn: { value: 0 },
     };
 
     this.comp = { uniforms: postU } as any;
@@ -263,14 +283,21 @@ export const post = new (class {
     this.upx.uniforms.uPx.value.set(1 / w, 1 / h);
     this.upx.uniforms.uSz.value.set(w, h);
     this.rt.setSize(w, h);
+    this.rtD.setSize(w, h);
+    const hw = Math.max(4, w >> 1),
+      hh = Math.max(4, h >> 1);
+    this.aoRaw.setSize(hw, hh);
+    this.aoBlur.setSize(hw, hh);
     this.comp.uniforms.uAsp.value = w / h;
     this.comp.uniforms.uPx.value.set(1 / w, 1 / h);
   }
 
   render(scene: any, cam: any, rd = 0) {
     this.mark('場景');
-    this.pic = this.rt;
-    renderer.setRenderTarget(this.rt);
+    const useDepth = aaa.on;
+    const target = useDepth ? this.rtD : this.rt;
+    this.pic = target;
+    renderer.setRenderTarget(target);
     renderer.clear();
     if (this.over.k > 0) {
       this.over.prep(cam);
@@ -282,8 +309,35 @@ export const post = new (class {
 
     this.lens(cam);
 
-    this.mark('光暈與調色');
     const C = this.comp.uniforms;
+    // A2 半解析 GTAO 環境光遮蔽（WebGPU AAA 模式）
+    if (useDepth) {
+      if (!this.gtaoMat) {
+        this.gtaoMat = createGTAOMat(this.rtD.depthTexture, {
+          uPx: { value: new THREE.Vector2() },
+          uProj: { value: new THREE.Vector4() },
+          uStrength: { value: 1.55 },
+        });
+        this.gtaoBlurMat = createGTAOBlurMat({
+          tAO: { value: this.aoRaw.texture },
+          uPx: { value: new THREE.Vector2() },
+        });
+      }
+      const activeCam = this.over.k > 0.9 && (this.over as any).cam ? (this.over as any).cam : cam;
+      const tanY = Math.tan(((activeCam.fov || 38) * PI) / 360);
+      const tanX = tanY * (activeCam.aspect || C.uAsp.value || 1);
+      this.gtaoMat.uniforms.uPx.value.set(1 / target.width, 1 / target.height);
+      this.gtaoMat.uniforms.uProj.value.set(tanX, tanY, activeCam.near || 0.05, activeCam.far || 300);
+      this.gtaoBlurMat.uniforms.uPx.value.set(1 / this.aoRaw.width, 1 / this.aoRaw.height);
+      blit(this.gtaoMat, this.aoRaw);
+      blit(this.gtaoBlurMat, this.aoBlur);
+      C.tAO.value = this.aoBlur.texture;
+      C.uAOOn.value = 1;
+    } else {
+      C.uAOOn.value = 0;
+    }
+
+    this.mark('光暈與調色');
     C.t.value = this.pic.texture;
     const M = this.meter.uniforms;
     M.t.value = this.pic.texture;

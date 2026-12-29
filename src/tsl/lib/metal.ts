@@ -26,6 +26,10 @@ const {
   step,
   smoothstep,
   select,
+  fract,
+  sin,
+  cos,
+  screenCoordinate,
   dFdx,
   dFdy,
 } = TSL as any;
@@ -198,29 +202,78 @@ export function makeMetalLib(U: Record<string, any>) {
     return mix(c, iblCol, useIBL);
   });
 
-  /** 自陰影 3×3 雙線性加權 PCF（tSh 為 RenderTarget，TextureNode 取樣需翻轉 Y：0.5 - v.y * 0.5） */
+  /** 自陰影：原版 3×3 PCF；AAA 模式升級為 16 點旋轉泊松盤 PCSS 軟陰影（依遮蔽距離自動柔化半影） */
+  const POISSON_12: [number, number][] = [
+    [-0.326, -0.406],
+    [-0.84, -0.074],
+    [-0.696, 0.457],
+    [-0.203, 0.621],
+    [0.962, -0.195],
+    [0.473, -0.48],
+    [0.519, 0.767],
+    [0.185, -0.893],
+    [0.507, 0.064],
+    [0.896, 0.412],
+    [-0.322, -0.933],
+    [-0.792, -0.598],
+  ];
+
   const selfSh = Fn(([v, nl]: any) => {
     if (!tSh) return float(1.0);
     const res = float(1.0).toVar();
     const outOfBounds = max(max(abs(v.x), abs(v.y)), abs(v.z)).greaterThan(0.98);
     If(uShOn.greaterThanEqual(0.5).and(outOfBounds.not()), () => {
       const shUv = vec2(v.x.mul(0.5).add(0.5), float(0.5).sub(v.y.mul(0.5)));
-      const g = shUv.div(0.0021).sub(1.0);
-      const i = floor(g);
-      const f = g.sub(i);
       const slope = min(sqrt(max(float(1.0).sub(nl.mul(nl)), 0.0)).div(max(nl, 0.05)), 4.0);
       const z = float(0.5).sub(v.z.mul(0.5)).add(0.003).add(slope.mul(0.0042));
-      const s = float(0.0).toVar();
-      const wx = [float(1.0).sub(f.x), float(1.0), f.x];
-      const wy = [float(1.0).sub(f.y), float(1.0), f.y];
-      for (let yi = 0; yi < 3; yi++) {
-        for (let xi = 0; xi < 3; xi++) {
-          const sampleUv = i.add(vec2(xi + 0.5, yi + 0.5)).mul(0.0021);
-          const shVal = tSh.sample(sampleUv).level(0.0).r;
-          s.addAssign(wx[xi].mul(wy[yi]).mul(smoothstep(-0.003, 0.0015, z.sub(shVal))));
+
+      If(uAAA.greaterThan(0.5), () => {
+        // 交錯梯度噪點逐像素旋轉泊松盤（徹底消除軟陰影鋸齒與規律網點）
+        const ang = fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))))).mul(6.2831853);
+        const ca = cos(ang);
+        const sa = sin(ang);
+        const rot = (ox: number, oy: number) => vec2(ca.mul(ox).sub(sa.mul(oy)), sa.mul(ox).add(ca.mul(oy)));
+
+        // Stage 1: 4 點遮蔽物距離估算（Blocker Search）決定真實半影寬度
+        const bSum = float(0.0).toVar();
+        const bCnt = float(0.0).toVar();
+        for (let bi = 0; bi < 4; bi++) {
+          const [ox, oy] = POISSON_12[bi * 3];
+          const dVal = tSh.sample(clamp(shUv.add(rot(ox, oy).mul(0.0065)), vec2(0.002), vec2(0.998))).level(0.0).r;
+          If(dVal.greaterThan(z), () => {
+            bSum.addAssign(dVal.sub(z));
+            bCnt.addAssign(1.0);
+          });
         }
-      }
-      res.assign(s.mul(0.25));
+        const avgDist = select(bCnt.greaterThan(0.5), bSum.div(bCnt), float(0.0));
+        // 貼合處維持銳利接觸陰影 (0.0018)，遠離遮蔽物時平滑展寬為柔和半影 (最高 0.0075)
+        const rad = clamp(float(0.0018).add(avgDist.mul(0.095)), 0.0018, 0.0075);
+
+        // Stage 2: 12 點旋轉泊松盤軟陰影過濾
+        const sPcss = float(0.0).toVar();
+        for (let k = 0; k < 12; k++) {
+          const [ox, oy] = POISSON_12[k];
+          const sampleUv = clamp(shUv.add(rot(ox, oy).mul(rad)), vec2(0.002), vec2(0.998));
+          const shVal = tSh.sample(sampleUv).level(0.0).r;
+          sPcss.addAssign(smoothstep(-0.0032, 0.0016, z.sub(shVal)));
+        }
+        res.assign(sPcss.div(12.0));
+      }).Else(() => {
+        const g = shUv.div(0.0021).sub(1.0);
+        const i = floor(g);
+        const f = g.sub(i);
+        const s = float(0.0).toVar();
+        const wx = [float(1.0).sub(f.x), float(1.0), f.x];
+        const wy = [float(1.0).sub(f.y), float(1.0), f.y];
+        for (let yi = 0; yi < 3; yi++) {
+          for (let xi = 0; xi < 3; xi++) {
+            const sampleUv = i.add(vec2(xi + 0.5, yi + 0.5)).mul(0.0021);
+            const shVal = tSh.sample(sampleUv).level(0.0).r;
+            s.addAssign(wx[xi].mul(wy[yi]).mul(smoothstep(-0.003, 0.0015, z.sub(shVal))));
+          }
+        }
+        res.assign(s.mul(0.25));
+      });
     });
     return res;
   });

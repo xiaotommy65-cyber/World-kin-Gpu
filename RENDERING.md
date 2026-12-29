@@ -1,5 +1,11 @@
 # 畫面管線：問題、做法與取捨
 
+> **現況更新（WebGPU r188 + Phase 2A–2D）**：本專案已完整遷移至 **Three.js r188 `WebGPURenderer` + `RenderPipeline` + `BloomNode` + 純 TSL（`src/tsl/`）**，並保留自動 WebGL2 降級（`?backend=webgl`、`?legacy=1` 可回原版 1:1 管線）。下表保留原版管線的數學與取捨脈絡；現行 WebGPU AAA 管線已額外疊加：
+> - **RenderGraph（`src/js/render-graph.ts`）**：`pre_overlay` 主世界深度階段（半解析 GTAO、半解析丁達爾光柱、1/4 解析體積星雲）與 `post_overlay` 座艙後階段（FXAA＋保守 TAA、雙 Pass 變形耀斑、CAS 銳化、`?prof=1` 探針）。
+> - **動態 360° HDRI/IBL（`src/tsl/craft/ibl.ts`）**與 **13 層 4K Mipmap（`mipmapsAutoUpdate`）**。
+> - **D1 Compute FFT 海洋（`src/tsl/cosmos/ocean-fft.ts`）**：16 Pass `128×128` 2D Stockham IFFT，輸出 `RGBA16Float` `StorageTexture`（波高、解析斜率與 Jacobian 折疊白沫）。
+> - **D2 實拍掃描 PBR 多生態陣列（`src/js/pbr-pack.ts`）**：5 組 Poly Haven CC0 1.0 無縫 `512×512` 材質打包為兩張 `DataArrayTexture`（`tBioDiff`、`tBioNorm`），於低空球面三平面雙尺度混貼。
+
 目標：手機直向也看得出差別，但不能換來卡頓。所有項目都掛在 `QUALITY` 分級（`core.ts`），雲端環境沒有顯示卡，**這裡的取捨依據是截圖與取樣數，不是真機幀率**；真機數字請看遊戲內「效能測試」的報告。
 
 ## 一幀的順序

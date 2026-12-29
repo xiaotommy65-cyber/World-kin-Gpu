@@ -7,7 +7,7 @@
 ## 紅線
 - 介面、文件、commit、回覆都用繁體中文。名稱、造型、美術、音效一律原創，可參考同類遊戲的玩法。
 - 這個專案是公開的：不要把使用者的信箱、學校或其他個人資料寫進任何檔案或 commit。
-- 不換 WebGPU，也不用 EffectComposer；維持 `WebGLRenderer` 加自寫 GLSL。畫面不可退步，目標是內建顯示卡的筆電與手機 60 FPS。
+- 渲染核心為 **Three.js r188 `WebGPURenderer` + `RenderPipeline` + `BloomNode` + 原生 TSL（`src/tsl/`）**，並保留自動 WebGL2 降級（`?backend=webgl`、`?legacy=1`）。目標維持桌機滿解析度 60 FPS 與手機順暢運作。
 - 宇宙生成的亂數取用順序不能動，要加東西用獨立雜湊（`seed` 分段守著），否則每顆星都會變。`UNIVERSE_ALGORITHMS.md`、`RENDERING.md` 記著取捨，改那兩塊之前先讀。
 - 寫進存檔的 id（武器、成就、星球、事件、恆星型態）不能改名。
 - 第一版的舊存檔（`worldkiln.save`、資料庫 `worldkiln`）不讀、不改、不刪。
@@ -21,7 +21,7 @@
 - `src/js/` 是互相 import 的模組。**載入當下只能用底層的**（core、state、render、planet、space、fx、pool、spring、range），其餘等 `init()`、`join()`、事件或第一幀才用，否則載入順序一變就壞。`wire.ts` 把遊戲現況接給 `range`。
 - 發生了什麼事用 `emit('對象.發生的事')` 說一次，清單在 `src/sim/bus.ts`；統計 `tally`、電文 `notices`、震動 `haptics`、聲音與衝擊 `feel`、無線電 `radio` 各自訂閱。訂閱的只能演出或記錄，不能改規則。
 - 第一個畫面用不到的大塊放 `late.ts`，用到才下載。
-- 著色器在 `src/shaders/`，當模組 import；`${名字}` 由 `glsl.ts` 接進來。不要排版它們。
+- 著色器已全面遷至 `src/tsl/` 原生 TSL 模組（舊 `src/shaders/` 已清除）。不要擅自引回原始 GLSL `ShaderMaterial`。
 - 武器一次出手是一個 `Sim.Strike`：`step(dt)` 回傳 `false` 就是結束。畫面用 `run(o, draw, end)` 讀它的位置來畫。
 - 還留在 `src/js/` 的規則：小行星帶 `belt`、撤離船 `exodus`、氣流與掠地 `flight`、換裝節奏 `input` 與 `rack`、成就 `store`。改到時順手往下搬。
 
@@ -68,7 +68,9 @@
 - 顯示卡資源隨時會被收走：新增用 GPU 烤出來、之後不再重畫的貼圖，要在 `univ.regen()` 補重畫。用 `Pool` 建的新著色器要加進 `gpu.warm()`，否則第一次出現會卡。
 - 拍照中（`drone.on`）畫圖前會把 `camera`、`rig.pos`、`univ.focus` 暫時換成無人機的，畫完還原。照鏡頭位置算、又會留到畫圖時才用的東西，要在 `drone.frame()` 補算一次，否則從無人機看會錯位。
 - 畫圖用的鏡頭是 `eye.cam`（武器鏡頭會換掉它），操作與規則用 `camera`。算螢幕位置、面向鏡頭的光帶用前者。
-- `bake.frag` 每型每層各編一支（`bakeMat`），不要併回一支：Windows 的驅動會編兩三分鐘。
+- 地表烘焙（`src/tsl/cosmos/bake.ts`）每型每層各編一支（`bakeMat`），不要併回一支：Windows 的驅動會編兩三分鐘。
+- **WebGPU Mipmap 陷阱**：多條帶或立方體烘焙（`render.ts`、`universe.ts`）**不可**在 `s===0` 時把 `T.generateMipmaps` 設為 `false`，否則 WebGPU 會永久建立 `mipLevelCount=1` 的不可變貼圖；必須常駐 `true` 並改用 Three.js r188 原生 `T.mipmapsAutoUpdate = (最後一條)`。
+- **WebGPU Sampler 上限（≤ 16）**：片元著色器多生態貼圖一律打包成 `DataArrayTexture`（如 `tBioDiff`、`tBioNorm`），動態分支內取樣一律加顯式 `.level(lod)` 確保 WGSL uniform control flow 合法。
 - 著色器裡 `pow` 的底數先夾在 0 以上：一個 NaN 像素會被光暈擴散成整片黑。`tri()` 換軸時兩個座標要一起換。切門檻的雜訊用 `fbr()`，用 `fbm()` 會出現方方的邊，但地形不要改用它。
 - 要內部尺寸讀 `viewU.uRes`，不要讀畫布。計時用傳進來的 `rd`，`frame()` 可能跳過某次更新。
 - 畫面中央用 `mid()`、準心用 `aimAt()`、飛行中瞄準用 `hitAt`，不要自己寫 `innerHeight/2` 或直接用 `pick`：直向手機的星球會往上讓。介面位置要先除以 `ui.z`。
@@ -77,7 +79,7 @@
 - 遠方行星最多十二顆（行星八、伴星三），由 `far` 一起畫，`p.mesh` 只是記位置的空物件。改數量要連 `far-planet.frag`、`tracks.vert` 的陣列一起改。
 - 伴星（`p.host` 是它的巨行星）排在 `univ.planets` 最後面，`a`、`e`、`inc` 是相對於巨行星的：要位置用 `kepler()`，不要直接用 `orbitAt()`；要照順序列出來用 `Sim.tourOf()`。巨行星與伴星離得近，「最近的天體」可能不是腳下那顆，要問腳下用 `univ.held()`。
 
-- **地形沖刷**：河谷在 `sim/erode.ts` 算、`wear.ts` 排隊、`bake.frag` 的 `relief()` 畫。`eroder` 只准用加減乘除、`Math.floor`、`Math.sqrt`，否則不同裝置會長出不同的河；它的雜訊和 `lib-noise.glsl` 是同一條，兩邊要一起改。`bake.frag` 第 3 層的坑洞雜訊不能讀沖刷結果，人口只有沿河的城市（`banks()`）可以；改 `banks()` 會讓已經去過的新星球換一座城，要改就在 `nav.ts` 的 `cityEra` 加一版。地表貼圖一律經過 `land.on`，坡度在雲圖的 B、A。
+- **地形沖刷**：河谷在 `sim/erode.ts` 算、`wear.ts` 排隊、`src/tsl/cosmos/bake.ts` 的 `reliefCalc()` 畫。`eroder` 只准用加減乘除、`Math.floor`、`Math.sqrt`，否則不同裝置會長出不同的河；它的雜訊和 `src/tsl/lib/noise.ts` 是同一條，兩邊要一起改。第 3 層的坑洞雜訊不能讀沖刷結果，人口只有沿河的城市（`banks()`）可以；改 `banks()` 會讓已經去過的新星球換一座城，要改就在 `nav.ts` 的 `cityEra` 加一版。地表貼圖一律經過 `land.on`，坡度在雲圖的 B、A。
 
 ## 坑：機體與動作
 - 星艦與機甲是同一個網格，骨頭數量在 `bones.ts`（著色器都讀它，手機上限約 46 根），編號寫在網格裡，不要重排，新的接在後面；機甲的零件一定排在星艦之後（`ship.cut`）。裝甲是閒的時候分段建的（`ship.idle()`），要用到完整造型先呼叫 `ship.arm()`。

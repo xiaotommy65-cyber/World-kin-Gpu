@@ -3,7 +3,7 @@ import * as TSL from 'three/tsl';
 import { aaaU } from '../../js/aaa';
 import { GFX } from '../../js/core';
 import { NL, NW } from '../../js/glsl';
-import { makeNodeMat, refTex2D, refU } from '../helpers';
+import { makeNodeMat, refTex2D, refTexArray, refU } from '../helpers';
 import { sampleSpaceIBL } from '../craft/ibl';
 import { makeGrainLib } from '../lib/grain';
 import { h33 } from '../lib/noise';
@@ -100,6 +100,12 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
   const uAAA = refU(aaaU.uAAA, 'float');
   const tIBL = refTex2D(aaaU.tIBL);
   const uIBL = refU(aaaU.uIBL, 'float');
+  // D1 WebGPU Compute 2D FFT 物理海洋 + D2 Poly Haven CC0 實拍掃描 PBR 多生態微材質陣列
+  const tOcean = refTex2D(aaaU.tOcean);
+  const uOceanFFT = refU(aaaU.uOceanFFT, 'float');
+  const tBioDiff = refTexArray(aaaU.tBioDiff);
+  const tBioNorm = refTexArray(aaaU.tBioNorm);
+  const uBioPBR = refU(aaaU.uBioPBR, 'float');
   const { vn4, vnG, fbmG } = makeGrainLib(ctx.tN);
 
   const vP = varying(vec3(0.0), 'vPlP');
@@ -539,9 +545,111 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
         .add(No.mul(cos(a.a.mul(175.0).add(n1.mul(4.2))).mul(cliffMask).mul(0.13)))
         .mul(bioFade);
 
-      const N = normalize(p.sub(E.mul(g.x).mul(gScale)).sub(No.mul(g.y).mul(gScale)).sub(bump.mul(bumpScale)).sub(bioBump));
+      const N = normalize(p.sub(E.mul(g.x).mul(gScale)).sub(No.mul(g.y).mul(gScale)).sub(bump.mul(bumpScale)).sub(bioBump)).toVar();
+      const landRough = float(0.82).toVar();
+      const pbrBlend = float(0.0).toVar();
 
       const al = a2.mul(float(0.86).add(n3.mul(0.28))).toVar();
+
+      // D2：Poly Haven CC0 1.0 實拍掃描 PBR 多生態雙尺度球面三平面混貼（徹底打破 4K 星球 1px=10km 解析度牆）
+      If(uAAA.greaterThan(0.5).and(uBioPBR.greaterThan(0.5)).and(gas.lessThan(0.5)).and(cty.lessThan(0.5)).and(water.lessThan(0.92)).and(camLen.lessThan(3.2)), () => {
+        const pbrFade = smoothstep(3.2, 1.26, camLen).mul(float(1.0).sub(smoothstep(0.05, 0.92, water)));
+        pbrBlend.assign(pbrFade);
+        If(pbrFade.greaterThan(0.01), () => {
+          // 球面三平面混合權重（避免經緯極點拉扯）
+          const aw = abs(p);
+          const pw = aw.mul(aw).mul(aw).mul(aw);
+          const tw = pw.div(max(pw.x.add(pw.y).add(pw.z), float(1e-5)));
+          const sA = float(140.0);
+          const sB = float(520.0);
+          const bClose = smoothstep(1.75, 1.16, camLen).mul(0.55);
+          // 顯式 LOD（100% WGSL uniform control flow 安全，消除三平面 Mip 接縫）
+          const lodA = clamp(log2(max(camLen.sub(1.0), float(0.012)).mul(30.0)), float(0.0), float(5.0));
+          const lodB = clamp(log2(max(camLen.sub(1.0), float(0.012)).mul(96.0)), float(0.0), float(5.0));
+          const uvX = p.yz;
+          const uvY = p.xz;
+          const uvZ = p.xy;
+
+          const sampleBio = (layerIdx: number, meanLin: number) => {
+            const dX = tBioDiff.sample(uvX.mul(sA)).depth(layerIdx).level(lodA).rgb;
+            const dY = tBioDiff.sample(uvY.mul(sA)).depth(layerIdx).level(lodA).rgb;
+            const dZ = tBioDiff.sample(uvZ.mul(sA)).depth(layerIdx).level(lodA).rgb;
+            const diffA = dX.mul(tw.x).add(dY.mul(tw.y)).add(dZ.mul(tw.z));
+
+            const nX = tBioNorm.sample(uvX.mul(sA)).depth(layerIdx).level(lodA).rgb;
+            const nY = tBioNorm.sample(uvY.mul(sA)).depth(layerIdx).level(lodA).rgb;
+            const nZ = tBioNorm.sample(uvZ.mul(sA)).depth(layerIdx).level(lodA).rgb;
+            const nrmA = nX.mul(tw.x).add(nY.mul(tw.y)).add(nZ.mul(tw.z));
+
+            const diffMix = diffA.toVar();
+            const nrmMix = nrmA.toVar();
+            If(bClose.greaterThan(0.01), () => {
+              const dX2 = tBioDiff.sample(uvX.mul(sB)).depth(layerIdx).level(lodB).rgb;
+              const dY2 = tBioDiff.sample(uvY.mul(sB)).depth(layerIdx).level(lodB).rgb;
+              const dZ2 = tBioDiff.sample(uvZ.mul(sB)).depth(layerIdx).level(lodB).rgb;
+              const diffB = dX2.mul(tw.x).add(dY2.mul(tw.y)).add(dZ2.mul(tw.z));
+              const nX2 = tBioNorm.sample(uvX.mul(sB)).depth(layerIdx).level(lodB).rgb;
+              const nY2 = tBioNorm.sample(uvY.mul(sB)).depth(layerIdx).level(lodB).rgb;
+              const nZ2 = tBioNorm.sample(uvZ.mul(sB)).depth(layerIdx).level(lodB).rgb;
+              const nrmB = nX2.mul(tw.x).add(nY2.mul(tw.y)).add(nZ2.mul(tw.z));
+              diffMix.assign(mix(diffA, diffB, bClose));
+              nrmMix.assign(mix(nrmA, nrmB, bClose));
+            });
+
+            // 轉線性並依實測均亮正規化為無偏高頻微細節（保留 4K 大陸巨觀色調，注入真實岩石／砂粒／冰裂／樹冠結構）
+            const lin = diffMix.mul(diffMix);
+            const lum = dot(lin, vec3(0.299, 0.587, 0.114));
+            const detail = clamp(lum.div(float(meanLin)), float(0.48), float(1.62));
+            return { detail, nxy: nrmMix.xy.mul(2.0).sub(1.0), rough: nrmMix.z };
+          };
+
+          // 生態權重計算（跳過 < 0.04 的層確保即時效能）
+          const isIceType = step(abs(ctx.uLook.w.sub(2.0)), float(0.5));
+          const wIce = clamp(max(max(snow, fz), isIceType.mul(0.85)), float(0.0), float(1.0));
+          const wBasalt = clamp(max(ctx.uLava, smoothstep(0.05, 0.48, d.r)).mul(float(1.0).sub(wIce)), float(0.0), float(1.0));
+          const wCliff = clamp(steep.mul(float(1.0).sub(wIce)).mul(float(1.0).sub(wBasalt)), float(0.0), float(1.0));
+          const wSand = clamp(aridMask.mul(float(1.0).sub(wCliff)).mul(float(1.0).sub(wIce)).mul(float(1.0).sub(wBasalt)), float(0.0), float(1.0));
+          const wForest = clamp(veg.mul(float(1.0).sub(wCliff)).mul(float(1.0).sub(wIce)).mul(float(1.0).sub(wBasalt)), float(0.0), float(1.0));
+          const wUsed = wIce.add(wBasalt).add(wCliff).add(wSand).add(wForest);
+          const wBaseCliff = max(float(1.0).sub(wUsed), float(0.0)).add(wCliff);
+
+          const accDetail = float(0.0).toVar();
+          const accNxy = vec2(0.0).toVar();
+          const accRough = float(0.0).toVar();
+          const accW = float(0.0).toVar();
+
+          const accum = (w: any, layerIdx: number, meanLin: number, nrmGain: number) => {
+            If(w.greaterThan(0.04), () => {
+              const sBio = sampleBio(layerIdx, meanLin);
+              accDetail.addAssign(sBio.detail.mul(w));
+              accNxy.addAssign(sBio.nxy.mul(w).mul(nrmGain));
+              accRough.addAssign(sBio.rough.mul(w));
+              accW.addAssign(w);
+            });
+          };
+
+          // meanLin 依實測 Poly Haven sRGB 平均亮度平方校準（cliff:0.13, sand:0.34, basalt:0.05, ice:0.28, forest:0.14）
+          accum(wBaseCliff, 0, 0.13, 1.05);
+          accum(wSand, 1, 0.34, 0.72);
+          accum(wBasalt, 2, 0.05, 1.12);
+          accum(wIce, 3, 0.28, 0.68);
+          accum(wForest, 4, 0.14, 0.85);
+
+          const invW = float(1.0).div(max(accW, float(1e-4)));
+          const fDet = accDetail.mul(invW);
+          const fNxy = accNxy.mul(invW);
+          const fRough = accRough.mul(invW);
+
+          // 海岸濕潤帶粗糙度壓低（讓浪花拍打的濕岩岸微泛真實濕光）
+          const wetShore = smoothstep(0.005, 0.12, b.g).mul(float(1.0).sub(water)).mul(float(1.0).sub(ctx.uLava));
+          landRough.assign(clamp(mix(fRough, float(0.24), wetShore.mul(0.7)), float(0.18), float(0.98)));
+
+          // 注入實拍掃描微反照細節＋真實切線法線擾動（嚴格保留非水區才套用，並加上安全上限防數值爆炸）
+          al.mulAssign(mix(float(1.0), fDet, pbrFade.mul(0.55)));
+          al.mulAssign(mix(float(1.0), float(0.72), wetShore.mul(pbrFade).mul(0.55)));
+          N.assign(normalize(N.add(E.mul(fNxy.x).add(No.mul(fNxy.y)).mul(pbrFade.mul(0.32)))));
+        });
+      });
       // T2 生態微色調雕刻：沉積岩層條紋、沙漠風蝕沙丘明暗、森林樹冠微粒、以及海岸碎浪邊緣線
       If(uAAA.greaterThan(0.5).and(gas.lessThan(0.5)), () => {
         const strataTint = float(1.0).add(strataWave.mul(0.16).mul(cliffMask).mul(bioFade));
@@ -732,24 +840,62 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
         .mul(float(1.0).sub(uPit.mul(mix(0.3, 0.46, uAAA)).mul(smoothstep(0.1, 0.9, d.g))))
         .toVar();
 
-      // 海面物理液態著色（AAA：3 層實時動態湧浪／斜交碎波法線 ＋ 360° 動態太空 HDRI 鏡面反射 ＋ 浪尖藍綠次表面透光 SSS ＋ 湧浪白沫 ＋ 雙瓣 GGX 太陽耀斑）
+      // 海面物理液態著色（D1：WebGPU Compute 2D FFT 真物理海洋雙級聯 ＋ Schlick Fresnel ＋ 360° HDRI 鏡映 ＋ 《星際效應》克制光學水色 ＋ Jacobian 折疊白沫）
       If(water.greaterThan(0.0), () => {
         const nW = normalize(p.add(N.sub(p).mul(mix(0.55, 0.78, uAAA)))).toVar();
         const waveCrest = float(0.0).toVar();
+        const fftFoam = float(0.0).toVar();
+        const fftActive = float(0.0).toVar();
         If(uAAA.greaterThan(0.5), () => {
-          // 依離地距離自動開啟多尺度動態海浪：遠軌呈絲綢緞面波光，近空／低空湧現活生生的 3D 流動大浪與風紋碎波
           const closeW = smoothstep(4.2, 1.12, camLen);
           const ultraW = smoothstep(2.15, 1.06, camLen);
-          const tw = ctx.uTime;
-          // 3 組不同方向與頻率的實時海洋湧浪（主湧浪、斜交交叉浪、細密毛細風紋）
-          const u1 = dot(p, vec3(0.76, 0.34, 0.55)).mul(260.0).add(tw.mul(0.65)).add(n1.mul(4.5));
-          const u2 = dot(p, vec3(-0.48, 0.62, 0.62)).mul(480.0).sub(tw.mul(0.95)).add(n2.mul(5.2));
-          const u3 = dot(p, vec3(0.28, -0.78, 0.56)).mul(1150.0).add(tw.mul(1.65)).add(n3.mul(6.0));
-          const wSlopeE = cos(u1).mul(0.055).add(cos(u2).mul(0.036)).add(cos(u3).mul(0.024).mul(ultraW));
-          const wSlopeN = sin(u1.mul(1.07).add(1.3)).mul(0.048).sub(cos(u2.mul(0.93)).mul(0.042)).add(sin(u3).mul(0.022).mul(ultraW));
-          const waveAmp = float(0.22).add(closeW.mul(1.15));
-          nW.assign(normalize(nW.add(E.mul(wSlopeE).add(No.mul(wSlopeN)).mul(waveAmp))));
-          waveCrest.assign(clamp(sin(u1).mul(0.5).add(sin(u2).mul(0.35)).add(n3.mul(0.35)), 0.0, 1.0).mul(closeW));
+          If(uOceanFFT.greaterThan(0.5), () => {
+            // 真即時 Compute 2D FFT 物理波場（雙級聯球面三平面取樣 + 動態相位抗重複）
+            fftActive.assign(1.0);
+            const aw = abs(p);
+            const pw = aw.mul(aw).mul(aw).mul(aw);
+            const tw = pw.div(max(pw.x.add(pw.y).add(pw.z), float(1e-5)));
+            const s1 = float(22.0);
+            const s2 = float(79.0);
+            const lod1 = clamp(log2(max(camLen.sub(1.0), float(0.015)).mul(20.0)), float(0.45), float(5.2));
+            const lod2 = clamp(log2(max(camLen.sub(1.0), float(0.015)).mul(52.0)), float(0.3), float(4.8));
+            const drift1 = vec2(ctx.uTime.mul(0.0018), ctx.uTime.mul(0.0011));
+            const w1 = tOcean
+              .sample(p.yz.mul(s1).add(drift1))
+              .level(lod1)
+              .mul(tw.x)
+              .add(tOcean.sample(p.xz.mul(s1).add(drift1)).level(lod1).mul(tw.y))
+              .add(tOcean.sample(p.xy.mul(s1).add(drift1)).level(lod1).mul(tw.z));
+            const rotUV = (u: any) => vec2(u.x.mul(0.7986).sub(u.y.mul(0.6018)), u.x.mul(0.6018).add(u.y.mul(0.7986)));
+            const warp = vec2(n1.sub(0.5), n2.sub(0.5)).mul(0.24);
+            const drift2 = vec2(ctx.uTime.mul(-0.0031), ctx.uTime.mul(0.0022)).add(warp);
+            const w2 = tOcean
+              .sample(rotUV(p.yz).mul(s2).add(drift2))
+              .level(lod2)
+              .mul(tw.x)
+              .add(tOcean.sample(rotUV(p.xz).mul(s2).add(drift2)).level(lod2).mul(tw.y))
+              .add(tOcean.sample(rotUV(p.xy).mul(s2).add(drift2)).level(lod2).mul(tw.z));
+            const c2W = smoothstep(2.4, 1.08, camLen).mul(0.55);
+            const sx = clamp(w1.g.add(w2.g.mul(c2W)), float(-0.85), float(0.85));
+            const sz = clamp(w1.b.add(w2.b.mul(c2W)), float(-0.85), float(0.85));
+            const hFFT = w1.r.add(w2.r.mul(c2W.mul(0.5)));
+            // 關鍵：對 oceanFFT 貼圖異常值（NaN/Infinity/極端振幅）做安全 clamp
+            const waveAmp = mix(float(0.035), float(0.34), smoothstep(2.4, 1.08, camLen));
+            nW.assign(normalize(nW.add(E.mul(sx).add(No.mul(sz)).mul(waveAmp))));
+            waveCrest.assign(smoothstep(float(0.3), float(2.4), clamp(hFFT, float(-4.0), float(4.0))).mul(closeW));
+            fftFoam.assign(clamp(w1.a.mul(0.55).add(w2.a.mul(0.45)), float(0.0), float(1.0)));
+          }).Else(() => {
+            // 安全降級備援（FFT 尚未就緒前）
+            const tw = ctx.uTime;
+            const u1 = dot(p, vec3(0.76, 0.34, 0.55)).mul(260.0).add(tw.mul(0.65)).add(n1.mul(4.5));
+            const u2 = dot(p, vec3(-0.48, 0.62, 0.62)).mul(480.0).sub(tw.mul(0.95)).add(n2.mul(5.2));
+            const u3 = dot(p, vec3(0.28, -0.78, 0.56)).mul(1150.0).add(tw.mul(1.65)).add(n3.mul(6.0));
+            const wSlopeE = cos(u1).mul(0.055).add(cos(u2).mul(0.036)).add(cos(u3).mul(0.024).mul(ultraW));
+            const wSlopeN = sin(u1.mul(1.07).add(1.3)).mul(0.048).sub(cos(u2.mul(0.93)).mul(0.042)).add(sin(u3).mul(0.022).mul(ultraW));
+            const waveAmp = float(0.22).add(closeW.mul(1.15));
+            nW.assign(normalize(nW.add(E.mul(wSlopeE).add(No.mul(wSlopeN)).mul(waveAmp))));
+            waveCrest.assign(clamp(sin(u1).mul(0.5).add(sin(u2).mul(0.35)).add(n3.mul(0.35)), 0.0, 1.0).mul(closeW));
+          });
         });
         const hW = normalize(ctx.uSun.add(V));
         const nh = max(dot(nW, hW), 0.0);
@@ -762,43 +908,60 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
           .mul(min(A.div(D.mul(D)).mul(F).mul(0.3).mul(smoothstep(-0.02, 0.12, sd)).div(nv.add(0.12)), 4.0))
           .mul(float(0.55).add(n3.mul(0.9)))
           .mul(sh);
-        // 銳利鑽石碎浪太陽反光瓣（在深藍海面上形成一眼可見的 NASA 衛星耀斑與夕陽碎金波光）
-        const aSharp = float(0.0032).add(n3.mul(0.004));
+        // 銳利鑽石碎浪太陽反光瓣（在深藍寶石海面上形成電影級夕陽碎金與正午太陽耀斑）
+        const aSharp = float(0.0028).add(n3.mul(0.0036));
         const dSharp = nh.mul(nh).mul(aSharp.sub(1.0)).add(1.0);
         const specGlint = sunc
-          .mul(min(aSharp.div(dSharp.mul(dSharp)).mul(F).mul(0.42).mul(smoothstep(-0.02, 0.14, sd)).div(nv.add(0.06)), 12.0))
-          .mul(float(0.55).add(n1.mul(n3).mul(2.1)))
+          .mul(min(aSharp.div(dSharp.mul(dSharp)).mul(F).mul(0.32).mul(smoothstep(-0.02, 0.14, sd)).div(nv.add(0.08)), 6.0))
+          .mul(float(0.55).add(n1.mul(n3).mul(1.25)))
           .mul(sh)
           .mul(uAAA);
         const fresPow = pow(max(float(1.0).sub(nv), 0.0), 4.2);
-        const skyRefl = skyl.mul(float(0.03).add(fresPow.mul(mix(0.5, 1.55, uAAA)))).toVar();
+        const skyRefl = skyl.mul(float(0.03).add(fresPow.mul(mix(0.5, 1.45, uAAA)))).toVar();
 
-        // AAA 物理液態反射＋次表面透光＋白浪泡沫
+        // 《星際效應》克制物理液態反射＋浪尖次表面透光＋Jacobian 折疊白沫＋夜面微弱星光水映
         If(uAAA.greaterThan(0.5), () => {
-          // 1) 真實 360° 動態太空 HDRI/IBL 鏡面水映（掠射角映出真實星空、紅星雲、雲海與落日橘光，徹底擺脫塑膠貼圖感）
           If(uIBL.greaterThan(0.5), () => {
             const reflLocal = V.negate().sub(nW.mul(dot(V.negate(), nW).mul(2.0)));
             const reflWorld = normalize(mat3(modelWorldMatrix).mul(reflLocal));
-            const iblWater = min(sampleSpaceIBL(tIBL, reflWorld, float(0.16).add(n3.mul(0.12))), vec3(2.8));
-            const fWater = float(0.025).add(pow(max(float(1.0).sub(nv), 0.0), 4.5).mul(0.72));
-            skyRefl.addAssign(iblWater.mul(fWater).mul(float(0.32).add(smoothstep(-0.15, 0.3, sd).mul(0.68))));
+            const iblWater = min(sampleSpaceIBL(tIBL, reflWorld, float(0.12).add(n3.mul(0.08))), vec3(2.4));
+            const fWater = float(0.022).add(pow(max(float(1.0).sub(nv), 0.0), 4.6).mul(0.76));
+            // 夜面亦保留微弱真實星空反光（0.18 係數，克制不發假光）
+            skyRefl.addAssign(iblWater.mul(fWater).mul(float(0.18).add(smoothstep(-0.15, 0.3, sd).mul(0.82))));
           });
-          // 2) 浪尖藍綠／碧玉色次表面透光散射（陽光斜穿海浪峰頂透出深海晶瑩藍綠感）
+          // 浪尖藍寶石→碧玉透光散射（低調自然，絕不螢光）
           const sssDir = normalize(ctx.uSun.negate().add(nW.mul(0.52)));
-          const sssBack = pow(max(dot(V, sssDir), 0.0), 3.0);
+          const sssBack = pow(max(dot(V, sssDir), 0.0), 3.4);
           const sssTop = max(dot(nW, ctx.uSun), 0.0).mul(waveCrest);
-          const oceanSSS = vec3(0.014, 0.24, 0.31)
-            .mul(sssBack.mul(0.65).add(sssTop.mul(0.45)))
+          const oceanSSS = vec3(0.008, 0.12, 0.18)
+            .mul(sssBack.mul(0.45).add(sssTop.mul(0.32)))
             .mul(sunc)
             .mul(sh)
-            .mul(smoothstep(-0.04, 0.2, sd));
-          // 3) 近距離湧浪浪尖風吹白沫（whitecaps）
-          const foamMask = smoothstep(0.68, 0.96, waveCrest).mul(smoothstep(2.2, 1.12, camLen)).mul(n1);
-          const foamCol = vec3(0.68, 0.82, 0.88).mul(sunc.mul(nd.mul(sh).mul(0.85)).add(skyl.mul(0.55)));
-          c.addAssign(oceanSSS.add(foamCol.mul(foamMask.mul(0.28))).mul(water));
+            .mul(smoothstep(-0.04, 0.22, sd))
+            .mul(smoothstep(2.2, 1.1, camLen));
+          // Jacobian 真折疊白沫（僅於低空浪峰折疊處出現極細緻自然白沫，不蓋滿整片海）
+          const closeFoam = smoothstep(1.9, 1.08, camLen);
+          const foamMask = select(
+            fftActive.greaterThan(0.5),
+            smoothstep(float(0.38), float(0.88), fftFoam).mul(closeFoam).mul(float(0.5).add(n3.mul(0.55))),
+            smoothstep(0.68, 0.96, waveCrest).mul(smoothstep(2.2, 1.12, camLen)).mul(n1),
+          );
+          const foamCol = vec3(0.72, 0.82, 0.88).mul(sunc.mul(nd.mul(sh).mul(0.88)).add(skyl.mul(0.42)));
+          c.addAssign(oceanSSS.add(foamCol.mul(foamMask.mul(mix(0.24, 0.34, fftActive)))).mul(water));
         });
 
         c.addAssign(specBase.add(specGlint).add(skyRefl).mul(water));
+      });
+
+      // D2 實拍掃描 PBR 陸地微高光（粗糙度驅動：乾岩砂地完全啞光、濕岸碎石與冰面呈現自然物理微反光）
+      If(pbrBlend.greaterThan(0.01).and(sd.greaterThan(-0.04)), () => {
+        const HLand = normalize(ctx.uSun.add(V));
+        const nhL = max(dot(N, HLand), 0.0);
+        const aL = max(landRough.mul(landRough), float(0.04));
+        const a2L = aL.mul(aL);
+        const dL = nhL.mul(nhL).mul(a2L.sub(1.0)).add(1.0);
+        const specL = a2L.div(max(dL.mul(dL).mul(3.14159), float(1e-4))).mul(0.04);
+        c.addAssign(sunc.mul(min(specL, float(0.55))).mul(nd).mul(sh).mul(pbrBlend));
       });
 
       const H = normalize(ctx.uSun.add(V));

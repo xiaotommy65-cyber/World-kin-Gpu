@@ -5,7 +5,11 @@
 **這份只寫三件事：現在到哪、等使用者什麼、程式裡看不出來的坑。** 沒寫狀態的功能就是已經上線。做完的事寫進 commit，規則寫 `SPEC.md`，畫面做法與數字寫 `RENDERING.md`；上線後把那一段縮到只剩坑。
 
 ## 現在到哪
-- 線上版：https://xiaotommy65-cyber.github.io/worldkiln/ 。最新上了什麼看 `git log origin/main`。
+- 線上版：https://xiaotommy65-cyber.github.io/World-kin-Gpu/ 。最新上了什麼看 `git log origin/main`。
+- **已完成（WebGPU 遷移＋AAA 寫實演化）**：
+  - Phase 1（`v1-webgpu-1to1`）：完整遷移至 Three.js r188 `WebGPURenderer` + `RenderPipeline` + 純 TSL（`src/tsl/`），保留 WebGL2 自動降級（`?backend=webgl` / `?legacy=1`）。
+  - Phase 2–2C（`v2-webgpu-aaa`、`v2b-spatial-art`、`v2c-satellite-terrain`）：動態 360° HDRI/IBL、GTAO、16-tap PCSS、7 步山影、立體積雲與丁達爾光柱、體積星雲與極光、CAS 銳化、FXAA＋保守時間穩定、滿解析度鎖定（`?res=1.25` 支援超採樣）、以及 WebGPU 4K 貼圖 13 層 `mipmapsAutoUpdate` 修復。
+  - Phase 2D Stage 1（進行中／`v2d1-fft-ocean-pbr`）：WebGPU Compute Shader 即時 `128×128` 2D Stockham FFT 物理海洋（`src/tsl/cosmos/ocean-fft.ts`、`src/js/ocean-fft.ts`）＋ 5 組 **Poly Haven CC0 1.0** 實拍掃描 PBR 多生態微材質陣列（`src/assets/pbr/`：`cliff_side`、`sand_01`、`dark_rock_02`、`snow_field_aerial`、`aerial_grass_rock`，總計 `0.67 MB`，WebGL2 零下載）。
 - 還沒開始、做法已想好：
   - **真實星色**：改 `sim/galaxy.ts` 的 `tint()`，星空、星圖、恆星說明都讀它；恆星種類與溫度不可變。
   - **開啟更快**：開場程式 1 MB 已超過門檻，可拆出用不到的部分；`await ui.worn`（介面材質圖）擋住進場，可量量看能不能晚點換。
@@ -23,15 +27,17 @@
 
 ## 下一步的候選（動手前先問）
 - 使用者說先不做：聯邦戰術艦、動態星區戰爭。
-- 武器變異的取得方式；太陽系當特別地點；航行日誌；夜面閃電與極光。
+- 武器變異的取得方式；太陽系當特別地點；航行日誌；夜面閃電。
+- **Phase 2D Stage 2**：D3 真 3D 光線步進體積雲層、D4 機甲／座艙實拍金屬清漆＋螢幕空間反射（SSR）。
+- **Phase 3**：WebXR 3-DOF 自由環顧駕駛艙（`mechRoot`/`cockpitGroup`/`cameraRig`、`VRButton`、陀螺儀）＋ 4 層 MediaPipe／WebXR 空間手勢操控。
 - 整體再快很多做不到：眼前那顆星球就佔顯示卡六到八成，要再省多半得動到畫質，動之前先問。
 
 ## 使用者與合作方式
 - 自稱門外漢，主要用 Android 手機（直向約 393×873）看成果，另有 8 GB、Intel UHD 770 內顯的 Windows 桌機。用白話說明，可以打比方。看成果給展示間網址或附檔。
 - 描述常是感覺而不是規格，例如「不夠舒服」「AI 味」。自己翻譯成具體做法，挑最爽快的方案直接做，不要丟一串選項回去。
 - 在意審美與原創感、武器的真實感、手機的舒適度。討厭平面純色、像 AI 做的介面。規範與說明文件要精簡。
-- 已決定：艙壁維持石墨灰；主題是星際，不要陶瓷窯燒意象；不換 WebGPU；拖曳是景物跟著手走；內容不為了行數而刪。
-- 音檔由使用者的外部搭檔做，只收 CC0，放 `sfx/`。AI 生成的配樂條款沒查清楚前不放進來。
+- 已決定：艙壁維持石墨灰；主題是星際，不要陶瓷窯燒意象；已遷移至 Three.js r188 WebGPU + TSL（保留 WebGL2 自動降級）；寫實定調為電影級《星際效應》自然質感；拖曳是景物跟著手走；內容不為了行數而刪。
+- 音檔與實拍微材質只收 CC0：音檔出處寫 `sfx/CREDITS.md`；地表微材質出處為 Poly Haven CC0 1.0（`cliff_side`、`sand_01`、`dark_rock_02`、`snow_field_aerial`、`aerial_grass_rock`）。AI 生成的配樂條款沒查清楚前不放進來。
 - 不強制推送、不開 PR、不改電腦的系統設定、不關掉不是自己開的程式。
 
 ## 代為決定、容易退回的事

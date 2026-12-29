@@ -15,7 +15,7 @@ const js = {
   // 底層：誰都會用到，壞了到處都壞
   'core state space three main wire bus glsl range pool spring': ALL,
   render: LOOK + ' lean photo',
-  'aaa ibl render-graph compute': LOOK + ' lean photo',
+  'aaa ibl render-graph compute ocean-fft pbr-pack': LOOK + ' lean photo',
   wear: LOOK + ' wear lean photo universe',
   'planet scars': LOOK + ' weapons collapse lean mend',
   crew: 'save weapons collapse mend',
@@ -166,6 +166,7 @@ const RULES = [
   [/^src\/index\.html$/, 'touch phone menu weapons photo pwa files fit'],
   [/^src\/pwa\//, 'pwa'],
   [/^src\/vfx\//, LOOK + ' lance rack replay pwa'],
+  [/^src\/assets\//, LOOK + ' photo pwa'],
   [/^src\/fonts\//, 'pwa files menu'],
   [/^sfx\//, 'files pwa'],
   [/^(models|music)\//, 'models pwa'],

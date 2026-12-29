@@ -103,6 +103,9 @@ import { gyro } from './gyro';
 import { aaa } from './aaa';
 import { gpuCompute } from './compute';
 import { spaceIBL } from './ibl';
+import { aaaU } from './aaa';
+import { oceanFFT } from './ocean-fft';
+import { pbrPack } from './pbr-pack';
 
 BOOT.to(0.62, '正在準備畫面…');
 await renderer.init();
@@ -321,6 +324,9 @@ window.WORLDKILN = {
   comp,
   neb: Sim.nebulaeNear,
   compute: gpuCompute,
+  aaaU,
+  oceanFFT,
+  pbrPack,
 }; // 除錯與自動驗證用
 requestAnimationFrame(t => {
   begin(t);

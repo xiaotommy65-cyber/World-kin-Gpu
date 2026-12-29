@@ -655,19 +655,17 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
       al.assign(mix(vec3(0.0015, 0.013, 0.05), vec3(0.004, 0.05, 0.105), smoothstep(0.3, 0.72, cu)));
       al.assign(mix(al, vec3(0.006, 0.13, 0.17), sh.mul(sh).mul(0.8)));
       al.assign(mix(al, vec3(0.05, 0.42, 0.4), smoothstep(0.62, 0.97, sh).mul(float(0.6).add(fbm(p.mul(40.0), int(3)).mul(0.5)))));
-      // T1 海洋星 AAA 重塑（解決純藍星單調塑膠感）：深海海溝＋大洋洋流浮游碧綠渦旋＋馬爾地夫／波拉波拉式環礁潟湖與白沙礁盤
+      // T1 海洋星 AAA 重塑（《星際效應》寫實電影定調）：深邃藍寶石遠洋＋低調自然洋流深度層次＋真實淺海藍綠礁盤（絕不螢光假青）
       If(uAAA.greaterThan(0.5), () => {
-        // 深海板塊海溝（深午夜藍）與洋流浮游生物翡翠渦流（NASA Aqua 衛星實拍層次）
         const trench = float(1.0).sub(smoothstep(0.0, 0.085, ck)).mul(float(1.0).sub(sh));
-        const gyre = smoothstep(0.42, 0.76, cu).mul(smoothstep(0.56, 0.88, fbm(p.mul(16.0).add(w.mul(4.0)), int(3))));
-        al.assign(mix(al, vec3(0.001, 0.006, 0.026), trench.mul(0.75)));
-        al.assign(mix(al, vec3(0.012, 0.115, 0.135), gyre.mul(float(1.0).sub(sh)).mul(0.55)));
-        // 寬廣淺海翡翠珊瑚礁盤＋亮白環礁沙洲環（讓遠軌與近空皆有璀璨寶石級群島層次）
+        const gyre = smoothstep(0.44, 0.78, cu).mul(smoothstep(0.58, 0.88, fbm(p.mul(16.0).add(w.mul(4.0)), int(3))));
+        al.assign(mix(al, vec3(0.001, 0.006, 0.024), trench.mul(0.72)));
+        al.assign(mix(al, vec3(0.006, 0.052, 0.088), gyre.mul(float(1.0).sub(sh)).mul(0.5)));
         const reefNoise = fbm(p.mul(32.0).add(uSeed), int(3));
-        const wideShelf = smoothstep(0.4, 0.56, pk.add(reefNoise.sub(0.5).mul(0.04)));
-        const atollRing = smoothstep(0.52, 0.575, pk).mul(smoothstep(0.615, 0.58, pk)).mul(float(0.6).add(reefNoise.mul(0.7)));
-        al.assign(mix(al, vec3(0.015, 0.2, 0.25), wideShelf.mul(0.68)));
-        al.assign(mix(al, vec3(0.08, 0.52, 0.5), clamp(atollRing.mul(1.1), 0.0, 0.92)));
+        const wideShelf = smoothstep(0.42, 0.565, pk.add(reefNoise.sub(0.5).mul(0.04)));
+        const atollRing = smoothstep(0.535, 0.582, pk).mul(smoothstep(0.618, 0.585, pk)).mul(float(0.55).add(reefNoise.mul(0.65)));
+        al.assign(mix(al, vec3(0.01, 0.115, 0.165), wideShelf.mul(0.6)));
+        al.assign(mix(al, vec3(0.032, 0.28, 0.31), clamp(atollRing.mul(0.88), 0.0, 0.8)));
       });
       const g = mix(vec3(0.05, 0.1, 0.035), vec3(0.2, 0.15, 0.1), smoothstep(0.63, 0.74, pk));
       al.assign(mix(al, mix(vec3(0.62, 0.54, 0.38), g, smoothstep(0.612, 0.632, pk)).mul(float(0.7).add(fbm(p.mul(60.0), int(3)).mul(0.5))), land));

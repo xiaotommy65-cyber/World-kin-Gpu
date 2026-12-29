@@ -100,6 +100,13 @@ export const aaaU = {
   uWorldInv: { value: new THREE.Matrix3() },
   /** 連續場景時間（秒） */
   uTime: { value: 0 },
+  /** D1 WebGPU Compute 2D FFT 物理海洋貼圖（128×128 RGBA16Float: h, slopeX, slopeZ, Jacobian foam） */
+  tOcean: { value: null as THREE.Texture | null },
+  uOceanFFT: { value: 0 },
+  /** D2 Poly Haven CC0 1.0 實拍掃描 PBR 多生態微材質陣列（512×512×5：岩崖/沙丘/玄武岩/冰原/植被） */
+  tBioDiff: { value: null as THREE.Texture | null },
+  tBioNorm: { value: null as THREE.Texture | null },
+  uBioPBR: { value: 0 },
 };
 
 const forceLegacy = Q.get('legacy') === '1';

@@ -33,7 +33,7 @@ import { advance } from './loop';
 import { hand, stick } from './touch';
 import { gyro } from './gyro';
 
-const SITE = 'https://xiaotommy65-cyber.github.io/worldkiln/';
+const SITE = 'https://xiaotommy65-cyber.github.io/World-kin-Gpu/';
 const { LENSES, RATES, SHOTS, WIDE } = Sim;
 /** 退到幾個星球半徑以外，改用遠方行星的畫法 */
 const FAR = 60;

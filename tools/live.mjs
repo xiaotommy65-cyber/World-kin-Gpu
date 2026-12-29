@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, build } from './build.mjs';
 
-const SITE = (process.argv[2] || 'https://xiaotommy65-cyber.github.io/worldkiln/').replace(/\/?$/, '/'), LIMIT = +(process.env.LIVE_WAIT || 600) * 1000, t0 = Date.now();
+const SITE = (process.argv[2] || 'https://xiaotommy65-cyber.github.io/World-kin-Gpu/').replace(/\/?$/, '/'), LIMIT = +(process.env.LIVE_WAIT || 600) * 1000, t0 = Date.now();
 const dir = path.join(ROOT, '.cache', 'live');
 await build(dir);
 const files = fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => path.relative(dir, path.join(e.parentPath, e.name)).replaceAll('\\', '/'));

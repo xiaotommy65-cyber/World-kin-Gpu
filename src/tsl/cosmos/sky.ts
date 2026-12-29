@@ -275,6 +275,7 @@ export function createSkyMat(U: Record<string, any>) {
   const uMix = refU(U.uMix, 'float');
   const uB = refU(U.uB, 'float');
   const uV = refU(U.uV, 'vec3');
+  const uAAA = refU(aaaU.uAAA, 'float');
   const { heaven } = makeHeavenLib(tK, uDeep);
 
   const vD = varying(vec3(0.0), 'vSkyD');
@@ -285,13 +286,35 @@ export function createSkyMat(U: Record<string, any>) {
     return vec4(p.x, p.y, p.w, p.w);
   })();
 
+  // 解析度無關的原生像素級微星層（徹底解決 38° 窄 FOV 放大 1024/2048 天空貼圖導致深空模糊的問題）
+  const pinStars = (dir: any, sc: number, dens: number, sharpK: number, amp: number) => {
+    const p = dir.mul(sc);
+    const cell = floor(p);
+    const f = p.sub(cell);
+    const h = h33(cell.add(13.7));
+    const dVec = f.sub(h.mul(0.66).add(0.17));
+    const d2 = dot(dVec, dVec);
+    const st = exp(d2.mul(-sharpK)).mul(step(h31(cell.add(47.3)), dens));
+    const br = h.x.mul(h.x).mul(h.x).mul(amp);
+    const tint = mix(vec3(1.0, 0.85, 0.7), vec3(0.76, 0.9, 1.08), h.y);
+    return tint.mul(st).mul(br);
+  };
+
   const frag = Fn(() => {
     const n0 = normalize(vD);
     const c = dot(n0, uV);
     const k = c.sub(uB).div(float(1.0).sub(uB.mul(c)));
     const n = uV.mul(k).add(n0.sub(uV.mul(c)).mul(sqrt(max(float(1.0).sub(k.mul(k)), 0.0)).div(max(sqrt(max(float(1.0).sub(c.mul(c)), 0.0)), 1e-4))));
     const dp = sqrt(max(float(1.0).sub(uB.mul(uB)), 0.0)).div(float(1.0).sub(uB.mul(c)));
-    const s = heaven(n, t0, t1, uMix);
+    const s = heaven(n, t0, t1, uMix).toVar();
+    If(uAAA.greaterThan(0.5), () => {
+      // 在 38° 望遠視野下疊加原生像素級銳利銀河微塵紋理與雙層針尖微星（0 額外記憶體、0 烘焙延遲）
+      const lumSky = dot(s, vec3(0.3, 0.5, 0.2));
+      const microDust = float(0.86).add(vn(n.mul(135.0)).mul(0.2)).add(vn(n.mul(320.0)).mul(0.11));
+      s.mulAssign(mix(float(1.0), microDust, smoothstep(0.012, 0.22, lumSky)));
+      const fine = pinStars(n, 265.0, 0.14, 96.0, 0.95).add(pinStars(n.yzx, 450.0, 0.11, 72.0, 0.55));
+      s.addAssign(fine.mul(float(0.62).add(smoothstep(0.015, 0.28, lumSky).mul(0.95))));
+    });
     const shift = mix(
       vec3(1.0),
       pow(max(dp, 1e-4), 1.6).mul(mix(vec3(1.3, 0.66, 0.4), vec3(0.66, 0.88, 1.4), clamp(dp.mul(0.5), 0.0, 1.0))),

@@ -1,5 +1,6 @@
 /* ───────────── 4K 行星地表／水域／雲圖／人口烘焙（src/shaders/bake.frag 原味 TSL 轉譯） ───────────── */
 import * as TSL from 'three/tsl';
+import { aaaU } from '../../js/aaa';
 import { GFX } from '../../js/core';
 import { HUBS } from '../../js/glsl';
 import { makePassMat, passUV, refArr, refTexCube, refU } from '../helpers';
@@ -110,6 +111,7 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
   const uWear = refU(bakeU.uWear, 'float');
   const uCell = refU(bakeU.uCell, 'float');
   const uRiv = refU(bakeU.uRiv, 'float');
+  const uAAA = refU(aaaU.uAAA, 'float');
   const uHub = uType === 7 ? refArr(bakeU.uHub, 'vec4') : null;
   const uCiv = uType === 7 ? refU(bakeU.uCiv, 'vec3') : null;
   const uToneA = uType === 7 ? refU(bakeU.uToneA, 'vec3') : null;
@@ -264,7 +266,9 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
       const d = float(0.0016);
       const h = groundH(p);
       const dh = vec2(groundH(normalize(p.add(E.mul(d)))).sub(h), groundH(normalize(p.add(N.mul(d)))).sub(h));
-      out.assign(clamp(dh.div(d).mul(0.07).add(0.5).add(h31(vec3(screenCoordinate.xy, 3.0)).sub(0.5).div(255.0)), 0.0, 1.0));
+      // AAA 提高微斜率增益（0.07 → 0.105），保留 8-bit 通道內的銳利山脊稜線與峽谷壁轉折
+      const tiltGain = mix(float(0.07), float(0.105), uAAA);
+      out.assign(clamp(dh.div(d).mul(tiltGain).add(0.5).add(h31(vec3(screenCoordinate.xy, 3.0)).sub(0.5).div(255.0)), 0.0, 1.0));
     });
     return out;
   });
@@ -278,7 +282,9 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
       const cu = smoothstep(0.47, 0.66, fbr(c.mul(3.1).add(uSeed).add(40.0), int(3)));
       const y = x.add(f0.sub(0.5).mul(0.62)).add(f1.sub(0.5).mul(0.34));
       const denom = GFX.real ? 0.42 : 0.46;
-      const t = pow(max(y.add(f2.sub(0.5).mul(0.2)).sub(0.44), 0.0).div(denom), 1.7);
+      // T3 AAA 衛星雲態：略微收窄過厚棉團門檻（0.44 → 0.485）讓底下褶皺山脈與藍綠礁棚清楚透出
+      const covCut = mix(float(0.44), float(0.488), uAAA);
+      const t = pow(max(y.add(f2.sub(0.5).mul(0.2)).sub(covCut), 0.0).div(denom), 1.7);
       const th = t.div(float(1.0).add(t.mul(0.8))).mul(1.45);
       const bl = puffs3(p.mul(24.0).add(f1.sub(0.5).mul(5.0))).mul(0.5).add(puffs3(p.mul(61.0).add(f2.sub(0.5).mul(4.0))).mul(0.5));
       const pop2 = smoothstep(0.52, 0.8, bl.mul(0.55).add(f2.mul(0.42)).add(f1.sub(0.5).mul(1.3)))
@@ -417,8 +423,14 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
         0.9,
         fbr(vec3(c.x.mul(5.0), c.y.mul(17.0), c.z.mul(5.0)).add(k.mul(3.0)).add(uSeed.mul(3.0)), int(5)).add(x.sub(0.5).mul(0.6)),
       ).mul(0.36);
+      // T3 高空細絲狀信風捲雲（僅於 uAAA > 0.5 計算，WebGL2 零負擔）
+      const cirrus = float(0.0).toVar();
+      If(uAAA.greaterThan(0.5), () => {
+        const cirrusRaw = rdg(vec3(c.x.mul(8.5), c.y.mul(26.0), c.z.mul(8.5)).add(k.mul(3.8)).add(uSeed.mul(2.7)), int(4));
+        cirrus.assign(pow(smoothstep(0.56, 0.92, cirrusRaw), 2.0).mul(smoothstep(0.28, 0.68, x)).mul(0.34));
+      });
       const d = deck(x, c, p, k);
-      return vec4(max(d.x, ci), d.y, tilt(p));
+      return vec4(max(d.x, max(ci, cirrus)), d.y, tilt(p));
     })();
     return makePassMat(frag, bakeU, { defines: { BAKE: 1, uType, uPass } });
   }
@@ -470,34 +482,75 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
       const mt = rdg(q.mul(2.6).add(w), int(7));
       const mo = fbm(q.mul(2.3).add(30.0), int(5));
       const dry = smoothstep(0.47, 0.6, mo.add(0.12).sub(abs(lat.sub(0.38)).mul(0.8)));
-      const ice = smoothstep(0.79, 0.83, lat.add(fbm(p.mul(6.0), int(5)).sub(0.5).mul(0.22)));
-      const sea = mix(vec3(0.004, 0.022, 0.055), vec3(0.012, 0.125, 0.15), pow(max(smoothstep(0.36, 0.5, c), 0.0), 3.0));
-      const g = mix(vec3(0.028, 0.075, 0.03), vec3(0.11, 0.125, 0.04), fbm(p.mul(22.0), int(4)));
-      const l = mix(g, vec3(0.4, 0.25, 0.12).mul(float(0.75).add(fbm(p.mul(16.0), int(4)).mul(0.5))), dry).toVar();
-      l.assign(mix(l, vec3(0.2, 0.155, 0.12), smoothstep(0.35, 0.7, mt.mul(e).mul(1.7))));
-      l.assign(mix(l, vec3(0.78, 0.83, 0.87), smoothstep(0.75, 0.95, mt.mul(e.add(0.5)).add(lat.mul(0.35)))));
+      const ice = smoothstep(0.79, 0.83, lat.add(fbm(p.mul(6.0), int(5)).sub(0.5).mul(0.22))).toVar();
+      const sea = mix(vec3(0.004, 0.022, 0.055), vec3(0.012, 0.125, 0.15), pow(max(smoothstep(0.36, 0.5, c), 0.0), 3.0)).toVar();
+      const g = mix(vec3(0.028, 0.075, 0.03), vec3(0.11, 0.125, 0.04), fbm(p.mul(22.0), int(4))).toVar();
+      const desN = fbm(p.mul(16.0), int(4));
+      const desCol = vec3(0.4, 0.25, 0.12).mul(float(0.75).add(desN.mul(0.5))).toVar();
+      const foldRidge = float(0.0).toVar();
+
+      // T1 WebGPU AAA 專屬 4K 衛星地質強化（包覆於 If(uAAA > 0.5) 內：WebGL2 與 ?legacy=1 零額外算力消耗！）
+      If(uAAA.greaterThan(0.5), () => {
+        // 極地碎裂浮冰帶（複用 ck 零額外雜訊）
+        const iceEdge = smoothstep(0.73, 0.81, lat.add(mo.sub(0.5).mul(0.18)));
+        const floes = smoothstep(0.035, 0.12, ck).mul(iceEdge).mul(float(1.0).sub(land));
+        ice.assign(max(ice, floes.mul(0.86)));
+        // 巴哈馬式藍綠珊瑚礁淺海大陸棚＋深海海溝
+        const shelfNoise = fbm(p.mul(28.0).add(uSeed), int(3));
+        const shelf = pow(max(smoothstep(0.38, 0.5, c), 0.0), 2.5);
+        const reefShoal = smoothstep(0.455, 0.5, c.add(shelfNoise.sub(0.5).mul(0.048))).mul(float(0.55).add(shelfNoise.mul(0.85)));
+        sea.assign(
+          mix(
+            mix(vec3(0.002, 0.014, 0.046), vec3(0.008, 0.068, 0.138), shelf),
+            vec3(0.022, 0.25, 0.28),
+            clamp(reefShoal.mul(0.85), 0.0, 0.94),
+          ),
+        );
+        // 板塊褶皺山脈鏈（複用 mt 搭配單次 4-octave 褶皺調製，超快且極具喜馬拉雅脊線感）
+        const beltMask = smoothstep(0.44, 0.72, mo.mul(0.6).add(rdg(q.mul(1.8).add(w), int(4)).mul(0.55)));
+        foldRidge.assign(pow(mt, 1.55).mul(beltMask));
+        // 深邃衛星雨林與撒哈拉鹽鹼沙漠色階
+        g.assign(mix(vec3(0.015, 0.056, 0.02), vec3(0.125, 0.135, 0.045), smoothstep(0.28, 0.74, desN)));
+        const desRich = mix(vec3(0.45, 0.27, 0.125), vec3(0.6, 0.5, 0.36), smoothstep(0.58, 0.86, desN));
+        desCol.assign(desRich.mul(float(0.76).add(shelfNoise.mul(0.46))));
+      });
+
+      const l = mix(g, desCol, dry).toVar();
+      l.assign(mix(l, vec3(0.16, 0.125, 0.1), smoothstep(0.32, 0.68, mt.mul(e).mul(1.7).add(foldRidge.mul(0.55)))));
+      l.assign(mix(l, vec3(0.82, 0.87, 0.92), smoothstep(0.72, 0.93, mt.mul(e.add(0.5)).add(foldRidge.mul(0.45)).add(lat.mul(0.35)))));
       l.mulAssign(float(0.72).add(fbm(p.mul(50.0), int(4)).mul(0.5)));
       If(wr, () => {
         const n4 = fbm(p.mul(50.0), int(4));
-        l.assign(mix(g, vec3(0.4, 0.25, 0.12).mul(float(0.75).add(fbm(p.mul(16.0), int(4)).mul(0.5))), dry));
-        l.assign(mix(l, g.mul(1.15).add(vec3(0.0, 0.012, 0.0)), vl.mul(float(0.35).add(dry.mul(0.45)))));
-        l.assign(mix(l, vec3(0.2, 0.16, 0.12).mul(float(0.7).add(n4.mul(0.6))), st.mul(0.85)));
-        l.assign(mix(l, vec3(0.17, 0.14, 0.115), smoothstep(0.1, 0.28, rl).mul(0.65)));
+        l.assign(mix(g, desCol, dry));
+        l.assign(mix(l, g.mul(1.18).add(vec3(0.0, 0.015, 0.0)), vl.mul(float(0.35).add(dry.mul(0.5)))));
+        l.assign(mix(l, vec3(0.16, 0.13, 0.105).mul(float(0.68).add(n4.mul(0.62))), clamp(st.mul(0.85).add(foldRidge.mul(0.45)), 0.0, 1.0)));
+        l.assign(mix(l, vec3(0.145, 0.12, 0.1), smoothstep(0.1, 0.28, rl).mul(0.68)));
         l.assign(
           mix(
             l,
-            vec3(0.8, 0.85, 0.89),
-            smoothstep(0.2, 0.3, rl.add(lat.mul(0.12)).add(n4.sub(0.5).mul(0.12))).mul(float(1.0).sub(st.mul(0.45))),
+            vec3(0.82, 0.87, 0.92),
+            smoothstep(0.19, 0.29, rl.add(foldRidge.mul(0.08)).add(lat.mul(0.12)).add(n4.sub(0.5).mul(0.12))).mul(float(1.0).sub(st.mul(0.42))),
           ),
         );
         l.mulAssign(float(0.72).add(n4.mul(0.5)).mul(ao));
       });
       al.assign(mix(sea, l, land));
+      If(uAAA.greaterThan(0.5), () => {
+        // 有機破碎的自然海岸沙灘（避免均勻卡通橘框，僅在部分溫暖淺岸自然露出沙洲）
+        const beachBreak = smoothstep(0.32, 0.72, desN);
+        const beachLine = smoothstep(0.496, 0.505, c).mul(smoothstep(0.517, 0.507, c)).mul(float(1.0).sub(ice)).mul(beachBreak);
+        al.assign(mix(al, vec3(0.42, 0.39, 0.31), beachLine.mul(0.28)));
+      });
       al.assign(mix(al, vec3(0.76, 0.85, 0.9).mul(float(0.85).add(fbm(p.mul(30.0), int(3)).mul(0.2))), ice));
-      h.assign(mix(0.3, float(0.36).add(e.mul(0.5)).add(mt.mul(e).mul(0.55)), land));
+      h.assign(mix(0.3, float(0.36).add(e.mul(0.5)).add(mt.mul(e).mul(0.55)).add(foldRidge.mul(0.14)), land));
       If(wr, () => {
-        h.assign(mix(0.3, float(0.345).add(rl), land));
-        al.assign(mix(al, vec3(0.012, 0.075, 0.095), rv.mul(land).mul(float(1.0).sub(ice))));
+        h.assign(mix(0.3, float(0.345).add(rl).add(foldRidge.mul(0.065)), land));
+        const rivCol = mix(vec3(0.012, 0.075, 0.095), vec3(0.025, 0.14, 0.165), uAAA);
+        al.assign(mix(al, rivCol, rv.mul(land).mul(float(1.0).sub(ice))));
+        If(uAAA.greaterThan(0.5), () => {
+          const plume = smoothstep(0.08, 0.22, er4.g).mul(float(1.0).sub(land)).mul(smoothstep(0.44, 0.5, c)).mul(float(1.0).sub(ice));
+          al.assign(mix(al, vec3(0.14, 0.26, 0.22), plume.mul(0.65)));
+        });
       });
       h.assign(mix(h, float(0.42).add(fbm(p.mul(20.0), int(4)).mul(0.05)).add(select(wr, rl.mul(0.5), float(0.0))), ice));
       wat.assign(float(1.0).sub(land.mul(float(1.0).sub(rv))).mul(float(1.0).sub(ice)));
@@ -526,10 +579,13 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
       const mt = rdg(q.mul(3.0).add(w), int(7));
       const sea = float(1.0).sub(smoothstep(0.435, 0.45, c));
       const riv = float(1.0).sub(smoothstep(0.02, 0.14, ck.add(mt.sub(0.4).mul(0.3))));
+      // T1 熔岩星 AAA：黑曜玄武岩冷卻殼層理＋細銳地幔熔岩裂隙
+      const basaltCrack = float(1.0).sub(smoothstep(0.0, 0.065, ck)).mul(uAAA);
       al.assign(mix(vec3(0.032, 0.024, 0.024), vec3(0.15, 0.045, 0.024), smoothstep(0.4, 0.7, fbm(q.mul(2.4).add(9.0), int(6)))));
       al.assign(mix(al, vec3(0.2, 0.15, 0.12), smoothstep(0.6, 0.9, mt).mul(0.6)));
+      al.assign(mix(al, vec3(0.015, 0.013, 0.016), basaltCrack.mul(0.45)));
       al.mulAssign(float(0.6).add(fbm(p.mul(42.0), int(4)).mul(0.7)));
-      wat.assign(max(sea.mul(float(0.55).add(smoothstep(0.12, 0.0, ck).mul(0.45))), riv.mul(0.75).mul(smoothstep(0.62, 0.45, c))));
+      wat.assign(max(sea.mul(float(0.55).add(smoothstep(0.12, 0.0, ck).mul(0.45))), max(riv.mul(0.75).mul(smoothstep(0.62, 0.45, c)), basaltCrack.mul(0.55))));
       h.assign(float(0.3).add(c.sub(0.43).mul(1.1).mul(float(1.0).sub(sea))).add(mt.mul(0.28).mul(float(1.0).sub(sea))));
       If(wr, () => {
         al.assign(mix(al, vec3(0.17, 0.125, 0.1), st.mul(0.5)).mul(ao));
@@ -544,7 +600,10 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
       const f = fbm(q.mul(2.0).add(w.mul(2.0)), int(7));
       al.assign(mix(vec3(0.18, 0.36, 0.47), vec3(0.72, 0.82, 0.86), smoothstep(0.36, 0.62, f)));
       al.assign(mix(al, vec3(0.33, 0.22, 0.2), smoothstep(0.72, 0.92, rdg(q.mul(1.7).add(w.mul(2.6)), int(5))).mul(0.55)));
+      // T1 冰封星 AAA：歐羅巴式深藍冰隙裂紋（Lineae）＋冰川壓脊
+      const lineae = float(1.0).sub(smoothstep(0.0, 0.055, ck));
       al.assign(mix(al, vec3(0.05, 0.2, 0.29), float(1.0).sub(smoothstep(0.0, 0.09, ck)).mul(0.6)));
+      al.assign(mix(al, vec3(0.04, 0.18, 0.34), lineae.mul(uAAA).mul(0.65)));
       al.mulAssign(float(0.5).add(fbm(p.mul(36.0), int(4)).mul(0.24)));
       wat.assign(float(1.0).sub(smoothstep(0.38, 0.44, f)).mul(0.8));
       h.assign(float(0.3).add(f.mul(0.35)).add(mt.mul(0.25)).sub(float(1.0).sub(smoothstep(0.0, 0.1, ck)).mul(0.09)));
@@ -562,7 +621,8 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
       const f = fbm(q.mul(1.7).add(w.mul(2.0)), int(7)).toVar();
       const m = smoothstep(0.5, 0.62, fbm(q.mul(0.9).add(11.0), int(4)));
       const k = pits(p);
-      if (GFX.real) {
+      // T1 荒岩星：於 AAA 模式亦啟用月球／水星式撞擊坑輻射紋（Ejecta Rays）與深峽谷層次
+      If(uAAA.greaterThan(0.5).or(float(GFX.real ? 1.0 : 0.0).greaterThan(0.5)), () => {
         Loop(4, ({ i }: any) => {
           const fi = float(i);
           const a = normalize(h33(uSeed.add(fi.mul(7.3)).add(2.0)).sub(0.5));
@@ -572,7 +632,7 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
           const ry = pow(max(vn(vec3(cos(th).mul(9.0), sin(th).mul(9.0), fi.mul(5.0))), 0.0), 3.0).mul(2.2);
           f.addAssign(ry.mul(exp(r.negate().mul(3.6))).mul(smoothstep(0.035, 0.06, r)).mul(0.42).mul(float(1.0).sub(m.mul(0.4))));
         });
-      }
+      });
       al.assign(mix(vec3(0.21, 0.175, 0.15), vec3(0.07, 0.065, 0.068), m).mul(float(0.55).add(f.mul(0.8))));
       al.mulAssign(float(1.0).add(clamp(k.mul(2.2), -0.55, 0.8)));
       al.assign(mix(al, vec3(0.34, 0.29, 0.24), smoothstep(0.62, 0.85, rdg(q.mul(2.0).add(w), int(6))).mul(0.4)));
@@ -595,6 +655,20 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
       al.assign(mix(vec3(0.0015, 0.013, 0.05), vec3(0.004, 0.05, 0.105), smoothstep(0.3, 0.72, cu)));
       al.assign(mix(al, vec3(0.006, 0.13, 0.17), sh.mul(sh).mul(0.8)));
       al.assign(mix(al, vec3(0.05, 0.42, 0.4), smoothstep(0.62, 0.97, sh).mul(float(0.6).add(fbm(p.mul(40.0), int(3)).mul(0.5)))));
+      // T1 海洋星 AAA 重塑（解決純藍星單調塑膠感）：深海海溝＋大洋洋流浮游碧綠渦旋＋馬爾地夫／波拉波拉式環礁潟湖與白沙礁盤
+      If(uAAA.greaterThan(0.5), () => {
+        // 深海板塊海溝（深午夜藍）與洋流浮游生物翡翠渦流（NASA Aqua 衛星實拍層次）
+        const trench = float(1.0).sub(smoothstep(0.0, 0.085, ck)).mul(float(1.0).sub(sh));
+        const gyre = smoothstep(0.42, 0.76, cu).mul(smoothstep(0.56, 0.88, fbm(p.mul(16.0).add(w.mul(4.0)), int(3))));
+        al.assign(mix(al, vec3(0.001, 0.006, 0.026), trench.mul(0.75)));
+        al.assign(mix(al, vec3(0.012, 0.115, 0.135), gyre.mul(float(1.0).sub(sh)).mul(0.55)));
+        // 寬廣淺海翡翠珊瑚礁盤＋亮白環礁沙洲環（讓遠軌與近空皆有璀璨寶石級群島層次）
+        const reefNoise = fbm(p.mul(32.0).add(uSeed), int(3));
+        const wideShelf = smoothstep(0.4, 0.56, pk.add(reefNoise.sub(0.5).mul(0.04)));
+        const atollRing = smoothstep(0.52, 0.575, pk).mul(smoothstep(0.615, 0.58, pk)).mul(float(0.6).add(reefNoise.mul(0.7)));
+        al.assign(mix(al, vec3(0.015, 0.2, 0.25), wideShelf.mul(0.68)));
+        al.assign(mix(al, vec3(0.08, 0.52, 0.5), clamp(atollRing.mul(1.1), 0.0, 0.92)));
+      });
       const g = mix(vec3(0.05, 0.1, 0.035), vec3(0.2, 0.15, 0.1), smoothstep(0.63, 0.74, pk));
       al.assign(mix(al, mix(vec3(0.62, 0.54, 0.38), g, smoothstep(0.612, 0.632, pk)).mul(float(0.7).add(fbm(p.mul(60.0), int(3)).mul(0.5))), land));
       const il = lat.add(fbm(p.mul(5.0), int(5)).sub(0.5).mul(0.3));
@@ -938,7 +1012,7 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
       pop.assign(liv.mul(float(0.12).add(clus)));
       city.assign(liv.mul(clus.mul(pts.mul(1.3).add(road.mul(0.6))).add(pts.mul(0.12))));
     } else {
-      // 氣態巨行星（uType === 4 或其他）
+      // 氣態巨行星（uType === 4 或其他）：T1 AAA 升級朱諾號木星級高頻緯向噴流捲動與極地渦旋色帶
       const t = p.y.add(fbm(vec3(p.x, p.y.mul(3.0), p.z).mul(2.2).add(uSeed), int(5)).sub(0.5).mul(0.15));
       const b1 = fbm(vec3(t.mul(7.0), uSeed.x, 1.0), int(4));
       const b2 = fbm(vec3(t.mul(24.0), uSeed.y, 2.0), int(3));
@@ -946,6 +1020,13 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
       const pa = vec3(0.5).add(cos(vec3(0.0, 0.1, 0.22).add(uSeed.z.mul(0.17)).mul(6.2832)).mul(0.5));
       al.assign(mix(vec3(0.27, 0.14, 0.07), vec3(0.62, 0.49, 0.35), smoothstep(0.32, 0.68, b1)));
       al.assign(mix(al, vec3(0.74, 0.67, 0.56), smoothstep(0.5, 0.72, b2).mul(0.6)));
+      If(uAAA.greaterThan(0.5), () => {
+        // 朱諾號木星級有機剪切渦旋（改用柔和剪切 fbm，杜絕高頻水平條紋掃描線）
+        const tJet = t.add(sw.sub(0.5).mul(0.085));
+        const jetEddy = fbm(vec3(p.x.mul(7.5), tJet.mul(18.0), p.z.mul(7.5)).add(w.mul(3.6)).add(uSeed), int(4));
+        al.mulAssign(float(0.84).add(jetEddy.mul(0.34)));
+        al.assign(mix(al, vec3(0.14, 0.22, 0.34).mul(float(0.6).add(sw.mul(0.7))), smoothstep(0.74, 0.94, lat).mul(0.55)));
+      });
       al.mulAssign(mix(vec3(1.0), pa.mul(1.2).add(0.3), 0.55));
       al.mulAssign(float(0.62).add(sw.mul(0.75)));
       Loop(5, ({ i }: any) => {

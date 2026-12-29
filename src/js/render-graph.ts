@@ -87,8 +87,9 @@ export class RenderGraph {
     if (!this.hudEl) {
       const el = document.createElement('div');
       el.id = 'wk-prof';
+      // 置於左下偏上位置，避開左上圓形完整度儀錶與右下離軌／星圖按鈕
       el.style.cssText =
-        'position:fixed;left:10px;top:10px;z-index:9998;pointer-events:none;padding:6px 9px;border-radius:6px;' +
+        'position:fixed;left:12px;bottom:88px;z-index:9998;pointer-events:none;padding:6px 9px;border-radius:6px;' +
         'background:rgba(6,12,20,.78);color:#b8e8ff;border:1px solid rgba(120,210,255,.28);' +
         'font:500 11px/1.45 ui-monospace,Consolas,monospace;white-space:pre';
       document.body.appendChild(el);

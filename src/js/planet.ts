@@ -266,7 +266,7 @@ export const skins = {
         !v(U.uFz, w) &&
         !v(U.uWB, w) &&
         !v(U.uLB, x => x.x + x.z > 0),
-      far = d >= 2.7;
+      far = !aaa.on && d >= 2.7;
     const L = [(quiet ? 1 : 0) + (far ? 2 : 0), far ? 2 : 0];
     return this.all[this.on ? (L.find(i => this.ok[i]) ?? 0) : 0];
   },

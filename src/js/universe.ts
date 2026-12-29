@@ -386,12 +386,14 @@ export const heaven = {
   }),
   m: createSkyDetailMat({ uFace: { value: 0 }, uW: { value: W2G } }),
   bake() {
-    const T = this.rt.texture;
+    const T = this.rt.texture as any;
     for (let i = 0; i < 6; i++) {
-      T.generateMipmaps = i === 5; // 六面都畫完才縮小一次
+      // 同 render.ts：必須保持 generateMipmaps=true 讓 WebGPU 第 0 面即配置完整 mipLevelCount，改以 mipmapsAutoUpdate 延後到第 6 面才一次生成
+      T.mipmapsAutoUpdate = i === 5;
       this.m.uniforms.uFace.value = i;
       blit(this.m, this.rt, i);
     }
+    T.mipmapsAutoUpdate = true;
     renderer.setRenderTarget(null);
   },
 };

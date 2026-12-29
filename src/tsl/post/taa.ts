@@ -93,8 +93,11 @@ export function createTAAMat(depthTexture: any, U: Record<string, any>) {
     const lRange = lMax.sub(lMin);
 
     const aa = cM.toVar();
-    // 僅對高對比幾何邊緣（行星環、船殼輪廓、高樓邊線）做方向性反鋸齒，不碰平滑雲海與地表細節
-    If(lRange.greaterThan(max(float(0.032), lMax.mul(0.1))), () => {
+    // 僅對真正高對比幾何階梯邊緣（行星環、船殼輪廓、高樓邊線）做方向性反鋸齒，保護孤立 1-2px 星點、地表細紋與高頻光點絕不被抹軟
+    If(lRange.greaterThan(max(float(0.058), lMax.mul(0.145))), () => {
+      const maxNB = max(max(lN, lS), max(lW, lE));
+      // 孤立亮點保護：若中心像素明顯高於四鄰最高值（典型 1-2px 遠星／高光點），跳過平滑保持 100% 像素級銳度
+      const starProtect = float(1.0).sub(smoothstep(0.02, 0.085, lM.sub(maxNB)));
       const edgeH = abs(lNW.add(lNE).sub(lN.mul(2.0)))
         .add(abs(lW.add(lE).sub(lM.mul(2.0))).mul(2.0))
         .add(abs(lSW.add(lSE).sub(lS.mul(2.0))));
@@ -112,17 +115,17 @@ export function createTAAMat(depthTexture: any, U: Record<string, any>) {
       const dirN = select(isHoriz, vec2(0.0, uPx.y), vec2(uPx.x, 0.0)).mul(stepSign);
       const dirT = select(isHoriz, vec2(uPx.x, 0.0), vec2(0.0, uPx.y));
 
-      // 亞像素權重（基於局部均值對比）＋沿切線兩側延伸採樣撫平細長斜線鋸齒
+      // 拔除原先 0.28 硬底線模糊！僅按真實亞像素階梯偏移（subPix > 0.16）平滑斜邊，細線與紋理 0 糊化
       const lAvg = lN.add(lS).add(lW).add(lE).mul(0.25);
       const subPix = clamp(abs(lAvg.sub(lM)).div(max(lRange, 1e-4)), 0.0, 1.0);
-      const subBlend = smoothstep(0.0, 1.0, subPix);
-      const subK = subBlend.mul(subBlend).mul(0.55);
+      const subBlend = smoothstep(0.16, 1.0, subPix);
+      const subK = subBlend.mul(subBlend).mul(0.62).mul(starProtect);
 
       const cHalf = sampleC(uv.add(dirN.mul(0.5)));
-      const cSpanA = sampleC(uv.add(dirN.mul(0.5)).add(dirT.mul(1.25)));
-      const cSpanB = sampleC(uv.add(dirN.mul(0.5)).sub(dirT.mul(1.25)));
-      const cEdge = cHalf.mul(0.52).add(cSpanA.add(cSpanB).mul(0.24));
-      aa.assign(mix(cM, cEdge, max(subK, float(0.28))));
+      const cSpanA = sampleC(uv.add(dirN.mul(0.5)).add(dirT.mul(1.0)));
+      const cSpanB = sampleC(uv.add(dirN.mul(0.5)).sub(dirT.mul(1.0)));
+      const cEdge = cHalf.mul(0.68).add(cSpanA.add(cSpanB).mul(0.16));
+      aa.assign(mix(cM, cEdge, subK));
     });
 
     const out = aa.toVar();

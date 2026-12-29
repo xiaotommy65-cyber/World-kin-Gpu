@@ -108,11 +108,13 @@ export function bake(rt: any, p: any, k: any, s = 0, n = 1, layer = 0, er: any =
   rt.scissorTest = n > 1;
   // WebGPURenderer 的 RenderTarget.scissor 一律採 top-down Y，與 passUV().y ∈ [s/n, (s+1)/n] 完全對齊
   rt.scissor.set(0, s * h, rt.width, h);
-  const T = rt.texture,
+  const T = rt.texture as any,
     mip = T.generateMipmaps;
-  T.generateMipmaps = mip && s === n - 1;
+  // WebGPU 不可在 s===0 時把 generateMipmaps 設為 false，否則 GPUTexture 會永久鎖死 mipLevelCount=1（殺死 4K 各向異性過濾、Cavity AO、山影與 3D 地形 LOD）！
+  // 必須永久維持 generateMipmaps=true，改用 Three.js r188 原生 mipmapsAutoUpdate 延後到最後一條才一次生成完整 Mipmap 金字塔
+  T.mipmapsAutoUpdate = mip && s === n - 1;
   blit(bakeMat(typeOf(p).surface, k), rt, layer);
-  T.generateMipmaps = mip;
+  T.mipmapsAutoUpdate = mip;
   rt.scissorTest = false;
   renderer.setRenderTarget(null);
 }

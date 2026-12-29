@@ -3,7 +3,8 @@ import * as TSL from 'three/tsl';
 import { aaaU } from '../../js/aaa';
 import { GFX } from '../../js/core';
 import { NL, NW } from '../../js/glsl';
-import { makeNodeMat, refU } from '../helpers';
+import { makeNodeMat, refTex2D, refU } from '../helpers';
+import { sampleSpaceIBL } from '../craft/ibl';
 import { makeGrainLib } from '../lib/grain';
 import { h33 } from '../lib/noise';
 import { film, hot } from '../lib/ramp';
@@ -47,6 +48,7 @@ const {
   fwidth,
   positionLocal,
   modelViewMatrix,
+  modelWorldMatrix,
   cameraProjectionMatrix,
   varying,
 } = TSL as any;
@@ -96,6 +98,8 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
 
   const ctx = bindPlanetU(U);
   const uAAA = refU(aaaU.uAAA, 'float');
+  const tIBL = refTex2D(aaaU.tIBL);
+  const uIBL = refU(aaaU.uIBL, 'float');
   const { vn4, vnG, fbmG } = makeGrainLib(ctx.tN);
 
   const vP = varying(vec3(0.0), 'vPlP');
@@ -293,10 +297,34 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
     const gas = step(abs(ctx.uLook.w.sub(4.0)), 0.5);
     const cty = step(6.5, ctx.uLook.w);
     const camLen = length(ctx.uCam);
-    const nr = AFAR ? float(0.0) : ctx.uLook.z.mul(smoothstep(REAL ? 2.3 : 2.7, 1.5, camLen));
+    // T2 解除軌道微細節封印：WebGPU AAA 在軌道距離（d >= 2.7）仍保有微浮雕與地質凹陷陰影，徹底擺脫水彩平滑球感
+    const nrBase = AFAR ? float(0.0) : ctx.uLook.z.mul(smoothstep(REAL ? 2.3 : 2.7, 1.5, camLen));
+    const nr = AFAR ? float(0.0) : max(nrBase, ctx.uLook.z.mul(0.48).mul(uAAA).mul(smoothstep(6.8, 2.1, camLen)));
     const cl = AFAR ? float(0.0) : gas.mul(smoothstep(2.6, 1.35, camLen));
 
     const uvBase = vUv.add(pv).toVar();
+    // T2 低空 4 步陡峭視差遮蔽映射（Low-Altitude Relief Parallax）：飛近山脈、峽谷與岩壁時拉出真實 3D 雕刻立體深度
+    If(uAAA.greaterThan(0.5).and(gas.lessThan(0.5)).and(cty.lessThan(0.5)).and(camLen.lessThan(1.62)).and(s.greaterThan(0.14)), () => {
+      const pomFade = smoothstep(1.62, 1.15, camLen);
+      const Vdir = normalize(ctx.uCam.sub(vP));
+      const vz = max(dot(Vdir, p), 0.24);
+      const tangStep = vec2(dot(Vdir, E).div(float(6.2831853).mul(s)), dot(Vdir, No).div(3.14159265))
+        .div(vz)
+        .mul(0.0085)
+        .mul(pomFade);
+      const curUv = uvBase.toVar();
+      const layerH = float(0.85).toVar();
+      const dLayer = float(0.22);
+      Loop(4, () => {
+        const hSample = ctx.tA.sample(curUv).level(0.0).a;
+        const above = step(hSample, layerH);
+        curUv.subAssign(tangStep.mul(0.25).mul(above));
+        layerH.subAssign(dLayer.mul(above));
+      });
+      // 僅對陸地高地套用視差偏移（保持海面平順不拉扯）
+      const landW = float(1.0).sub(ctx.tB.sample(uvBase).level(0.0).g);
+      uvBase.assign(mix(uvBase, curUv, landW.mul(pomFade)));
+    });
     const du = uvBase.add(vec2(n1, n2).sub(0.5).mul(vec2(float(0.0021).div(s), 0.0042)));
     If(gas.greaterThan(0.5), () => {
       const q = p.mul(vec3(5.0, 16.0, 5.0));
@@ -383,7 +411,8 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
     const b = bRaw.toVar();
     const tCBase = ctx.tC.sample(uvBase).level(0.0);
     const sd = dot(p, ctx.uSun);
-    const so = vec2(dot(ctx.uSun, E).div(float(6.2831853).mul(s)), dot(ctx.uSun, No).div(3.14159265)).mul(0.0135).div(max(sd, 0.18));
+    // T3 略微拉大 AAA 雲影視差位移（1.22×），讓浮在高空的雲層與底下銳利地貌拉出明顯立體高度差
+    const so = vec2(dot(ctx.uSun, E).div(float(6.2831853).mul(s)), dot(ctx.uSun, No).div(3.14159265)).mul(mix(0.0135, 0.0168, uAAA)).div(max(sd, 0.18));
     const cloudShadowTex = ctx.tC.sample(vUv.add(so.mul(REAL ? 0.8 : 1.0)).add(vec2(ctx.uCloudRot, 0.0))).level(0.0).r;
     const airTex = ctx.tAir.sample(ctx.airUV(float(1.0), sd)).level(0.0);
 
@@ -488,15 +517,46 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
         });
       }
 
-      // AAA 強化地形與撞擊坑微法線立體感，使山脊與斜射陽光更具雕刻層次
-      const gScale = mix(1.25, 1.68, uAAA);
-      const bumpScale = mix(1.0, 1.38, uAAA);
-      const N = normalize(p.sub(E.mul(g.x).mul(gScale)).sub(No.mul(g.y).mul(gScale)).sub(bump.mul(bumpScale)));
+      // T2 軌道＋低空強化地形微法線與分區生態專屬程序浮雕（沙丘風紋／沉積岩層理／森林樹冠斑駁）
+      const gScale = mix(1.25, 1.88, uAAA);
+      const bumpScale = mix(1.0, 1.52, uAAA);
       const V = normalize(ctx.uCam.sub(vP));
       const ck = b.a;
       const water = b.g.mul(float(1.0).sub(ctx.uLava)).mul(float(1.0).sub(smoothstep(0.1, 0.5, d.r))).toVar();
 
+      // 分區生態微紋理（不需額外貼圖，12 型星球全部受惠）
+      const aridMask = smoothstep(0.012, 0.075, a2.r.sub(a2.g.mul(1.12)))
+        .mul(float(1.0).sub(water))
+        .mul(float(1.0).sub(ctx.uLava))
+        .mul(float(1.0).sub(gas))
+        .mul(float(1.0).sub(cty));
+      const cliffMask = steep.mul(float(1.0).sub(water)).mul(float(1.0).sub(gas)).mul(float(1.0).sub(cty));
+      const dunePhase = dot(p.mul(310.0), vec3(0.72, 0.36, 0.59)).add(vnG(p.mul(52.0)).mul(4.6));
+      const duneWave = sin(dunePhase);
+      const strataWave = sin(a.a.mul(175.0).add(n1.mul(4.2)));
+      const bioFade = smoothstep(4.2, 1.25, camLen).mul(uAAA);
+      const bioBump = E.mul(cos(dunePhase).mul(aridMask).mul(0.085))
+        .add(No.mul(cos(a.a.mul(175.0).add(n1.mul(4.2))).mul(cliffMask).mul(0.13)))
+        .mul(bioFade);
+
+      const N = normalize(p.sub(E.mul(g.x).mul(gScale)).sub(No.mul(g.y).mul(gScale)).sub(bump.mul(bumpScale)).sub(bioBump));
+
       const al = a2.mul(float(0.86).add(n3.mul(0.28))).toVar();
+      // T2 生態微色調雕刻：沉積岩層條紋、沙漠風蝕沙丘明暗、森林樹冠微粒、以及海岸碎浪邊緣線
+      If(uAAA.greaterThan(0.5).and(gas.lessThan(0.5)), () => {
+        const strataTint = float(1.0).add(strataWave.mul(0.16).mul(cliffMask).mul(bioFade));
+        const duneTint = float(1.0).add(duneWave.mul(0.08).mul(aridMask).mul(bioFade));
+        const canopyTint = float(1.0).add(n3.sub(0.5).mul(0.28).mul(veg).mul(bioFade));
+        al.mulAssign(strataTint.mul(duneTint).mul(canopyTint));
+        // 海岸淺灘碎浪白線＋動態拍岸海浪波紋（近看不再是靜止貼圖，海浪會沿海岸線呼吸拍打）
+        const shoreBand = smoothstep(0.06, 0.48, water)
+          .mul(smoothstep(0.94, 0.36, water))
+          .mul(float(1.0).sub(ctx.uLava))
+          .mul(float(1.0).sub(cty));
+        const surfWave = float(0.5).add(sin(water.mul(22.0).sub(ctx.uTime.mul(2.1)).add(n1.mul(6.0))).mul(0.5));
+        const shoreFoam = shoreBand.mul(float(0.45).add(surfWave.mul(n3.mul(1.15))));
+        al.assign(mix(al, vec3(0.58, 0.82, 0.86), clamp(shoreFoam.mul(0.52), 0.0, 0.72)));
+      });
       al.assign(pow(max(al, 0.0), vec3(mix(ctx.uLook.y, 1.12, cl))).mul(ctx.uLook.x).mul(float(1.0).sub(cl.mul(0.25))));
       if (!AFAR) {
         If(nr.greaterThan(0.01), () => {
@@ -654,11 +714,11 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
       const ambLegacy = REAL ? float(0.35) : float(1.0).add(nr.mul(1.6));
       const amb = mix(ambLegacy, float(0.14), uAAA);
 
-      // AAA 深邃衛星反照率：深鈷藍海洋＋濃郁翠綠/赭石陸地，徹底消除原版粉白過曝感
+      // AAA 深邃衛星反照率：深鈷藍海洋＋翡翠珊瑚淺礁＋濃郁翠綠/赭石陸地，保留淺海藍綠通透感
       const alRich = pow(max(al, vec3(0.0)), vec3(1.22)).mul(0.88);
       const alEff = mix(
         al,
-        mix(alRich, alRich.mul(vec3(0.42, 0.68, 1.08)), water.mul(0.75)),
+        mix(alRich, alRich.mul(vec3(0.52, 0.84, 1.06)), water.mul(0.72)),
         uAAA.mul(float(1.0).sub(ctx.uLava)).mul(float(1.0).sub(gas)),
       );
 
@@ -672,9 +732,25 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
         .mul(float(1.0).sub(uPit.mul(mix(0.3, 0.46, uAAA)).mul(smoothstep(0.1, 0.9, d.g))))
         .toVar();
 
-      // 海面反光（AAA 雙瓣 GGX 太陽耀斑：銳利鑽石碎浪反光＋廣域海面波光＋深藍菲涅耳反射）
+      // 海面物理液態著色（AAA：3 層實時動態湧浪／斜交碎波法線 ＋ 360° 動態太空 HDRI 鏡面反射 ＋ 浪尖藍綠次表面透光 SSS ＋ 湧浪白沫 ＋ 雙瓣 GGX 太陽耀斑）
       If(water.greaterThan(0.0), () => {
-        const nW = normalize(p.add(N.sub(p).mul(mix(0.55, 0.78, uAAA))));
+        const nW = normalize(p.add(N.sub(p).mul(mix(0.55, 0.78, uAAA)))).toVar();
+        const waveCrest = float(0.0).toVar();
+        If(uAAA.greaterThan(0.5), () => {
+          // 依離地距離自動開啟多尺度動態海浪：遠軌呈絲綢緞面波光，近空／低空湧現活生生的 3D 流動大浪與風紋碎波
+          const closeW = smoothstep(4.2, 1.12, camLen);
+          const ultraW = smoothstep(2.15, 1.06, camLen);
+          const tw = ctx.uTime;
+          // 3 組不同方向與頻率的實時海洋湧浪（主湧浪、斜交交叉浪、細密毛細風紋）
+          const u1 = dot(p, vec3(0.76, 0.34, 0.55)).mul(260.0).add(tw.mul(0.65)).add(n1.mul(4.5));
+          const u2 = dot(p, vec3(-0.48, 0.62, 0.62)).mul(480.0).sub(tw.mul(0.95)).add(n2.mul(5.2));
+          const u3 = dot(p, vec3(0.28, -0.78, 0.56)).mul(1150.0).add(tw.mul(1.65)).add(n3.mul(6.0));
+          const wSlopeE = cos(u1).mul(0.055).add(cos(u2).mul(0.036)).add(cos(u3).mul(0.024).mul(ultraW));
+          const wSlopeN = sin(u1.mul(1.07).add(1.3)).mul(0.048).sub(cos(u2.mul(0.93)).mul(0.042)).add(sin(u3).mul(0.022).mul(ultraW));
+          const waveAmp = float(0.22).add(closeW.mul(1.15));
+          nW.assign(normalize(nW.add(E.mul(wSlopeE).add(No.mul(wSlopeN)).mul(waveAmp))));
+          waveCrest.assign(clamp(sin(u1).mul(0.5).add(sin(u2).mul(0.35)).add(n3.mul(0.35)), 0.0, 1.0).mul(closeW));
+        });
         const hW = normalize(ctx.uSun.add(V));
         const nh = max(dot(nW, hW), 0.0);
         const A = float(0.021).add(n1.mul(n1).mul(0.03));
@@ -686,16 +762,42 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
           .mul(min(A.div(D.mul(D)).mul(F).mul(0.3).mul(smoothstep(-0.02, 0.12, sd)).div(nv.add(0.12)), 4.0))
           .mul(float(0.55).add(n3.mul(0.9)))
           .mul(sh);
-        // 銳利鑽石碎浪太陽反光瓣（在深藍海面上形成一眼可見的 NASA 衛星耀斑！）
-        const aSharp = float(0.0038).add(n3.mul(0.0045));
+        // 銳利鑽石碎浪太陽反光瓣（在深藍海面上形成一眼可見的 NASA 衛星耀斑與夕陽碎金波光）
+        const aSharp = float(0.0032).add(n3.mul(0.004));
         const dSharp = nh.mul(nh).mul(aSharp.sub(1.0)).add(1.0);
         const specGlint = sunc
-          .mul(min(aSharp.div(dSharp.mul(dSharp)).mul(F).mul(0.38).mul(smoothstep(-0.02, 0.14, sd)).div(nv.add(0.06)), 12.0))
-          .mul(float(0.5).add(n1.mul(n3).mul(2.2)))
+          .mul(min(aSharp.div(dSharp.mul(dSharp)).mul(F).mul(0.42).mul(smoothstep(-0.02, 0.14, sd)).div(nv.add(0.06)), 12.0))
+          .mul(float(0.55).add(n1.mul(n3).mul(2.1)))
           .mul(sh)
           .mul(uAAA);
         const fresPow = pow(max(float(1.0).sub(nv), 0.0), 4.2);
-        const skyRefl = skyl.mul(float(0.03).add(fresPow.mul(mix(0.5, 1.85, uAAA))));
+        const skyRefl = skyl.mul(float(0.03).add(fresPow.mul(mix(0.5, 1.55, uAAA)))).toVar();
+
+        // AAA 物理液態反射＋次表面透光＋白浪泡沫
+        If(uAAA.greaterThan(0.5), () => {
+          // 1) 真實 360° 動態太空 HDRI/IBL 鏡面水映（掠射角映出真實星空、紅星雲、雲海與落日橘光，徹底擺脫塑膠貼圖感）
+          If(uIBL.greaterThan(0.5), () => {
+            const reflLocal = V.negate().sub(nW.mul(dot(V.negate(), nW).mul(2.0)));
+            const reflWorld = normalize(mat3(modelWorldMatrix).mul(reflLocal));
+            const iblWater = min(sampleSpaceIBL(tIBL, reflWorld, float(0.16).add(n3.mul(0.12))), vec3(2.8));
+            const fWater = float(0.025).add(pow(max(float(1.0).sub(nv), 0.0), 4.5).mul(0.72));
+            skyRefl.addAssign(iblWater.mul(fWater).mul(float(0.32).add(smoothstep(-0.15, 0.3, sd).mul(0.68))));
+          });
+          // 2) 浪尖藍綠／碧玉色次表面透光散射（陽光斜穿海浪峰頂透出深海晶瑩藍綠感）
+          const sssDir = normalize(ctx.uSun.negate().add(nW.mul(0.52)));
+          const sssBack = pow(max(dot(V, sssDir), 0.0), 3.0);
+          const sssTop = max(dot(nW, ctx.uSun), 0.0).mul(waveCrest);
+          const oceanSSS = vec3(0.014, 0.24, 0.31)
+            .mul(sssBack.mul(0.65).add(sssTop.mul(0.45)))
+            .mul(sunc)
+            .mul(sh)
+            .mul(smoothstep(-0.04, 0.2, sd));
+          // 3) 近距離湧浪浪尖風吹白沫（whitecaps）
+          const foamMask = smoothstep(0.68, 0.96, waveCrest).mul(smoothstep(2.2, 1.12, camLen)).mul(n1);
+          const foamCol = vec3(0.68, 0.82, 0.88).mul(sunc.mul(nd.mul(sh).mul(0.85)).add(skyl.mul(0.55)));
+          c.addAssign(oceanSSS.add(foamCol.mul(foamMask.mul(0.28))).mul(water));
+        });
+
         c.addAssign(specBase.add(specGlint).add(skyRefl).mul(water));
       });
 

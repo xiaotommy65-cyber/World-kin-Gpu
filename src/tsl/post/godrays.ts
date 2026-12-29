@@ -38,16 +38,16 @@ export function createGodRaysMat(depthTexture: any, U: Record<string, any>) {
 
     If(uSunScr.z.greaterThan(0.005), () => {
       const sunUv = uSunScr.xy;
-      // 限制單步最大放射長度，即使太陽在螢幕外側仍能穩定拉出自然斜射光柱而不撕裂
+      // 柔和限制最大放射步距並用平滑距離衰減，徹底消除太陽周圍硬圓邊與半解析網格點陣
       const toSun = sunUv.sub(uv);
       const distAsp = length(toSun.mul(vec2(uAsp, 1.0)));
-      const maxSpan = float(0.72);
+      const maxSpan = float(0.88);
       const span = min(distAsp, maxSpan);
       const dir = select(distAsp.greaterThan(1e-4), toSun.mul(span.div(distAsp)), vec2(0.0));
 
-      const STEPS = 14;
+      const STEPS = 16;
       const stepVec = dir.div(float(STEPS));
-      // 交錯梯度噪點抖動起點，徹底消除放射條紋帶紋
+      // 交錯梯度噪點抖動起點（搭配 pipeline.ts 的 4 點旋轉交叉濾波，化為絲滑電影丁達爾光柱）
       const jitter = fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715)))));
 
       const cur = uv.add(stepVec.mul(jitter)).toVar();
@@ -57,27 +57,29 @@ export function createGodRaysMat(depthTexture: any, U: Record<string, any>) {
       for (let i = 0; i < STEPS; i++) {
         const su = clamp(cur, vec2(0.002), vec2(0.998));
         const d = tDepth.sample(su).level(0.0).r;
-        const sc = min(tScene.sample(su).level(0.0).rgb, vec3(6.0));
+        // 單步能量上限壓至 2.2，避免極小太陽核心只命中偶發抖動步造成螢幕點狀網格
+        const sc = min(tScene.sample(su).level(0.0).rgb, vec3(2.2));
         const lum = max(sc.r, max(sc.g, sc.b));
 
         // 兩種光束來源：
         // 1) 未被前景遮蔽的明亮天空／大氣邊緣／日冕（depth 接近遠裁面且具高亮）
-        const skyPass = smoothstep(0.996, 0.9999, d).mul(smoothstep(0.28, 1.35, lum));
+        const skyPass = smoothstep(0.32, 1.45, lum).mul(smoothstep(0.996, 0.9999, d));
         // 2) 超高能自發光核心（太陽盤面、滿段長槍耀斑、大氣亮弧）
-        const hdrPass = smoothstep(1.15, 2.8, lum).mul(0.75);
+        const hdrPass = smoothstep(1.25, 2.2, lum).mul(0.55);
         const emit = max(skyPass, hdrPass);
 
         acc.addAssign(sc.mul(emit).mul(decay));
-        decay.mulAssign(0.925);
+        decay.mulAssign(0.92);
         cur.addAssign(stepVec);
       }
 
-      // 依離太陽的距離做柔順光錐衰減，並在直視太陽正盤面核心處收斂強度避免沖淡太陽黑子細節
-      const radialFalloff = smoothstep(1.55, 0.08, distAsp);
+      // 依離太陽的距離做柔順光錐衰減（高次平滑收尾至 0，絕無可見圓盤邊界），並在直視太陽正盤面核心收斂強度
+      const rNorm = smoothstep(1.05, 0.0, distAsp);
+      const radialFalloff = rNorm.mul(rNorm);
       const centerD = tDepth.sample(uv).level(0.0).r;
       const centerSc = tScene.sample(uv).level(0.0).rgb;
       const centerLum = max(centerSc.r, max(centerSc.g, centerSc.b));
-      const selfDiscGuard = float(1.0).sub(smoothstep(0.995, 0.9999, centerD).mul(smoothstep(1.2, 2.5, centerLum)).mul(0.58));
+      const selfDiscGuard = float(1.0).sub(smoothstep(0.995, 0.9999, centerD).mul(smoothstep(1.2, 2.5, centerLum)).mul(0.62));
       const col = acc
         .div(float(STEPS))
         .mul(uSunScr.z)
@@ -85,7 +87,7 @@ export function createGodRaysMat(depthTexture: any, U: Record<string, any>) {
         .mul(radialFalloff)
         .mul(selfDiscGuard)
         .mul(vec3(0.85, 0.92, 1.0).add(uSunC.mul(0.25)));
-      out.assign(vec4(min(col, vec3(1.4)), 1.0));
+      out.assign(vec4(min(col, vec3(1.1)), 1.0));
     });
 
     return out;

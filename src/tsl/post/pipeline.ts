@@ -279,15 +279,15 @@ export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<
       });
     });
 
-    // B3 高能光束／爆發熱浪微折射（複用已算好的 tAna 超高能區域，0 額外 RenderTarget）
+    // B3 高能光束／爆發熱浪微折射（複用已算好的 tAna 超高能區域，0 額外 RenderTarget；收斂門檻與幅度避免開火時把機砲金屬硬邊吹糊）
     If(uAAA.greaterThan(0.5).and(uAnaOn.greaterThan(0.5)), () => {
       const eHere = tAna.sample(toRT(uv)).level(0.0).rgb;
       const eLum = max(eHere.r, max(eHere.g, eHere.b));
-      const heatMask = smoothstep(0.08, 0.65, eLum);
+      const heatMask = smoothstep(0.24, 0.95, eLum);
       If(heatMask.greaterThan(0.01), () => {
         const wx = sin(uv.y.mul(130.0).add(uTime.mul(19.0))).mul(cos(uv.x.mul(75.0).sub(uTime.mul(13.0))));
         const wy = cos(uv.x.mul(120.0).add(uTime.mul(17.0))).mul(sin(uv.y.mul(82.0).add(uTime.mul(11.0))));
-        uv.addAssign(vec2(wx, wy).mul(heatMask).mul(0.0018));
+        uv.addAssign(vec2(wx, wy).mul(heatMask).mul(0.00075));
       });
     });
 
@@ -332,15 +332,29 @@ export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<
       bl.assign(max(bl, uDof.x.mul(select(uDof.y.greaterThan(0.5), float(1.0).sub(s), q.a))));
     });
 
-    // 四鄰銳化（壓縮高光避免白邊）
-    const nb = sceneTexNode
-      .sample(toRT(uv.add(vec2(uPx.x, 0.0))))
-      .level(0.0)
-      .rgb.add(sceneTexNode.sample(toRT(uv.sub(vec2(uPx.x, 0.0)))).level(0.0).rgb)
-      .add(sceneTexNode.sample(toRT(uv.add(vec2(0.0, uPx.y)))).level(0.0).rgb)
-      .add(sceneTexNode.sample(toRT(uv.sub(vec2(0.0, uPx.y)))).level(0.0).rgb)
-      .mul(0.25);
-    c.assign(max(c.add(clamp(c.sub(nb).div(vec3(1.0).add(nb)), vec3(-0.25), vec3(0.25)).mul(uSharp).mul(float(1.0).sub(bl)).mul(vec3(1.0).add(c))), vec3(0.0)));
+    // 四鄰銳化：原版 1:1 維持經典四鄰非銳化遮罩；AAA 升級零額外採樣 CAS（對比自適應銳化），拉回 1080p 宇宙微細節且不產生高光白邊
+    const cE = sceneTexNode.sample(toRT(uv.add(vec2(uPx.x, 0.0)))).level(0.0).rgb;
+    const cW = sceneTexNode.sample(toRT(uv.sub(vec2(uPx.x, 0.0)))).level(0.0).rgb;
+    const cN = sceneTexNode.sample(toRT(uv.add(vec2(0.0, uPx.y)))).level(0.0).rgb;
+    const cS = sceneTexNode.sample(toRT(uv.sub(vec2(0.0, uPx.y)))).level(0.0).rgb;
+    const nb = cE.add(cW).add(cN).add(cS).mul(0.25);
+    If(uAAA.greaterThan(0.5), () => {
+      // 在軟壓縮空間（x / (1 + x)）算 CAS 局域最小/最大對比，天然抑制高能發光體白暈，精準銳化地表／船殼／座艙細節
+      const tC = c.div(vec3(1.0).add(max(c, vec3(0.0))));
+      const tE = cE.div(vec3(1.0).add(max(cE, vec3(0.0))));
+      const tW = cW.div(vec3(1.0).add(max(cW, vec3(0.0))));
+      const tN = cN.div(vec3(1.0).add(max(cN, vec3(0.0))));
+      const tS = cS.div(vec3(1.0).add(max(cS, vec3(0.0))));
+      const mn = min(tC, min(min(tE, tW), min(tN, tS)));
+      const mx = max(tC, max(max(tE, tW), max(tN, tS)));
+      const casAmp = sqrt(clamp(min(mn, vec3(1.0).sub(mx)).div(max(mx, vec3(1e-4))), vec3(0.0), vec3(1.0)));
+      const wCas = casAmp.mul(uSharp.mul(0.26)).mul(float(1.0).sub(bl));
+      const tNb = tE.add(tW).add(tN).add(tS);
+      const sharpTone = clamp(tC.sub(tNb.mul(wCas)).div(max(vec3(1.0).sub(wCas.mul(4.0)), vec3(0.35))), vec3(0.0), vec3(0.999));
+      c.assign(max(sharpTone.div(vec3(1.0).sub(sharpTone)), vec3(0.0)));
+    }).Else(() => {
+      c.assign(max(c.add(clamp(c.sub(nb).div(vec3(1.0).add(nb)), vec3(-0.25), vec3(0.25)).mul(uSharp).mul(float(1.0).sub(bl)).mul(vec3(1.0).add(c))), vec3(0.0)));
+    });
 
     // AAA 半解析 GTAO 接觸環境光遮蔽合成（高發光體自動免受遮蔽，保護恆星、霓虹、熔岩與爆炸火光）
     If(uAOOn.greaterThan(0.5), () => {
@@ -358,13 +372,23 @@ export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<
 
     // 疊加 BloomNode 光暈 + 碎玻璃邊光 + B1 3D 體積星雲與霧海 + A3 體積丁達爾光柱 + A4 電影級水平變形耀斑
     const bloomSample = bloomNode.getTextureNode().sample(toRT(uv)).level(0.0).rgb;
-    const bloomK = uBloom.mul(mix(float(1.0), min(flareGuard.mul(0.85).add(0.15), float(0.88)), uAAA));
+    const bloomK = uBloom.mul(mix(float(1.0), min(flareGuard.mul(0.76).add(0.12), float(0.78)), uAAA));
     c.addAssign(bloomSample.mul(bloomK).mul(core).add(vec3(0.55, 0.8, 1.15).mul(rim)));
     If(uVolOn.greaterThan(0.5), () => {
       c.addAssign(tVol.sample(toRT(uv)).level(0.0).rgb.mul(flareGuard).mul(core));
     });
     If(uRaysOn.greaterThan(0.5), () => {
-      c.addAssign(tRays.sample(toRT(uv)).level(0.0).rgb.mul(0.75).mul(flareGuard).mul(core));
+      // 4 點旋轉交叉雙線性濾波：完全融化半解析丁達爾光柱的 IGN 抖動點陣，避免 CAS 銳化出太陽周圍圓盤網格
+      const rOffA = vec2(uPx.x.mul(1.8), uPx.y.mul(0.9));
+      const rOffB = vec2(uPx.x.mul(-0.9), uPx.y.mul(1.8));
+      const raysSmooth = tRays
+        .sample(toRT(uv.add(rOffA)))
+        .level(0.0)
+        .rgb.add(tRays.sample(toRT(uv.sub(rOffA))).level(0.0).rgb)
+        .add(tRays.sample(toRT(uv.add(rOffB))).level(0.0).rgb)
+        .add(tRays.sample(toRT(uv.sub(rOffB))).level(0.0).rgb)
+        .mul(0.25);
+      c.addAssign(raysSmooth.mul(0.68).mul(flareGuard).mul(core));
     });
     If(uAnaOn.greaterThan(0.5), () => {
       c.addAssign(tAna.sample(toRT(uv)).level(0.0).rgb.mul(uBloom.mul(0.28).add(0.14)).mul(flareGuard).mul(core));

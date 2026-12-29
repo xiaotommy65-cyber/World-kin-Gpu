@@ -1,0 +1,425 @@
+/* ───────────── 完整後製管線：自動測光、BloomNode 高光篩選、AgX／次元斬／引力透鏡／動態模糊／景深／黑白閃、邊緣自適應放大（M4 TSL） ───────────── */
+import * as TSL from 'three/tsl';
+import { GFX } from '../../js/core';
+import { makePassMat, passUV, refArr, refTex2D, refU } from '../helpers';
+
+const {
+  Fn,
+  If,
+  Loop,
+  float,
+  int,
+  vec2,
+  vec3,
+  vec4,
+  mat3,
+  floor,
+  fract,
+  abs,
+  sqrt,
+  pow,
+  exp,
+  log2,
+  sin,
+  cos,
+  dot,
+  length,
+  min,
+  max,
+  clamp,
+  mix,
+  step,
+  smoothstep,
+  select,
+  screenUV,
+  screenCoordinate,
+  uniform,
+} = TSL as any;
+
+const uOne: any = uniform(1.0, 'float');
+
+/** 原版光暈高通函式：smoothstep(th*0.55, th*1.6, maxRGB) + 限幅 14（與 render.ts 原始 down 一致） */
+export const worldkilnBloomHighPass: any = /*@__PURE__*/ Fn(({ input, threshold }: any) => {
+  const c = max(input.rgb, vec3(0.0));
+  const l = max(c.r, max(c.g, c.b));
+  const m = smoothstep(threshold.mul(0.55), threshold.mul(1.6), l);
+  return vec4(min(c.mul(m), vec3(14.0)), 1.0);
+});
+
+/** 原版 AgX 色調映射（Troy Sobotka / Benjamin Wrensch 多項式近似，輸出已含顯示 gamma） */
+const AGX_X = GFX.real ? 1.5 : 1.6;
+const AGX_Y = GFX.real ? 1.62 : 1.5;
+const AGX_Z = GFX.real ? 1.22 : 1.35;
+const AGX_W = 0.1;
+
+const AGX_IN = mat3(0.842479, 0.0423282, 0.0423757, 0.0784336, 0.8784686, 0.0784336, 0.0792237, 0.0791661, 0.879143);
+const AGX_OUT = mat3(1.196879, -0.0528969, -0.0529716, -0.0980209, 1.151903, -0.0980435, -0.0990297, -0.0989612, 1.151074);
+
+export const agxToneMap: any = /*@__PURE__*/ Fn(([cIn]: any) => {
+  const redShift = max(cIn.r.sub(max(cIn.g, cIn.b)), 0.0).mul(smoothstep(0.2, 1.6, cIn.r)).mul(AGX_W);
+  const c0 = vec3(cIn.r, cIn.g.add(redShift), cIn.b);
+  const c1 = AGX_IN.mul(c0.mul(AGX_X));
+  const c2 = clamp(log2(max(c1, vec3(1e-10))).add(12.47393).div(16.5), vec3(0.0), vec3(1.0));
+  const a = c2.mul(c2);
+  const b = a.mul(a);
+  const c3 = b
+    .mul(a)
+    .mul(15.5)
+    .sub(b.mul(c2).mul(40.14))
+    .add(b.mul(31.96))
+    .sub(a.mul(c2).mul(6.868))
+    .add(a.mul(0.4298))
+    .add(c2.mul(0.1191))
+    .sub(0.00232);
+  const c4 = pow(max(c3, vec3(0.0)), vec3(AGX_Y));
+  const lum = dot(c4, vec3(0.2126, 0.7152, 0.0722));
+  const c5 = mix(vec3(lum), c4, AGX_Z);
+  return clamp(AGX_OUT.mul(c5), vec3(0.0), vec3(1.0));
+}).setLayout({
+  name: 'wk_agx',
+  type: 'vec3',
+  inputs: [{ name: 'cIn', type: 'vec3' }],
+});
+
+/** 1. 自動測光 100 點 ping-pong（meter.frag） */
+export function createMeterMat(U: Record<string, any>) {
+  const t = refTex2D(U.t);
+  const uPrev = refTex2D(U.uPrev);
+  const uRate = refU(U.uRate, 'float');
+
+  const frag = Fn(() => {
+    const s = float(0.0).toVar();
+    const w = float(0.001).toVar();
+    const lim = int(10).add(int(uOne).sub(int(1))).toVar();
+    Loop({ start: int(0), end: lim, type: 'int', name: 'y' }, ({ y }: any) => {
+      Loop({ start: int(0), end: lim, type: 'int', name: 'x' }, ({ x }: any) => {
+        const u = vec2(float(x).add(0.5), float(y).add(0.5)).div(10.0);
+        const q = u.sub(0.5);
+        const l = dot(min(t.sample(u).level(0.0).rgb, vec3(6.0)), vec3(0.3, 0.59, 0.11));
+        const k = smoothstep(0.012, 0.06, l).mul(exp(dot(q, q).mul(-3.5)));
+        s.addAssign(l.mul(k));
+        w.addAssign(k);
+      });
+    });
+    const L = s.div(w);
+    const area = clamp(w.div(22.0), 0.0, 1.0);
+    const e = mix(1.0, clamp(pow(float(0.3).div(max(L, 0.01)), 0.55), 0.44, 1.45), area);
+    const p0 = uPrev.sample(vec2(0.5, 0.5)).level(0.0).r;
+    const p = select(p0.greaterThan(0.1).and(p0.lessThan(4.0)), p0, float(1.0));
+    return vec4(mix(p, e, uRate), L, area, 1.0);
+  });
+
+  return makePassMat(frag(), U);
+}
+
+/** 2. 完整後製合成節點（1:1 對應 post-final.frag，直接接入 RenderPipeline.outputNode） */
+export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<string, any>) {
+  const uBloom = refU(U.uBloom, 'float');
+  const uSharp = refU(U.uSharp, 'float');
+  const uGrade = refU(U.uGrade, 'vec2');
+  const uPx = refU(U.uPx, 'vec2');
+  const uExpo = refU(U.uExpo, 'float');
+  const tE = refTex2D(U.tE);
+  const uAd = refU(U.uAd, 'float');
+  const uOut = refU(U.uOut, 'float');
+  const uMB = refU(U.uMB, 'float');
+  const uMV = refU(U.uMV, 'mat4');
+  const uRush = refU(U.uRush, 'vec4');
+  const uCA = refU(U.uCA, 'float');
+  const uAsp = refU(U.uAsp, 'float');
+  const uTime = refU(U.uTime, 'float');
+  const uDim = refU(U.uDim, 'float');
+  const uHush = refU(U.uHush, 'vec3');
+  const uFlash = refU(U.uFlash, 'vec3');
+  const uInk = refU(U.uInk, 'vec4');
+  const uCut = refU(U.uCut, 'vec4');
+  const uGlass = refU(U.uGlass, 'vec3');
+  const uLens = refArr(U.uLens, 'vec4');
+  const uPinch = refU(U.uPinch, 'vec4');
+  const tDof = refTex2D(U.tDof);
+  const uDof = refU(U.uDof, 'vec2');
+
+  // 經典 WebGL UV（y=0 在底部、y=1 在頂部）轉 Three.js r188 RenderTarget 取樣 UV（v=0 在頂部）
+  const toRT = (u: any) => vec2(u.x, float(1.0).sub(u.y));
+  const h2 = (p: any) =>
+    fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))).add(uGlass.z)).mul(43758.5453));
+
+  const blurN = GFX.blur || 1;
+  const blurDen = (GFX.blur || 0) + 1;
+
+  return Fn(() => {
+    // glUv 與原始 post-final.frag 的 vUv 完全一致（所有螢幕座標 uniform uCut/uLens/uPinch/uRush/uHush/uInk/uMV 無須改動）
+    const vUv = vec2(screenUV.x, float(1.0).sub(screenUV.y));
+    const uv = vUv.toVar();
+    const A = vec2(uAsp, 1.0);
+    const core = float(1.0).toVar();
+    const rim = float(0.0).toVar();
+    const frg = float(0.0).toVar();
+
+    // 次元斬錯位與碎玻璃 Voronoi 折射
+    If(uCut.w.greaterThan(0.0).or(uGlass.y.greaterThan(0.0)), () => {
+      const T = vec2(cos(uCut.z), sin(uCut.z));
+      const N = vec2(T.y.negate(), T.x);
+      const d = uv.sub(uCut.xy).mul(A);
+      const y = dot(d, N);
+      const x = dot(d, T);
+      const sg = select(y.lessThan(0.0), float(-1.0), float(1.0));
+      const z = abs(y);
+      const mv = T.mul(sg).mul(uCut.w).mul(float(0.35).add(exp(z.mul(-3.0)).mul(0.65))).toVar();
+      If(uGlass.y.greaterThan(0.0), () => {
+        const w = uGlass.y.mul(0.36);
+        If(z.lessThan(w), () => {
+          const q = pow(max(z.div(w), 0.0), 0.55);
+          const g = vec2(
+            x.mul(9.0).add(z.mul(sg).mul(float(7.0).add(sg.mul(4.0))).mul(select(T.x.mul(T.y).greaterThan(0.0), float(-1.0), float(1.0)))),
+            z.div(w).mul(1.5).mul(sg),
+          );
+          const cell = floor(g);
+          const id = cell.toVar();
+          const a = float(9.0).toVar();
+          const b = float(9.0).toVar();
+          for (let j = -1; j <= 1; j++) {
+            for (let i = -1; i <= 1; i++) {
+              const n = cell.add(vec2(i, j));
+              const r = n.add(h2(n)).sub(g);
+              const l = abs(r.x).add(abs(r.y).mul(0.6)).add(abs(r.x.add(r.y)).mul(0.5));
+              If(l.lessThan(a), () => {
+                b.assign(a);
+                a.assign(l);
+                id.assign(n);
+              }).Else(() => {
+                b.assign(min(b, l));
+              });
+            }
+          }
+          const k = h2(id.add(7.0));
+          const on = smoothstep(0.0, 0.1, float(1.0).sub(uGlass.x).mul(1.3).sub(0.3).sub(k.x.mul(0.6).mul(float(0.4).add(q)))).mul(
+            step(q.add(k.y.mul(0.4)), 1.1),
+          );
+          const f = float(1.0).sub(uGlass.x);
+          mv.addAssign(k.sub(0.5).mul(0.13).add(N.mul(sg).mul(0.03).mul(k.x)).mul(uGlass.y).mul(on).mul(float(0.3).add(uGlass.x)));
+          const omq = float(1.0).sub(q);
+          rim.assign(
+            smoothstep(0.07, 0.0, b.sub(a))
+              .mul(0.8)
+              .mul(k.x)
+              .mul(omq)
+              .mul(omq)
+              .add(k.y.mul(k.y).mul(k.y).mul(0.07))
+              .mul(on)
+              .mul(f)
+              .mul(f),
+          );
+          frg.assign(on.mul(0.0022).mul(uGlass.y));
+        });
+      });
+      uv.addAssign(mv.div(A));
+    });
+
+    // 3 格黑洞引力透鏡扭曲
+    for (let i = 0; i < 3; i++) {
+      const L = uLens.element(i);
+      If(L.w.greaterThan(0.0), () => {
+        const d = uv.sub(L.xy).mul(A);
+        const r = length(d).div(L.z);
+        core.mulAssign(mix(1.0, smoothstep(0.7, 1.5, r), L.w));
+        const k = smoothstep(0.9, 1.7, r).mul(exp(r.mul(-0.42))).mul(L.w);
+        const a = k.mul(1.1);
+        const q = d.mul(float(1.0).sub(k.mul(0.85)));
+        const ca = cos(a);
+        const sa = sin(a);
+        // GLSL mat2(cos(a), -sin(a), sin(a), cos(a)) * q = vec2(ca*q.x + sa*q.y, -sa*q.x + ca*q.y)
+        const qr = vec2(q.x.mul(ca).add(q.y.mul(sa)), q.x.negate().mul(sa).add(q.y.mul(ca)));
+        uv.assign(L.xy.add(qr.div(A)));
+      });
+    }
+
+    // 衝擊捏縮
+    If(uPinch.w.notEqual(0.0), () => {
+      const d = uv.sub(uPinch.xy).mul(A);
+      const r = length(d).div(uPinch.z);
+      uv.addAssign(d.div(A).mul(uPinch.w).mul(exp(r.mul(r).negate())));
+    });
+
+    // 色散取樣
+    const o = uv.sub(0.5).mul(uCA).add(vec2(cos(uCut.z), sin(uCut.z)).mul(frg));
+    const c = vec3(
+      sceneTexNode.sample(toRT(uv.add(o))).level(0.0).r,
+      sceneTexNode.sample(toRT(uv)).level(0.0).g,
+      sceneTexNode.sample(toRT(uv.sub(o))).level(0.0).b,
+    ).toVar();
+
+    // 動態模糊（鏡頭旋轉 + 衝刺放射模糊）
+    const bl = float(0.0).toVar();
+    If(uMB.greaterThan(0.0), () => {
+      const q = uMV.mul(vec4(uv.mul(2.0).sub(1.0), 1.0, 1.0));
+      const v0 = uv.sub(q.xy.div(q.w).mul(0.5).add(0.5)).add(uv.sub(0.5).mul(uRush.w));
+      const e = uv.sub(uRush.xy).mul(A);
+      const v1 = v0.mul(uMB.mul(0.55)).mul(smoothstep(uRush.z.mul(0.8), uRush.z.mul(1.5), length(e)));
+      const l0 = length(v1.mul(A));
+      const v = v1.mul(min(1.0, float(0.035).div(max(l0, 1e-5))));
+      const l = min(l0, 0.035);
+      bl.assign(smoothstep(0.0012, 0.004, l));
+      If(bl.greaterThan(0.0), () => {
+        const j = fract(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(52.9829189));
+        const s = c.toVar();
+        const lim = int(blurN).add(int(uOne).sub(int(1))).toVar();
+        Loop({ start: int(0), end: lim, type: 'int', name: 'i' }, ({ i }: any) => {
+          const off = v.mul(float(i).add(j).div(float(blurN)).sub(0.5).mul(2.0));
+          s.addAssign(min(sceneTexNode.sample(toRT(uv.sub(off))).level(0.0).rgb, vec3(12.0)));
+        });
+        c.assign(mix(c, s.div(float(blurDen)), bl));
+      });
+    });
+
+    // 景深合成
+    If(uDof.x.greaterThan(0.0), () => {
+      const q = tDof.sample(toRT(uv)).level(0.0);
+      const s = smoothstep(0.25, 0.75, q.a);
+      const blended = select(uDof.y.greaterThan(0.5), mix(q.rgb, c, s), q.rgb.add(c.mul(float(1.0).sub(q.a))));
+      c.assign(mix(c, blended, uDof.x));
+      bl.assign(max(bl, uDof.x.mul(select(uDof.y.greaterThan(0.5), float(1.0).sub(s), q.a))));
+    });
+
+    // 四鄰銳化（壓縮高光避免白邊）
+    const nb = sceneTexNode
+      .sample(toRT(uv.add(vec2(uPx.x, 0.0))))
+      .level(0.0)
+      .rgb.add(sceneTexNode.sample(toRT(uv.sub(vec2(uPx.x, 0.0)))).level(0.0).rgb)
+      .add(sceneTexNode.sample(toRT(uv.add(vec2(0.0, uPx.y)))).level(0.0).rgb)
+      .add(sceneTexNode.sample(toRT(uv.sub(vec2(0.0, uPx.y)))).level(0.0).rgb)
+      .mul(0.25);
+    c.assign(max(c.add(clamp(c.sub(nb).div(vec3(1.0).add(nb)), vec3(-0.25), vec3(0.25)).mul(uSharp).mul(float(1.0).sub(bl)).mul(vec3(1.0).add(c))), vec3(0.0)));
+
+    // 疊加 BloomNode 光暈 + 碎玻璃邊光
+    const bloomSample = bloomNode.getTextureNode().sample(toRT(uv)).level(0.0).rgb;
+    c.addAssign(bloomSample.mul(uBloom).mul(core).add(vec3(0.55, 0.8, 1.15).mul(rim)));
+
+    // 自動曝光適應
+    const meterVal = tE.sample(vec2(0.5, 0.5)).level(0.0).r;
+    const safeMeter = select(meterVal.greaterThan(0.1).and(meterVal.lessThan(4.0)), meterVal, float(1.0));
+    c.mulAssign(uExpo.mul(uDim).mul(mix(1.0, safeMeter, uAd)));
+
+    // 蓄力暗角壓暗
+    If(uHush.z.greaterThan(0.0), () => {
+      c.mulAssign(mix(vec3(1.0), vec3(0.24, 0.29, 0.38), uHush.z.mul(smoothstep(0.07, 0.45, length(vUv.sub(uHush.xy).mul(A))))));
+    });
+
+    // 全域閃光
+    const v = vUv.sub(0.5);
+    const qF = dot(v.mul(A), v.mul(A));
+    c.mulAssign(vec3(1.0).add(uFlash.mul(1.15)));
+    c.addAssign(uFlash.mul(float(0.1).add(exp(qF.mul(-9.0)).mul(0.95)).add(max(max(uFlash.r, uFlash.g).sub(0.55), 0.0).mul(3.0))));
+
+    // AgX 色調曲線 + 鏡頭暗角 + 對比與飽和
+    c.assign(agxToneMap(c).mul(float(1.0).sub(dot(v, v).mul(0.27))));
+    c.assign(clamp(c.sub(0.42).mul(uGrade.x).add(0.42), vec3(0.0), vec3(1.0)));
+    c.assign(clamp(mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, uGrade.y), vec3(0.0), vec3(1.0)));
+
+    // 黑白閃（滿三段蓄力命中瞬間的兩格極端過曝／剪影）
+    If(uInk.z.greaterThan(0.5), () => {
+      const r = length(vUv.sub(uInk.xy).mul(A)).div(sqrt(min(uAsp, 1.0)));
+      const V0 = dot(sceneTexNode.sample(toRT(vUv)).level(0.0).rgb, vec3(0.3, 0.59, 0.11));
+      const M = float(0.0).toVar();
+      for (let i = 0; i < 6; i++) {
+        const g = i * 1.0472 + 0.4;
+        const sv = sceneTexNode.sample(toRT(vUv.add(vec2(Math.cos(g), Math.sin(g)).div(A).mul(0.0022)))).level(0.0).rgb;
+        M.addAssign(min(dot(sv, vec3(0.3, 0.59, 0.11)), 3.0));
+      }
+      const V = min(mix(min(V0, 3.0), M.div(6.0), 0.6), M.mul(0.3));
+      const burn = exp(r.mul(r).mul(-90.0)).mul(1.6).add(exp(r.mul(-7.0)).mul(0.5));
+      const g = fract(sin(dot(screenCoordinate.xy, vec2(12.9898, 78.233)).add(uInk.w)).mul(43758.5453)).sub(0.5);
+      const f = select(
+        uInk.z.lessThan(1.5),
+        smoothstep(0.36, 0.74, V.mul(float(0.16).add(exp(r.mul(-3.4)))).add(burn)),
+        max(float(1.0).sub(smoothstep(0.022, 0.085, V)), smoothstep(0.35, 1.05, burn)),
+      );
+      c.assign(vec3(clamp(f.add(g.mul(0.05)), 0.0, 1.0)).mul(vec3(0.985, 0.995, 1.0)));
+    });
+
+    // 降解析度放大模式：將亮度放進 alpha 給 upscale 使用；否則加微弱螢幕抖動防色帶
+    const dither = fract(sin(dot(screenCoordinate.xy.add(uTime), vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5).div(160.0);
+    return select(
+      uOut.greaterThan(0.5),
+      vec4(c, dot(c, vec3(0.299, 0.587, 0.114))),
+      vec4(c.add(dither), 1.0),
+    );
+  })();
+}
+
+/** 3. 邊緣導向自適應放大（upscale.frag，於 post.big 時把 post.ldr 放大至螢幕原生解析度） */
+export function createUpscaleMat(U: Record<string, any>) {
+  const t = refTex2D(U.t);
+  const uSz = refU(U.uSz, 'vec2');
+  const uPx = refU(U.uPx, 'vec2');
+  const uTime = refU(U.uTime, 'float');
+
+  const frag = Fn(() => {
+    const vUv = passUV();
+    const pp = vUv.mul(uSz).sub(0.5);
+    const ip = floor(pp);
+    const f = pp.sub(ip);
+    const b = ip.add(0.5).mul(uPx);
+    const T = (x: number, y: number) => t.sample(b.add(vec2(x, y).mul(uPx))).level(0.0);
+
+    const F = T(0, 0);
+    const G = T(1, 0);
+    const J = T(0, 1);
+    const K = T(1, 1);
+    const lo = min(min(F.a, G.a), min(J.a, K.a));
+    const hi = max(max(F.a, G.a), max(J.a, K.a));
+    const c = mix(mix(F.rgb, G.rgb, f.x), mix(J.rgb, K.rgb, f.x), f.y).toVar();
+
+    If(hi.sub(lo).greaterThan(0.02), () => {
+      const B = T(0, -1);
+      const C = T(1, -1);
+      const E = T(-1, 0);
+      const H = T(2, 0);
+      const I = T(-1, 1);
+      const L = T(2, 1);
+      const N = T(0, 2);
+      const O = T(1, 2);
+      const omfx = float(1.0).sub(f.x);
+      const omfy = float(1.0).sub(f.y);
+      const g0 = vec2(G.a.sub(E.a), J.a.sub(B.a))
+        .mul(omfx)
+        .mul(omfy)
+        .add(vec2(H.a.sub(F.a), K.a.sub(C.a)).mul(f.x).mul(omfy))
+        .add(vec2(K.a.sub(I.a), N.a.sub(F.a)).mul(omfx).mul(f.y))
+        .add(vec2(L.a.sub(J.a), O.a.sub(G.a)).mul(f.x).mul(f.y));
+      const l = length(g0);
+      const k0 = clamp(l.div(hi.sub(lo).add(0.02)), 0.0, 1.0);
+      const k = k0.mul(k0);
+      const g = select(l.greaterThan(1e-4), g0.div(l), vec2(1.0, 0.0));
+      const z = vec2(float(1.0).add(float(1.0).div(max(abs(g.x), abs(g.y))).sub(1.0).mul(k)), float(1.0).sub(k.mul(0.5)));
+      const lob = float(0.5).sub(k.mul(0.29));
+      const cut = float(1.0).div(lob);
+      const W = float(0.0).toVar();
+      const s = vec3(0.0).toVar();
+      const gPerp = vec2(g.y.negate(), g.x);
+
+      const taps: [any, number, number][] = [
+        [F, 0, 0], [G, 1, 0], [J, 0, 1], [K, 1, 1],
+        [B, 0, -1], [C, 1, -1], [E, -1, 0], [H, 2, 0],
+        [I, -1, 1], [L, 2, 1], [N, 0, 2], [O, 1, 2],
+      ];
+      for (const [P, ux, vy] of taps) {
+        const o0 = vec2(ux, vy).sub(f);
+        const o = vec2(dot(o0, g), dot(o0, gPerp)).mul(z);
+        const d = min(dot(o, o), cut);
+        const u = d.mul(0.4).sub(1.0);
+        const v0 = lob.mul(d).sub(1.0);
+        const u2 = u.mul(u).mul(1.5625).sub(0.5625);
+        const v = u2.mul(v0).mul(v0);
+        s.addAssign(P.rgb.mul(v));
+        W.addAssign(v);
+      }
+      c.assign(clamp(s.div(W), min(min(F.rgb, G.rgb), min(J.rgb, K.rgb)), max(max(F.rgb, G.rgb), max(J.rgb, K.rgb))));
+    });
+
+    const dither = fract(sin(dot(screenCoordinate.xy.add(uTime), vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5).div(160.0);
+    return vec4(c.add(dither), 1.0);
+  });
+
+  return makePassMat(frag(), U);
+}

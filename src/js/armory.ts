@@ -4385,7 +4385,6 @@ export const armory = {
     root.quaternion.copy(keep.q);
     g.updateMatrixWorld(true);
     U.t.value = null;
-    A.dispose();
     this.tick(T);
     r.setRenderTarget(rt, fc, ml);
     r.setClearColor(cc, ca);
@@ -4402,6 +4401,7 @@ export const armory = {
         im.data.set(buf.subarray(sy * px * 4, (sy + 1) * px * 4), y * px * 4);
       }
       x.putImageData(im, 0, 0);
+      A.dispose();
       B.dispose();
       return cv;
     });

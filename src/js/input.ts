@@ -5,6 +5,7 @@ import * as THREE from './three';
 import { $, PI, TUNE, V3, clamp, lerp } from './core';
 import { game } from './state';
 import { camera, canvas, scene } from './render';
+import { createReticleMat } from '../tsl/combat/weapons';
 import { U } from './planet';
 import { rig, univ } from './universe';
 import { soon } from './moves';
@@ -330,14 +331,7 @@ addEventListener('keydown', e => {
 /* 準星 */
 export const reticle = new THREE.Mesh(
   new THREE.PlaneGeometry(2, 2),
-  new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    depthTest: false,
-    uniforms: { uTime: U.uTime, uA: { value: 0 } },
-    vertexShader: `varying vec2 q;void main(){q=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec2 q;uniform float uA,uTime;void main(){float r=length(q),a=atan(q.y,q.x)+uTime*.5,w=fwidth(r);float c=smoothstep(w*1.6,0.,abs(r-.86))*step(.3,abs(sin(a*1.5)));c+=smoothstep(w*2.2,0.,abs(r-.02))*.9;gl_FragColor=vec4(.75,1.,.9,c*uA*.85);}`,
-  }),
+  createReticleMat({ uTime: U.uTime, uA: { value: 0 } }),
 );
 reticle.renderOrder = 8;
 scene.add(reticle);

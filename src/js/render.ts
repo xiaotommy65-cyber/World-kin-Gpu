@@ -1,16 +1,19 @@
 /* ───────────── 渲染器與後製（Three.js r188 WebGPURenderer + RenderPipeline + BloomNode） ───────────── */
 import * as THREE from './three';
+import * as TSL from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { $, CALM, GFX, PI, Q, TUNE, V3, typeOf } from './core';
-import { FSQ_V, HUBS } from './glsl';
+import { HUBS } from './glsl';
 import { civOf, hubsOf } from '../sim/city';
-import METER_FRAG from '../shaders/meter.frag';
-import POST_FINAL_FRAG from '../shaders/post-final.frag';
-import UPSCALE_FRAG from '../shaders/upscale.frag';
-import { TSL, buildBasePostNode, worldkilnBloomHighPass } from './tsl';
 import { createBakeMat } from '../tsl/cosmos/bake';
+import {
+  buildPostFinalNode,
+  createMeterMat,
+  createUpscaleMat,
+  worldkilnBloomHighPass,
+} from '../tsl/post/pipeline';
 
-const { uniform, texture } = TSL;
+const { texture } = TSL as any;
 
 export const canvas = $('#view');
 const forceWebGL = Q.get('backend') === 'webgl';
@@ -40,16 +43,6 @@ export const blit = (mat: any, rt: any, layer = 0, _whole = false) => {
   renderer.setRenderTarget(rt, layer);
   renderer.render(quadScene, quadCam);
 };
-
-export const pass = (frag: string, uniforms: any, extra?: any) =>
-  new THREE.ShaderMaterial({
-    vertexShader: FSQ_V,
-    fragmentShader: frag,
-    uniforms,
-    depthTest: false,
-    depthWrite: false,
-    ...extra,
-  });
 
 const bakeU = {
   uSeed: { value: new V3() },
@@ -194,46 +187,43 @@ export const post = new (class {
     );
     this.ei = 0;
 
-    // 保留原始著色器引用以通過 M1–M3 階段檢查，M4 將完整替換為 TSL 節點
     const postU = {
       t: { value: null as any },
       b: { value: null as any },
-      uBloom: uniform(0.55),
-      uSharp: uniform(0.2),
-      uGrade: uniform(new THREE.Vector2(1, 1)),
-      uPx: uniform(new THREE.Vector2()),
-      uExpo: uniform(1),
+      uBloom: { value: 0.55 },
+      uSharp: { value: 0.2 },
+      uGrade: { value: new THREE.Vector2(1, 1) },
+      uPx: { value: new THREE.Vector2() },
+      uExpo: { value: 1 },
       tE: { value: null as any },
-      uAd: uniform(1),
-      uOut: uniform(0),
-      uMB: uniform(0),
-      uMV: uniform(new THREE.Matrix4()),
-      uRush: uniform(new THREE.Vector4()),
-      uCA: uniform(0),
-      uAsp: uniform(1),
-      uTime: uniform(0),
-      uDim: uniform(1),
-      uHush: uniform(new V3()),
-      uFlash: uniform(new V3()),
-      uInk: uniform(new THREE.Vector4()),
-      uCut: uniform(new THREE.Vector4()),
-      uGlass: uniform(new V3()),
+      uAd: { value: 1 },
+      uOut: { value: 0 },
+      uMB: { value: 0 },
+      uMV: { value: new THREE.Matrix4() },
+      uRush: { value: new THREE.Vector4() },
+      uCA: { value: 0 },
+      uAsp: { value: 1 },
+      uTime: { value: 0 },
+      uDim: { value: 1 },
+      uHush: { value: new V3() },
+      uFlash: { value: new V3() },
+      uInk: { value: new THREE.Vector4() },
+      uCut: { value: new THREE.Vector4() },
+      uGlass: { value: new V3() },
       uLens: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 1, 0)) },
-      uPinch: uniform(new THREE.Vector4(0, 0, 1, 0)),
+      uPinch: { value: new THREE.Vector4(0, 0, 1, 0) },
       tDof: { value: null as any },
-      uDof: uniform(new THREE.Vector2()),
+      uDof: { value: new THREE.Vector2() },
     };
 
-    this.comp = pass(POST_FINAL_FRAG, postU);
-    this.upx = pass(UPSCALE_FRAG, {
+    this.comp = { uniforms: postU } as any;
+    this.upx = createUpscaleMat({
       t: { value: null },
-      uSz: uniform(new THREE.Vector2()),
-      uPx: uniform(new THREE.Vector2()),
+      uSz: { value: new THREE.Vector2() },
+      uPx: { value: new THREE.Vector2() },
       uTime: postU.uTime,
     });
-    this.meter = pass(METER_FRAG, { t: { value: null }, uPrev: { value: null }, uRate: uniform(1) });
-    this.down = pass('', { t: { value: null }, px: { value: new THREE.Vector2() }, th: { value: 0 } });
-    this.up = pass('', { t: { value: null }, px: { value: new THREE.Vector2() }, k: { value: 1 } });
+    this.meter = createMeterMat({ t: { value: null }, uPrev: { value: null }, uRate: { value: 1 } });
 
     // 建立 Three.js r188 RenderPipeline + BloomNode（輸出已含 AgX gamma，關閉預設色彩轉換）
     this.sceneTexNode = texture(this.rt.texture);
@@ -244,7 +234,7 @@ export const post = new (class {
 
     this.pipeline = new THREE.RenderPipeline(renderer);
     this.pipeline.outputColorTransform = false;
-    this.pipeline.outputNode = buildBasePostNode(this.sceneTexNode, this.bloomNode, postU);
+    this.pipeline.outputNode = buildPostFinalNode(this.sceneTexNode, this.bloomNode, postU);
 
     this.pq = new THREE.Quaternion();
     this.m3 = new THREE.Matrix4();
@@ -277,7 +267,7 @@ export const post = new (class {
     this.comp.uniforms.uPx.value.set(1 / w, 1 / h);
   }
 
-  render(scene: any, cam: any, _rd = 0) {
+  render(scene: any, cam: any, rd = 0) {
     this.mark('場景');
     this.pic = this.rt;
     renderer.setRenderTarget(this.rt);
@@ -295,12 +285,28 @@ export const post = new (class {
     this.mark('光暈與調色');
     const C = this.comp.uniforms;
     C.t.value = this.pic.texture;
+    const M = this.meter.uniforms;
+    M.t.value = this.pic.texture;
+    M.uPrev.value = this.eye[this.ei].texture;
+    M.uRate.value = this.fresh ? 1 : 1 - Math.exp(-rd * 1.5);
+    this.fresh = false;
+    this.ei = 1 - this.ei;
+    blit(this.meter, this.eye[this.ei], 0, true);
+    C.tE.value = this.eye[this.ei].texture;
     C.uAd.value = (TUNE.adapt as any) * (1 - 0.7 * this.over.k);
     C.uOut.value = this.big ? 1 : 0;
     this.sceneTexNode.value = this.pic.texture;
 
-    renderer.setRenderTarget(null);
+    if (!this.big) {
+      renderer.setRenderTarget(null);
+      this.pipeline.render();
+      this.over.top();
+      return this.mark();
+    }
+    renderer.setRenderTarget(this.ldr);
     this.pipeline.render();
+    this.upx.uniforms.t.value = this.ldr.texture;
+    blit(this.upx, null);
     this.over.top();
     this.mark();
   }
@@ -318,7 +324,6 @@ const grey = (v: number) => {
   return t as THREE.Texture;
 };
 export const fxTex = { flow: { value: grey(110) }, blast: { value: grey(130) } };
-export const GLOW = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
 
 export const setStage = (m: any, order = 0, hide = false) => {
   m.frustumCulled = false;

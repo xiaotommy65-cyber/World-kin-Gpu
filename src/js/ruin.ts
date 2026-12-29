@@ -6,8 +6,7 @@ import * as THREE from './three';
 import * as Sim from '../sim/index';
 import { $, CALM, V3, lerp, rnd, rvec, sstep, typeOf } from './core';
 import { game } from './state';
-import { NOISE } from './glsl';
-import { GLOW, camera, orbit, scene } from './render';
+import { camera, orbit, scene } from './render';
 import { U, atmo, body, clouds, globe, ring, ringU, scars, surf } from './planet';
 import { K, fx, parts, phys, rocks } from './fx';
 import { swarm } from './swarm';
@@ -22,8 +21,7 @@ import { hud } from './hud';
 import { shutter } from './shutter';
 import { fit } from './loop';
 import { witness } from './witness';
-import RUIN_FRAG from '../shaders/ruin.frag';
-import RUIN_VERT from '../shaders/ruin.vert';
+import { createEmberMat, createNovaRingMat, createRuinChunkMat } from '../tsl/combat/vfx';
 
 /* 切法在 src/sim/crack.ts。外殼每次崩解照傷勢重切，熔核共用一種 */
 const cracker = (detail: number, rad: number, deep: [number, number]) =>
@@ -38,13 +36,7 @@ const cracker = (detail: number, rad: number, deep: [number, number]) =>
   };
 const CELLS = 150,
   hull = cracker(21, 1, [0.5, 0.76]);
-const chunkMat = (core: number) =>
-  new THREE.ShaderMaterial({
-    side: THREE.DoubleSide,
-    uniforms: { ...U, uT: ruinT, uCore: { value: core } },
-    vertexShader: RUIN_VERT,
-    fragmentShader: RUIN_FRAG,
-  });
+const chunkMat = (core: number) => createRuinChunkMat({ ...U, uT: ruinT, uCore: { value: core } });
 export const ruinT = { value: 0 };
 const first = hull.cut(CELLS, Sim.prng(1)),
   crust = new THREE.Mesh(chunks(first), chunkMat(0)),
@@ -66,22 +58,11 @@ export function crack(all = true) {
 }
 export const ember = new THREE.Mesh(
   new THREE.PlaneGeometry(2, 2),
-  new THREE.ShaderMaterial({
-    ...GLOW,
-    uniforms: { uT: ruinT, uTime: U.uTime },
-    vertexShader: `varying vec2 q;void main(){q=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `precision highp float;varying vec2 q;uniform float uT,uTime;${NOISE}void main(){float r=length(q),n=fbm(vec3(q*2.4,uTime*.25),5),e=.28+exp(-uT*.5);float g=exp(-r*r*(16.+uT*1.5))*1.5+exp(-r*3.8)*smoothstep(1.,.3,r)*(.25+n*.9)*.8;gl_FragColor=vec4(vec3(1.7,.72,.24)*g*e,1.);}`,
-  }),
+  createEmberMat({ uT: ruinT, uTime: U.uTime }),
 );
 export const novaRing = new THREE.Mesh(
   new THREE.PlaneGeometry(2, 2),
-  new THREE.ShaderMaterial({
-    ...GLOW,
-    side: THREE.DoubleSide,
-    uniforms: { uT: ruinT },
-    vertexShader: ember.material.vertexShader,
-    fragmentShader: `precision highp float;varying vec2 q;uniform float uT;${NOISE}void main(){float r=length(q),R=1.-exp(-uT*1.1),w=.012+.05*R,x=(r-R*.93)/w;float a=(exp(-x*x)*1.8+(x<0.?exp(x*.22)*.35:0.))*exp(-uT*1.05)*(.5+vn(vec3(normalize(q)*7.,uT)));gl_FragColor=vec4(vec3(1.4,.9,1.1)*a*smoothstep(1.,.96,r),1.);}`,
-  }),
+  createNovaRingMat({ uT: ruinT }),
 );
 novaRing.scale.setScalar(5);
 novaRing.rotation.set(-1.25, 0.25, 0);

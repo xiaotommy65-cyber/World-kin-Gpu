@@ -5,8 +5,6 @@ import { scene, setStage } from './render';
 /* 一次畫完一群零件：零件在程式裡只是空的 Object3D（位置、大小、要不要顯示照常設定），
    每幀要畫之前才把看得到的收成一份清單，用一道繪圖指令畫完。所以同時有幾顆、每顆幾個零件，都不會多花指令。
    kinds 是各種零件的模型，併成一份；著色器用 aK 挑出這一份要畫哪一種，其餘縮成一點 */
-export const PICK = `attribute float aP;attribute vec3 aK;varying float vA;`,
-  SKIP = `if(abs(aP-aK.x)>.5){gl_Position=vec4(2.,2.,2.,1.);return;}vA=aK.y;`;
 export class Crowd {
   parts: any[] = [];
   mesh: any;

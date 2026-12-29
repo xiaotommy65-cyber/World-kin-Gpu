@@ -54,8 +54,10 @@ function bindDynamicTex(node: any, box: { value: any }, fallback: any) {
 }
 
 /** 綁定 { value } 標量／向量／矩陣 uniform（每次繪製自動讀最新 value） */
-export const refU = (box: { value: any }, type: string): any =>
-  (box as any)?.isUniformNode ? box : reference('value', type, box);
+export const refU = (box: { value: any }, type: string): any => {
+  if (!box) throw new Error(`refU(${type}) received undefined box`);
+  return (box as any)?.isUniformNode ? box : reference('value', type, box);
+};
 
 /** 綁定 { value: T[] } 陣列 uniform（支援原地改寫與重新指派 box.value） */
 export const refArr = (box: { value: any[] }, elemType: string): any => {

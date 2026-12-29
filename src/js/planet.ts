@@ -396,10 +396,9 @@ interface RingUShape {
   tPuff: any;
   uSunW?: any;
 }
-export const ringU: RingUShape = { ...U, uFade: { value: 1 } };
+export const ringU: RingUShape = { ...U, uFade: { value: 1 }, uSunW: { value: SUN } };
 export const ringMat = (uniforms: any, defines = {}) => createRingMat(uniforms, defines);
 export const ring = new THREE.Mesh(new THREE.RingGeometry(1.34, 2.25, 220, 1), ringMat(ringU));
-ringU.uSunW = { value: SUN };
 ring.rotation.x = -PI / 2;
 ring.renderOrder = 1;
 ring.visible = false;

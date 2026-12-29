@@ -2,11 +2,10 @@
 import * as THREE from './three';
 import { CALM, TUNE, V3, lerp, rnd, rvec } from './core';
 import { game } from './state';
-import { NL, NOISE, NW, PLASMA, RAMP } from './glsl';
+import { NL, NW } from './glsl';
 import { SUN, fxTex, scene, setStage, post } from './render';
 import { U, world } from './planet';
-import PARTICLE_FRAG from '../shaders/particle.frag';
-import PARTICLE_VERT from '../shaders/particle.vert';
+import { createParticleMat, createRockMat } from '../tsl/combat/vfx';
 
 export const phys = { solid: true },
   wells: any[] = []; // 重力井（黑洞／反物質內爆）：{p:V3, g:強度, eat:半徑}
@@ -49,19 +48,7 @@ export const parts = new (class {
     });
     g.instanceCount = 0;
     this.g = g;
-    this.mesh = new THREE.Mesh(
-      g,
-      new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.CustomBlending,
-        blendSrc: THREE.OneFactor,
-        blendDst: THREE.OneMinusSrcAlphaFactor,
-        uniforms: { tB: fxTex.blast },
-        vertexShader: PARTICLE_VERT,
-        fragmentShader: PARTICLE_FRAG,
-      }),
-    );
+    this.mesh = new THREE.Mesh(g, createParticleMat({ tB: fxTex.blast }));
     setStage(this.mesh, 6);
     post.soft.push(this.mesh);
   }
@@ -182,15 +169,7 @@ export const rocks = new (class {
     }
     this.ah = new THREE.InstancedBufferAttribute(new Float32Array(max), 1).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('aH', this.ah);
-    this.mesh = new THREE.InstancedMesh(
-      g,
-      new THREE.ShaderMaterial({
-        uniforms: { uSunW: { value: SUN } },
-        vertexShader: `attribute float aH;varying float vH;varying vec3 vW,vO;void main(){vH=aH;vO=position;vec4 w=instanceMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-        fragmentShader: `precision highp float;varying float vH;varying vec3 vW,vO;uniform vec3 uSunW;${NOISE}${RAMP}${PLASMA}void main(){float H=abs(vH);vec3 n=normalize(cross(dFdx(vW),dFdy(vW)));float k=vn(vO*4.);gl_FragColor=vec4(vec3(.11,.09,.08)*(.06+1.7*max(dot(n,uSunW),0.))+(vH<0.?plasma(H*1.5-k*.8)*smoothstep(.25,.9,H-k*.45)*1.1:hot(H*.82-k*(1.-H*.6)*.6)),1.);}`,
-      }),
-      max,
-    );
+    this.mesh = new THREE.InstancedMesh(g, createRockMat({ uSunW: { value: SUN } }), max);
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

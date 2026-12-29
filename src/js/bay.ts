@@ -31,15 +31,23 @@ export const bay = {
     }
     return s || '';
   },
-  async load() {
-    const { armory } = await late.armory.load();
-    // 著色器先在背景編好，模型一次建一件，開始畫面才不會頓住
-    const rt = renderer.getRenderTarget();
-    renderer.setRenderTarget(post.rt);
-    const job = renderer.compileAsync(armory.get(WEAPONS[0].id), camera);
-    renderer.setRenderTarget(rt);
-    await job;
-    await lateFill('arm', id => this.thumb(id));
+  _loading: null as Promise<void> | null,
+  load() {
+    if (this._loading) return this._loading;
+    this._loading = (async () => {
+      const { armory } = await late.armory.load();
+      // 著色器先在背景編好，模型一次建一件，開始畫面才不會頓住
+      const rt = renderer.getRenderTarget();
+      renderer.setRenderTarget(post.rt);
+      const job = renderer.compileAsync(armory.get(WEAPONS[0].id), camera);
+      renderer.setRenderTarget(rt);
+      await job;
+      await lateFill('arm', id => this.thumb(id));
+    })().catch(e => {
+      this._loading = null;
+      throw e;
+    });
+    return this._loading;
   },
   pick(id: string) {
     const armory = late.armory.now?.armory;

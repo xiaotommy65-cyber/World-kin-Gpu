@@ -11,8 +11,8 @@ ok(files.every(f => /^(src\/(sim|data)\/|<stdin>)/.test(f)), '純邏輯沒有引
   const all = d => fs.readdirSync(path.join(ROOT, d), { recursive: true }).filter(f => /\.(ts|mjs|frag|vert|glsl|html)$/.test(f) && !/vendor/.test(f)).map(f => fs.readFileSync(path.join(ROOT, d, f), 'utf8')), src = ['src/js', 'src/sim', 'src/data'].flatMap(all), text = [...all('src'), ...all('tests'), ...all('tools')].join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ''), count = new Map();
   for (const [w] of text.matchAll(/[\w$]+/g)) count.set(w, (count.get(w) || 0) + 1); const idle = src.flatMap(s => [...s.matchAll(/^(?:export |  (?=type ))?(?:const|let|function\*?|class|type|interface) ([\w$]+)/gm)].map(m => m[1])).filter(n => (count.get(n) || 0) < 2);
   ok(!idle.length, '沒有寫了卻沒人用的東西', idle.join('、')); }
-{ // 著色器宣告了卻沒讀的輸入：每次畫都要白送一次。有接共用片段（${名字}）時，片段裡用到也算
-  const at = path.join(ROOT, 'src/shaders'), F = fs.readdirSync(at).map(f => [f, fs.readFileSync(path.join(at, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')]), names = s => s.match(/\w+/g), lib = new Set(names(fs.readFileSync(path.join(ROOT, 'src/js/glsl.ts'), 'utf8') + F.filter(([f]) => f.endsWith('.glsl')).map(x => x[1]).join(' ')));
+{ // 著色器宣告了卻沒讀的輸入：每次畫都要白送一次。全數遷至 src/tsl/ 後若無舊 GLSL 檔則直接通過
+  const at = path.join(ROOT, 'src/shaders'), F = fs.existsSync(at) ? fs.readdirSync(at).map(f => [f, fs.readFileSync(path.join(at, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')]) : [], names = s => s.match(/\w+/g), lib = new Set(names(fs.readFileSync(path.join(ROOT, 'src/js/glsl.ts'), 'utf8') + F.filter(([f]) => f.endsWith('.glsl')).map(x => x[1]).join(' ')));
   const idle = F.filter(([f]) => !f.endsWith('.glsl')).flatMap(([f, s]) => [...s.matchAll(/\b(?:uniform|varying|attribute) \w+ ([^;]+);/g)].flatMap(m => m[1].split(',').map(v => v.replace(/\[.*/, '').trim())).filter(v => names(s).filter(w => w === v).length < 2 && !(s.includes('${') && lib.has(v))).map(v => `${f} 的 ${v}`)); ok(!idle.length, '著色器沒有宣告了卻沒讀的輸入', idle.join('、')); }
 ok(Sim.checkData(Sim.PLANETS, Sim.EVENTS).length === 0, '星球與事件資料沒有寫錯', Sim.checkData(Sim.PLANETS, Sim.EVENTS).join('、'));
 

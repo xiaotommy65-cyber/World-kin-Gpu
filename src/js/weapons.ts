@@ -2,12 +2,11 @@ import * as THREE from './three';
 import * as Sim from '../sim/index';
 import { PI, TAU, V3, clamp, lerp, rnd, rvec, sstep, tangent } from './core';
 import { game } from './state';
-import { GRAIN, NOISE, RAMP } from './glsl';
-import { GLOW, SUN, camera, eye, post, scene } from './render';
+import { SUN, camera, eye, post, scene } from './render';
 import { link, prong } from './tether';
 import { U } from './planet';
 import { K, fx, parts, rocks, toLocal, toWorld } from './fx';
-import { Crowd, PICK, SKIP } from './crowd';
+import { Crowd } from './crowd';
 import { Pool } from './pool';
 import { ARMS, entities, range, run, shrink, spot } from './range';
 import { arc, beamIce, ship } from './ship';
@@ -20,8 +19,14 @@ import { rift } from './rift';
 import { lance } from './lance';
 import { sfx } from './sound';
 import { vfx } from './vfx';
-import ACCRETION_FRAG from '../shaders/accretion.frag';
-import GATE_FRAG from '../shaders/gate.frag';
+import {
+  createAccretionMat,
+  createAsteroidMat,
+  createBlastShellMat,
+  createGateMat,
+  createHorizonMat,
+  createMetalProjectileMat,
+} from '../tsl/combat/weapons';
 
 // 出手那一聲，每把武器不同；命中的聲音另外放。小行星是開門丟進來的，所以是躍遷聲
 const LAUNCH: Record<string, [string, any]> = {
@@ -54,35 +59,31 @@ const metals = new Crowd(
     prong(),
     link(),
   ],
-  new THREE.ShaderMaterial({
-    uniforms: {
-      uSunW: { value: SUN },
-      // 本色與邊緣的光
-      uC: {
-        value: vec3s([
-          [0.55, 0.58, 0.56],
-          [0.05, 0.05, 0.09],
-          [0.3, 0.32, 0.4],
-          [0.3, 0.32, 0.4],
-          [0.5, 0.5, 0.55],
-          [0.34, 0.36, 0.4],
-          [0.3, 0.32, 0.36],
-        ]),
-      },
-      uG: {
-        value: vec3s([
-          [0.25, 0.1, 0.02],
-          [0.9, 0.7, 3.6],
-          [0.35, 0.3, 1.3],
-          [0.35, 0.3, 1.3],
-          [1.6, 1, 0.5],
-          [0.1, 0.24, 0.42],
-          [0.16, 0.42, 0.75],
-        ]),
-      },
+  createMetalProjectileMat({
+    uSunW: { value: SUN },
+    // 本色與邊緣的光
+    uC: {
+      value: vec3s([
+        [0.55, 0.58, 0.56],
+        [0.05, 0.05, 0.09],
+        [0.3, 0.32, 0.4],
+        [0.3, 0.32, 0.4],
+        [0.5, 0.5, 0.55],
+        [0.34, 0.36, 0.4],
+        [0.3, 0.32, 0.36],
+      ]),
     },
-    vertexShader: `${PICK}uniform vec3 uC[7],uG[7];varying vec3 vN,vW;flat varying vec3 c,g;void main(){${SKIP}int k=int(aP+.5);c=uC[k];g=uG[k];vec4 w=instanceMatrix*vec4(position,1.);vN=mat3(instanceMatrix)*normal;vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-    fragmentShader: `varying vec3 vN,vW;flat varying vec3 c,g;uniform vec3 uSunW;void main(){vec3 n=normalize(vN);float f=pow(1.-abs(dot(n,normalize(cameraPosition-vW))),2.);gl_FragColor=vec4(c*(.08+1.7*max(dot(n,uSunW),0.))+g*(.15+f),1.);}`,
+    uG: {
+      value: vec3s([
+        [0.25, 0.1, 0.02],
+        [0.9, 0.7, 3.6],
+        [0.35, 0.3, 1.3],
+        [0.35, 0.3, 1.3],
+        [1.6, 1, 0.5],
+        [0.1, 0.24, 0.42],
+        [0.16, 0.42, 0.75],
+      ]),
+    },
   }),
   128,
 );
@@ -171,14 +172,7 @@ export const asteroids = new Pool(() => {
     uC: { value: new V3(0.17, 0.13, 0.11) },
     uG: { value: new V3() },
   };
-  (g as any).rock = new THREE.Mesh(
-    geo,
-    new THREE.ShaderMaterial({
-      uniforms: u,
-      vertexShader: `varying vec3 vW,vO;void main(){vO=position;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-      fragmentShader: `precision highp float;varying vec3 vW,vO;uniform vec3 uSunW,uD;uniform vec3 uC,uG;uniform float uK;${NOISE}${RAMP}void main(){vec3 n=normalize(cross(dFdx(vW),dFdy(vW)));float k=fbm(vO*3.,4),f=max(dot(n,uD),0.);float cr=1.-smoothstep(.0,.12,abs(k-.5));gl_FragColor=vec4(uC*(.3+k)*(.06+1.8*max(dot(n,uSunW),0.))+hot(f*1.05+cr*.38*uK)+uG*cr*cr,1.);}`,
-    }),
-  );
+  (g as any).rock = new THREE.Mesh(geo, createAsteroidMat(u));
   (g as any).tail = flames();
   g.add((g as any).rock, (g as any).tail);
   (g as any).u = u;
@@ -187,20 +181,7 @@ export const asteroids = new Pool(() => {
 });
 // 窯門：艦艇旁撕開的傳送環，小行星從裡面被拋出來
 export const gates = new Pool(() => {
-  const m = new THREE.Mesh(
-    new THREE.PlaneGeometry(2, 2),
-    new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      blending: THREE.CustomBlending,
-      blendSrc: THREE.OneFactor,
-      blendDst: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { uA: { value: 0 }, uTime: U.uTime },
-      vertexShader: `varying vec2 q;void main(){q=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: GATE_FRAG,
-    }),
-  );
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), createGateMat({ uA: { value: 0 }, uTime: U.uTime }));
   m.renderOrder = 4;
   scene.add(m);
   return m;
@@ -311,22 +292,7 @@ const SHELLS = 12,
       new THREE.TorusGeometry(1, 0.011, 10, 180),
       new THREE.SphereGeometry(1, 32, 40),
     ],
-    new THREE.ShaderMaterial({
-      ...GLOW,
-      side: THREE.DoubleSide,
-      uniforms: shellU,
-      vertexShader: `${PICK}varying vec3 vN,vV,vO;varying float vB,vF;flat varying int vK;void main(){${SKIP}vK=int(aK.x+.5);vB=aK.z;vF=0.;vO=position;vec3 q=position;
-        if(vK==2){float t=max(-q.z,0.);q.xy*=mix(1.32,.12,pow(t,.8));q.z=q.z>0.?q.z*1.25:q.z*8.5;}
-        vec4 w=instanceMatrix*vec4(q,1.);vN=normalize(mat3(instanceMatrix)*normal);vV=normalize(cameraPosition-w.xyz);
-        if(vK==2)vF=abs(dot(normalize(mat3(instanceMatrix)*vec3(position.xy,position.z*.1+.001)),vV));
-        gl_Position=projectionMatrix*viewMatrix*w;}`,
-      fragmentShader: `precision highp float;varying vec3 vN,vV,vO;varying float vA,vB,vF;flat varying int vK;uniform float uTime;uniform vec3 c1[${SHELLS}],c2[${SHELLS}];${GRAIN}
-        void main(){float d=abs(dot(normalize(vN),normalize(vV))),e=fwidth(d);
-          if(vK>0&&!gl_FrontFacing)discard;
-          if(vK==2){float t=clamp(-vO.z,0.,1.),n=fbm(vec3(vO.xy*2.6,vO.z*3.4+uTime*7.),4),a=smoothstep(.12+t*.38,.95,n+(1.-t)*.42)*vF*vF*(1.-t);gl_FragColor=vec4(mix(vec3(1.9,1.1,.4),vec3(1.3,.22,.03),t)*a*1.5*vA,1.);return;}
-          if(vK==1){float a=abs(atan(vO.y,vO.x)),n=vn(vec3(vO.xy*26.,uTime*9.)),h=exp(-abs(a-vB)*16.);gl_FragColor=vec4((vec3(.25,1.25,.95)*(.35+d*d*1.5)*(.55+.8*n)+vec3(2.6,3.2,2.8)*h*d)*vA,1.);return;}
-          int k=int(vB+.5);float uT=vA,f=1.-d,n=fbm(vO*4.+uT*2.,5),w=smoothstep(.52,.6,n)*smoothstep(.7,.6,n);float a=pow(f,2.4)*1.3+w*.8+.08;a*=min(1.,d/(e*1.5+1e-5));float o=pow(1.-uT,1.7);gl_FragColor=vec4(mix(c1[k],c2[k],clamp(f+uT*.5,0.,1.))*a*o+vec3(1.)*pow(1.-uT,18.)*.9,1.);}`,
-    }),
+    createBlastShellMat(shellU),
     SHELLS * 2,
     5,
     true,
@@ -456,31 +422,11 @@ function antimatter(n: any) {
 
 /* 5 微型黑洞：懸浮 4 秒，吸積盤吞噬碎片，最後蒸發引爆 */
 const HOLES = ARMS.blackhole.max,
-  horizons = new Crowd(
-    [new THREE.SphereGeometry(0.05, 40, 24)],
-    new THREE.ShaderMaterial({
-      transparent: true, // 本身不透明，只是要排在煙與火花之後畫
-      vertexShader: `${PICK}void main(){${SKIP}gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);}`,
-      fragmentShader: `void main(){gl_FragColor=vec4(0.,0.,0.,1.);}`,
-    }),
-    HOLES,
-    6.2,
-    true,
-  ),
+  horizons = new Crowd([new THREE.SphereGeometry(0.05, 40, 24)], createHorizonMat(), HOLES, 6.2, true),
   // 零件 0 是光環、1 是吸積盤。光環是純加亮，所以透明度寫 0，就能和吸積盤用同一種混色
   disks = new Crowd(
     [new THREE.PlaneGeometry(0.3, 0.3), new THREE.RingGeometry(0.058, 0.215, 96, 1)],
-    new THREE.ShaderMaterial({
-      uniforms: { uTime: U.uTime },
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      blending: THREE.CustomBlending,
-      blendSrc: THREE.OneFactor,
-      blendDst: THREE.OneMinusSrcAlphaFactor,
-      vertexShader: `${PICK}varying vec3 vO;varying float vD;varying vec2 q;flat varying int vK;void main(){${SKIP}vK=int(aP+.5);q=uv*2.-1.;vO=position;mat4 M=viewMatrix*instanceMatrix;vec4 m=M*vec4(position,1.);vec3 t=normalize(mat3(M)*vec3(-position.y,position.x,0.));vD=dot(t,normalize(-m.xyz));gl_Position=projectionMatrix*m;}`,
-      fragmentShader: ACCRETION_FRAG,
-    }),
+    createAccretionMat({ uTime: U.uTime }),
     HOLES * 2,
     6.4,
     true,

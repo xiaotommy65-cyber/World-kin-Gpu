@@ -5,8 +5,7 @@ import * as THREE from './three';
 import * as Sim from '../sim/index';
 import { $, GFX, PI, Q, QUALITY, TUNE, V3, clamp, lerp, rnd, rvec, sstep } from './core';
 import { game, pilot } from './state';
-import { NOISE } from './glsl';
-import { GLOW, camera, eye, scene, setStage } from './render';
+import { camera, eye, scene, setStage } from './render';
 import { U } from './planet';
 import { lightU } from './space';
 import { K, parts, rocks, wells } from './fx';
@@ -38,7 +37,7 @@ import { guide } from './guide';
 import { map } from './map';
 import { emit } from './bus';
 import { benching } from './late';
-import FOE_FRAG from '../shaders/foe.frag';
+import { createFoeBoltMat, createFoeCutMat, createFoeMat, createFoeShieldMat } from '../tsl/combat/foe';
 
 const KINDS: Record<string, any> = Sim.KINDS;
 /* ── 蜂群機、飛彈艇、護盾艦、飛彈的造型 ──
@@ -535,27 +534,16 @@ export const foes = new (class extends Sim.Squad {
       moonBroke: o => moon.broke(o),
       rockBroke: o => belt.broke(o),
     });
-    const mat = (() => {
-      return new THREE.ShaderMaterial({
-        uniforms: {
-          ...lightU,
-          tSh: { value: null },
-          uShOn: { value: 0 },
-          uLiv: { value: 0 },
-          uDent: { value: this.dent },
-        },
-        defines: { DENT: 1 },
-        side: THREE.DoubleSide,
-        transparent: true,
-        vertexShader: `attribute float aM,aJ;attribute vec4 aP,aE;attribute vec3 aQ,aN,aG;varying float vM,vH;varying vec3 vO,vW,vQ,vN,vG;varying vec4 vE;varying float vK;uniform vec4 uDent;vec3 rx(vec3 p,vec3 c,float a){p-=c;float s=sin(a),k=cos(a);return vec3(p.x,p.y*k-p.z*s,p.y*s+p.z*k)+c;}
-    void main(){vM=aM;vO=position;vH=aP.w;vQ=aQ;vE=aE;vec3 p=position,c=vec3(0.);float a=0.;if(aJ>.5&&aJ<1.5){c=vec3(-.066,.050,0.);a=aP.x;}else if(aJ>1.5&&aJ<2.5){c=vec3(.066,.050,0.);a=aP.y;}else if(aJ>2.5){c=vec3(aJ<3.5?-.024:.024,-.012,0.);a=aP.z*(aJ<3.5?1.:.72);}p=rx(p,c,a);mat3 r=mat3(modelMatrix)*mat3(instanceMatrix);
-    // 被機甲的手捏扁：腰先塌、四肢往中間折，外殼皺出一道道摺痕
-    vK=uDent.w*step(length((modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz-uDent.xyz),length(r[0])*.02);
-    if(vK>0.){float k=vK;p.x*=1.-.62*k*exp(-p.y*p.y*90.);p.y*=1.-.34*k;p.z*=1.-.2*k;p=mix(p,p*(.075/max(length(p),.075)),k*.6);p+=k*.011*vec3(sin(position.y*97.+position.z*61.),sin(position.z*83.+position.x*47.),sin(position.x*71.+position.y*59.));}vN=r*rx(aN,vec3(0.),a);vG=r*rx(aG,vec3(0.),a);
-    vec4 w=modelMatrix*instanceMatrix*vec4(p,1.);vW=w.xyz-cameraPosition;gl_Position=projectionMatrix*viewMatrix*w;}`,
-        fragmentShader: FOE_FRAG,
-      });
-    })();
+    const mat = createFoeMat(
+      {
+        ...lightU,
+        tSh: { value: null },
+        uShOn: { value: 0 },
+        uLiv: { value: 0 },
+        uDent: { value: this.dent },
+      },
+      { dent: true },
+    );
     this.jet = this.make(KINDS.jet.max, mat, (add: any, L: any) => {
       const H = PI / 2; // 攔截機：前掠的鉤爪翼夾著一根尖喙
       L(
@@ -847,45 +835,19 @@ export const foes = new (class extends Sim.Squad {
     // 敵彈：拉長的亮梭
     const bg = new THREE.OctahedronGeometry(1, 1);
     bg.scale(0.009, 0.009, 0.07);
-    this.bm = new THREE.InstancedMesh(
-      bg,
-      new THREE.ShaderMaterial({
-        ...GLOW,
-        vertexShader: `varying vec3 vN,vV;void main(){vec4 w=modelMatrix*instanceMatrix*vec4(position,1.);vN=normalize(mat3(instanceMatrix)*normal);vV=normalize(cameraPosition-w.xyz);gl_Position=projectionMatrix*viewMatrix*w;}`,
-        fragmentShader: `varying vec3 vN,vV;void main(){float f=abs(dot(normalize(vN),vV));gl_FragColor=vec4(mix(vec3(1.6,.34,.06),vec3(4.2,2.6,1.2),f*f),1.);}`,
-      }),
-      96 + 48, // 敵彈上限加上遠處的曳光彈
-    );
+    this.bm = new THREE.InstancedMesh(bg, createFoeBoltMat(), 96 + 48); // 敵彈上限加上遠處的曳光彈
     this.bm.count = 0;
     setStage(this.bm, 6);
     // 護盾：被打中時在艦身外亮一下
     this.shell = new THREE.Mesh(
       new THREE.SphereGeometry(1, 32, 20),
-      new THREE.ShaderMaterial({
-        ...GLOW,
-        side: THREE.DoubleSide,
-        uniforms: { uA: { value: 0 }, uH: { value: new V3(0, 0, -1) }, uC: { value: new V3(1, 1, 1) }, uTime: U.uTime },
-        vertexShader: `varying vec3 vO,vN,vV;void main(){vO=position;vec4 w=modelMatrix*vec4(position,1.);vN=normalize(mat3(modelMatrix)*normal);vV=normalize(cameraPosition-w.xyz);gl_Position=projectionMatrix*viewMatrix*w;}`,
-        fragmentShader: `precision highp float;varying vec3 vO,vN,vV;uniform vec3 uH,uC;uniform float uA,uTime;${NOISE}void main(){float f=1.-abs(dot(normalize(vN),vV)),d=acos(clamp(dot(normalize(vO),uH),-1.,1.)),r=(1.-uA)*2.6,w=exp(-pow((d-r)*4.,2.)),n=vn(vO*9.+uTime);gl_FragColor=vec4(uC*(pow(f,3.2)*.26+w*(.16+.5*n))*uA,1.);}`,
-      }),
+      createFoeShieldMat({ uA: { value: 0 }, uH: { value: new V3(0, 0, -1) }, uC: { value: new V3(1, 1, 1) }, uTime: U.uTime }),
     );
     this.shell.visible = false;
     this.shell.renderOrder = 7;
     this.shell.scale.set(0.15, 0.12, 0.24);
     // 光刃砍中敵人時的刀光
-    this.cut = new THREE.Mesh(
-      new THREE.PlaneGeometry(2, 2),
-      new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        depthTest: false,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        uniforms: { uH: { value: 0 } },
-        vertexShader: `varying vec2 q;void main(){q=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-        fragmentShader: `varying vec2 q;uniform float uH;void main(){float x=q.x*.5+.5,y=q.y+.42*(1.-q.x*q.x)-.25,w=.16*(1.-q.x*q.x),a=step(x,uH)*exp((x-uH)*2.6)*smoothstep(1.7,1.,uH);float e=exp(-pow(y/(w*.22+.004),2.)),g=smoothstep(w,0.,abs(y-.05))*.35;gl_FragColor=vec4((vec3(2.,3.2,3.)*e+vec3(.2,1.5,1.3)*g)*a*smoothstep(1.,.8,abs(q.x)),1.);}`,
-      }),
-    );
+    this.cut = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), createFoeCutMat({ uH: { value: 0 } }));
     this.cut.visible = false;
     this.cut.renderOrder = 7;
     scene.add(this.cut);

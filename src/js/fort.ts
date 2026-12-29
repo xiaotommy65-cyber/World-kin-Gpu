@@ -4,7 +4,8 @@ import * as THREE from './three';
 import * as Sim from '../sim/index';
 import { CALM, PI, TUNE, V3, clamp, rnd, rvec, sstep } from './core';
 import { game } from './state';
-import { GLOW, scene } from './render';
+import { scene } from './render';
+import { createFoeMat, createFortRayMat } from '../tsl/combat/foe';
 import { U } from './planet';
 import { K, fx, parts, rocks } from './fx';
 import { store } from './store';
@@ -71,18 +72,10 @@ export const fort = new (class extends Sim.Garrison {
       g = foes.shape(flagship);
     this.mesh = new THREE.Mesh(
       g,
-      new THREE.ShaderMaterial({
-        uniforms: { ...mat.uniforms, uLiv: { value: 2 }, ...this.u },
-        side: THREE.DoubleSide,
-        transparent: true,
-        vertexShader: `attribute float aM,aJ;attribute vec3 aN,aG;attribute vec4 aE;uniform float uPd[7],uPh[7],uChg,uBk;uniform vec2 uTy,uTc;varying float vM,vH;varying vec3 vO,vW,vQ,vN,vG;varying vec4 vE;
-    mat3 ry(float a){float s=sin(a),c=cos(a);return mat3(c,0.,-s,0.,1.,0.,s,0.,c);}mat3 rx(float a){float s=sin(a),c=cos(a);return mat3(1.,0.,0.,0.,c,s,0.,-s,c);}
-    void main(){int j=int(aJ+.5);vM=aM;vO=position;vE=aE;vH=uPh[j];vQ=vec3(j==6?uChg:j==2?uTc.x:j==3?uTc.y:0.,0.,uPd[j]);vec3 p=position;mat3 r=mat3(1.);
-    if(j==2||j==3){vec3 c=j==2?vec3(${FLAG.turrets[0]}):vec3(${FLAG.turrets[1]});r=ry(j==2?uTy.x:uTy.y);p=r*(p-c)+c;}
-    if(uBk>0.){float f=j==0||j==2||j==6&&p.z<${FLAG.split}?-1.:1.;mat3 b=rx(f*uBk*-.55)*ry(f*uBk*.2);vec3 c=vec3(0.,-.18,${FLAG.split});p=b*(p-c)+c+vec3(0.,-uBk*uBk*.22,f*uBk*.34);r=b*r;if(j==6&&p.z<-.2)p=c;}
-    r=mat3(modelMatrix)*r;vN=r*aN;vG=r*aG;vec4 w=modelMatrix*vec4(p,1.);vW=w.xyz-cameraPosition;gl_Position=projectionMatrix*viewMatrix*w;}`,
-        fragmentShader: mat.fragmentShader,
-      }),
+      createFoeMat(
+        { ...mat.uniforms, uLiv: { value: 2 }, ...this.u },
+        { flagship: true, turrets: FLAG.turrets as unknown as number[][], split: FLAG.split },
+      ),
     );
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 4.6;
@@ -90,13 +83,7 @@ export const fort = new (class extends Sim.Garrison {
     // 主砲：蓄力時是一條細瞄準線，發射時脹成光柱
     this.ray = new THREE.Mesh(
       new THREE.CylinderGeometry(1, 1, 1, 14, 1, true).rotateX(PI / 2).translate(0, 0, 0.5),
-      new THREE.ShaderMaterial({
-        ...GLOW,
-        side: THREE.DoubleSide,
-        uniforms: { uA: { value: 0 }, uF: { value: 0 }, uTime: U.uTime },
-        vertexShader: `varying vec3 vN,vV;varying float vZ;void main(){vZ=position.z;vec4 w=modelMatrix*vec4(position,1.);vN=normalize(mat3(modelMatrix)*vec3(position.xy,0.));vV=cameraPosition-w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-        fragmentShader: `varying vec3 vN,vV;varying float vZ;uniform float uA,uF,uTime;void main(){float f=abs(dot(normalize(vN),normalize(vV)));f=mix(.6,f*f*(.8+.2*sin(vZ*90.-uTime*70.)),uF);gl_FragColor=vec4(mix(vec3(1.5,.42,.08),vec3(3.6,2.,.8),f*f*uF)*uA*mix(1.,f,uF)*smoothstep(0.,.02,vZ)*smoothstep(1.,.8,vZ),1.);}`,
-      }),
+      createFortRayMat({ uA: { value: 0 }, uF: { value: 0 }, uTime: U.uTime }),
     );
     this.ray.frustumCulled = false;
     this.ray.renderOrder = 6;

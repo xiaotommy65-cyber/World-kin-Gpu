@@ -5,11 +5,11 @@ import { loft } from './facet';
 import * as THREE from './three';
 import * as Sim from '../sim/index';
 import { PI, TAU, V3, clamp, lerp, rnd, rvec, sstep, tangent } from './core';
-import { RAMP } from './glsl';
-import { GLOW, SUN, camera, fxTex, scene, setStage } from './render';
+import { SUN, camera, fxTex, scene, setStage } from './render';
 import { U } from './planet';
 import { K, _q, burst, fx, parts, rocks, toWorld } from './fx';
-import { Crowd, PICK, SKIP } from './crowd';
+import { Crowd } from './crowd';
+import { createArmHullMat, createRopeMat, createTracerMat } from '../tsl/combat/weapons';
 import { Pool } from './pool';
 import { rig } from './universe';
 import { mecha } from './mecha';
@@ -22,10 +22,6 @@ import { aimAt, hitAt, input } from './input';
 import { ui } from './ui';
 import { clock } from './loop';
 
-const ARM_F = `precision highp float;varying vec3 vW;varying float vM;uniform vec3 uSunW,uSunC;${RAMP}
-void main(){vec3 n=normalize(cross(dFdx(vW),dFdy(vW))),v=normalize(cameraPosition-vW),u=normalize(vW);int m=int(vM+.5);if(m==4){gl_FragColor=vec4(hot(.86)*.55,1.);return;}if(m==5){gl_FragColor=vec4(.55,1.5,1.7,1.);return;}
- vec3 c=m==0?vec3(.56,.555,.525):m==1?vec3(.05,.075,.07):m==2?vec3(.30,.305,.31):m==3?vec3(.70,.165,.018):vec3(.06,.34,.27);float d=max(dot(n,uSunW),0.),b=max(-dot(n,u),0.),h=pow(max(dot(n,normalize(uSunW+v)),0.),m==2?60.:26.),f=pow(1.-max(dot(n,v),0.),3.);
- gl_FragColor=vec4(c*(uSunC*d*1.55+.10+b*vec3(.20,.24,.28)+.10*max(dot(n,v),0.))+uSunC*h*(m==2?1.1:.32)*step(0.,dot(n,uSunW))+f*vec3(.10,.13,.15),1.);}`;
 // 外殼：add 收幾何、材質編號（0 石白 1 石墨 2 鋼 3 橘漆 4 熾熱 5 噴口 6 窯綠）與位置
 function armPart(build: any) {
   const P: any = [],
@@ -90,11 +86,7 @@ const tracers = {
   tick: 0,
   mesh: new THREE.InstancedMesh(
     new THREE.CylinderGeometry(0.55, 0.18, 1, 6, 1, true).translate(0, -0.5, 0),
-    new THREE.ShaderMaterial({
-      ...GLOW,
-      vertexShader: `varying float t;varying vec3 vN,vV;void main(){t=position.y+1.;mat4 M=modelMatrix*instanceMatrix;vec4 w=M*vec4(position,1.);vN=normalize(mat3(M)*vec3(normal.x,0.,normal.z));vV=normalize(cameraPosition-w.xyz);gl_Position=projectionMatrix*viewMatrix*w;}`,
-      fragmentShader: `varying float t;varying vec3 vN,vV;${RAMP}void main(){float f=pow(abs(dot(normalize(vN),normalize(vV))),1.5);gl_FragColor=vec4(hot(.30+.75*t*t)*f*t*t*1.1,1.);}`,
-    }),
+    createTracerMat(),
     Sim.Tracers.MAX,
   ),
   run: (dt: any) => tracers.step(dt),
@@ -397,31 +389,18 @@ export const ropes = new Pool(() => {
   g.instanceCount = FN;
   const m = new THREE.Mesh(
     g,
-    new THREE.ShaderMaterial({
-      ...GLOW,
-      side: THREE.DoubleSide,
-      uniforms: {
-        uS: { value: new V3(1, 0, 0) },
-        uH: { value: new V3(0, 1, 0) },
-        uM: { value: new V3(0, 0, 1) },
-        uR: { value: 1 },
-        uF: { value: 6 },
-        uZ: { value: 1 },
-        uHead: { value: 0 },
-        uTail: { value: 0 },
-        uN: { value: 1 },
-        uTime: U.uTime,
-        tF: fxTex.flow,
-      },
-      vertexShader: `attribute float aI;uniform vec3 uS,uH,uM;uniform float uR,uF,uZ,uTime;varying vec2 q;varying float vD,vI;
-vec3 path(float t){float e=1.-pow(1.-t,2.2),r=uR+(uF-uR)*pow(1.-t,1.9);return normalize(mix(uS,uH,e)+uM*4.*e*(1.-e)*(1.+.12*sin(uTime*1.7+t*6.)))*r;}
-void main(){float t=position.y;vec3 p=path(t),n=normalize(path(t+.004)-path(t-.004)),e=normalize(cross(n,vec3(.31,.93,.19))),f=cross(n,e);float k=fract(aI*.618+.13),o=step(7.5,aI),h=aI*2.399+t*mix(15.,7.,o)*(1.+.3*k)-uTime*mix(3.4,1.6,o),fat=pow(sin(3.14159*clamp(t,.02,1.)),.7);
- float R=uZ*(aI<.5?0.:mix(.030+.050*k,.12+.10*k,o))*(fat+.10)*(1.+.35*sin(t*23.+uTime*2.+aI*4.));p+=(e*cos(h)+f*sin(h))*R;vec3 v=cameraPosition-p;vD=length(v);vI=aI;
- float w=uZ*(aI<.5?.30:mix(.034+.030*k,.022,o))*(.30+.70*fat);w=max(w,vD*.0016);q=vec2(position.x*2.,t);gl_Position=projectionMatrix*viewMatrix*vec4(p+normalize(cross(n,v))*position.x*w,1.);}`,
-      fragmentShader: `precision highp float;varying vec2 q;varying float vD,vI;uniform float uHead,uTail,uTime,uN;uniform sampler2D tF;${RAMP}
-void main(){float x=abs(q.x),t=q.y,n=texture2D(tF,vec2(t*3.4-uTime*.5,q.x*.10+vI*.37)).g,m=texture2D(tF,vec2(t*9.-uTime*1.1,q.x*.16+vI*.61+(n-.5)*.1)).r;float a=smoothstep(uHead,uHead-.05,t+(n-.5)*.05)*smoothstep(uTail-.02,uTail+.06,t+(n-.5)*.08)*smoothstep(.16*uN,.75*uN,vD)*smoothstep(0.,.08,t);if(a<.004)discard;
- if(vI<.5){gl_FragColor=vec4(hot(.30)*exp(-x*x*5.)*smoothstep(1.,.7,x)*.055*(.4+n)*a,1.);return;}
- float gap=smoothstep(.26,.60,n*.65+m*.35),c=exp(-x*x*(4.+5.*m))*gap;float T=.24+.62*c*(.55+.6*m)+.16*smoothstep(.86,1.,t);gl_FragColor=vec4(hot(T)*c*(vI>7.5?.42:.62)*smoothstep(1.,.75,x)*a,1.);}`,
+    createRopeMat({
+      uS: { value: new V3(1, 0, 0) },
+      uH: { value: new V3(0, 1, 0) },
+      uM: { value: new V3(0, 0, 1) },
+      uR: { value: 1 },
+      uF: { value: 6 },
+      uZ: { value: 1 },
+      uHead: { value: 0 },
+      uTail: { value: 0 },
+      uN: { value: 1 },
+      uTime: U.uTime,
+      tF: fxTex.flow,
     }),
   );
   setStage(m, 5.2);
@@ -647,12 +626,7 @@ const DRONE = armPart((add: any, L: any, cy: any) => {
 /* 樁與獵機的外殼一次畫完 */
 const hulls = new Crowd(
   [PILE, DRONE],
-  new THREE.ShaderMaterial({
-    side: THREE.DoubleSide,
-    uniforms: { uSunW: { value: SUN }, uSunC: U.uSunC },
-    vertexShader: `${PICK}attribute float aM;varying vec3 vW;varying float vM;void main(){${SKIP}vM=aM;vec4 w=instanceMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-    fragmentShader: ARM_F,
-  }),
+  createArmHullMat({ uSunW: { value: SUN }, uSunC: U.uSunC }),
   ARMS.drones.max + 12,
 );
 const wing = Array.from({ length: ARMS.drones.max }, () => {

@@ -7,8 +7,7 @@ import * as THREE from './three';
 import { TAU, lerp, sstep } from './core';
 import { fxTex, setStage, post } from './render';
 import type { P3 } from '../sim/math';
-import PLASMA_FRAG from '../shaders/plasma.frag';
-import PLASMA_VERT from '../shaders/plasma.vert';
+import { createPlasmaMat } from '../tsl/combat/vfx';
 
 const A = [0, 0.33, 1.2],
   B = [0.68, 1.48, 2.05],
@@ -72,25 +71,14 @@ export const plasma = new (class {
     g.setIndex(I);
     this.mesh = new THREE.Mesh(
       g,
-      new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        // 只發光的零件 alpha 給 0，就是疊加；煙給濃度，會擋住後面
-        blending: THREE.CustomBlending,
-        blendSrc: THREE.OneFactor,
-        blendDst: THREE.OneMinusSrcAlphaFactor,
-        side: THREE.DoubleSide,
-        uniforms: {
-          uT: this.uT,
-          uR: this.uR,
-          uX: this.uX,
-          uK: this.uK,
-          tF: fxTex.flow,
-          tB: fxTex.blast,
-          uSunV: { value: new THREE.Vector3(1, 0, 0) },
-        },
-        vertexShader: PLASMA_VERT,
-        fragmentShader: PLASMA_FRAG,
+      createPlasmaMat({
+        uT: this.uT,
+        uR: this.uR,
+        uX: this.uX,
+        uK: this.uK,
+        tF: fxTex.flow,
+        tB: fxTex.blast,
+        uSunV: { value: new THREE.Vector3(1, 0, 0) },
       }),
     );
     setStage(this.mesh, 6, true);

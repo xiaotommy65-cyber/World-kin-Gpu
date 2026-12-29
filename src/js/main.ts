@@ -292,7 +292,7 @@ window.WORLDKILN = {
   bgm,
   THREE: {
     WebGLRenderTarget: THREE.WebGLRenderTarget,
-    ShaderMaterial: THREE.ShaderMaterial,
+    NodeMaterial: THREE.NodeMaterial,
     PlaneGeometry: THREE.PlaneGeometry,
     Scene: THREE.Scene,
     Camera: THREE.Camera,

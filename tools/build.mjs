@@ -116,8 +116,7 @@ function check(meta) {
   const text = [...list('js', /\.ts$/), ...list('sim', /\.ts$/), ...list('data', /\.ts$/), 'index.html'].map(read).join('').replace(/\/\*[\s\S]*?\*\/|\/\/ .*/g, '').replace(/\b(Error|warn|bad)\((['`]).*?\2/g, '');
   const miss = new Set([...text].filter(c => c > '\x7f' && !have.has(c)));
   if (miss.size) console.warn('內嵌字體缺少：' + [...miss].join('') + '。請重跑 tools/bundle-fonts.py');
-  // 遷移期間允許已被 src/tsl/ 取代的舊著色器暫留於 src/shaders/ 供比對
-  if (fs.existsSync(path.join(SRC, 'shaders')) && !fs.existsSync(path.join(SRC, 'tsl'))) {
+  if (fs.existsSync(path.join(SRC, 'shaders'))) {
     const spare = fs.readdirSync(path.join(SRC, 'shaders')).filter(f => !meta.inputs['src/shaders/' + f]);
     if (spare.length) throw new Error('沒有用到的著色器：' + spare.join('、'));
   }

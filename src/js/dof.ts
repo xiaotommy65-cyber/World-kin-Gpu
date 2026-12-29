@@ -3,12 +3,11 @@
    不用整張深度圖（手機顯示卡把它抄出來很貴）：另外畫一張半解析度的機體輪廓，畫面就分成「機體」與「其他」兩層，再糊其中一層。
    省電畫質不做。 */
 import * as THREE from './three';
-import DOF_FRAG from '../shaders/dof.frag';
-import { BONES } from './bones';
 import { GFX, clamp } from './core';
 import { pike } from './pike';
-import { blit, pass, post, quad, renderer } from './render';
+import { blit, post, quad, renderer } from './render';
 import { ship } from './ship';
+import { createDofBlurMat, createDofMaskMat } from '../tsl/post/dof';
 
 const MOST = 0.013; // 最糊時的半徑，畫面高的幾分之幾
 export const dof = new (class {
@@ -18,24 +17,14 @@ export const dof = new (class {
   private rt: RT[] | null = null;
   private sc = new THREE.Scene();
   private L: Mesh3[] = [];
-  private mat = pass(DOF_FRAG, { t: { value: null }, m: { value: null }, uD: { value: new THREE.Vector3() } });
+  private mat = createDofBlurMat({ t: { value: null }, m: { value: null }, uD: { value: new THREE.Vector3() } });
   set(k: number, focus: number) {
     this.k = GFX.blur ? k : 0;
     this.focus = clamp(focus, 0, 1);
   }
   private mask(like: Mesh3) {
     const a = like.material.uniforms,
-      m = new THREE.Mesh(
-        like.geometry,
-        new THREE.ShaderMaterial({
-          uniforms: { uB: a.uB },
-          side: THREE.DoubleSide,
-          depthTest: false,
-          depthWrite: false,
-          vertexShader: `attribute float aM,aB;uniform mat4 uB[${BONES}];void main(){vec3 p=position;if(aM>7.5&&aM<8.5)p=vec3(0.);gl_Position=projectionMatrix*viewMatrix*modelMatrix*uB[int(aB+.5)]*vec4(p,1.);}`,
-          fragmentShader: 'void main(){gl_FragColor=vec4(1.);}',
-        }),
-      ) as Mesh3;
+      m = new THREE.Mesh(like.geometry, createDofMaskMat({ uB: a.uB })) as Mesh3;
     m.frustumCulled = m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false;
     m.userData.like = like;
     this.sc.add(m);

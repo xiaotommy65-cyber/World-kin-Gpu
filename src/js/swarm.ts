@@ -10,8 +10,7 @@ import { SUN, setStage, post } from './render';
 import { U } from './planet';
 import { phys } from './fx';
 import { quadGeo, viewU } from './space';
-import SWARM_FRAG from '../shaders/swarm.frag';
-import SWARM_VERT from '../shaders/swarm.vert';
+import { createSwarmMat } from '../tsl/combat/vfx';
 
 const SLOTS = 8, // 同時最多幾個命中，每個分到 max / 8 顆
   KS = 26, // 拖著火屑的碎塊有幾塊
@@ -64,20 +63,7 @@ export const swarm = {
       uSunC: U.uSunC,
       uRes: viewU.uRes,
     };
-    this.mesh = new THREE.Mesh(
-      quadGeo(0),
-      new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.CustomBlending,
-        blendSrc: THREE.OneFactor,
-        blendDst: THREE.OneMinusSrcAlphaFactor,
-        defines: { SLOTS, KS },
-        uniforms: this.u,
-        vertexShader: SWARM_VERT,
-        fragmentShader: SWARM_FRAG,
-      }),
-    );
+    this.mesh = new THREE.Mesh(quadGeo(0), createSwarmMat(this.u, SLOTS, KS));
     setStage(this.mesh, 5, true); // 在火球與煙之前畫
     post.soft.push(this.mesh);
     this.follow(bits);

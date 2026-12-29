@@ -15,8 +15,7 @@ import { fort } from './fort';
 import { decode, type Solid } from './wkm';
 import { MODELS, PAINTS, SLOTS, type ModelDef, type Skin, type SlotName } from '../data/models';
 import { createShipMat } from '../tsl/craft/ship';
-import FOE_FRAG from '../shaders/foe.frag';
-import PROP_VERT from '../shaders/prop.vert';
+import { createFoeMat } from '../tsl/combat/foe';
 
 type Attrs = Record<string, THREE.BufferAttribute>;
 interface Model {
@@ -95,19 +94,7 @@ const own = (m: ShaderMat, M: Model): ShaderMat => {
   if ((m as any)._wkShipOpts) {
     return createShipMat(u, { ...(m as any)._wkShipOpts, own: true, transparent: m.transparent });
   }
-  return Object.assign(
-    new THREE.ShaderMaterial({
-      defines: { OWN: '' },
-      uniforms: u,
-      side: m.side,
-      transparent: m.transparent,
-      vertexShader: m.vertexShader.replace(
-        'void main(){',
-        'attribute vec4 aC;varying vec4 vC;varying vec2 vUv;void main(){vC=aC;vUv=uv;',
-      ),
-      fragmentShader: m.fragmentShader,
-    }),
-  );
+  return createFoeMat(u, { ...((m as any)._wkFoeOpts || {}), own: true });
 };
 // 先在背景把著色器編好
 const compile = async (o: Obj3) => {
@@ -246,13 +233,7 @@ const propMat = (skin: Skin, d: ModelDef) => {
       : { uLiv: { value: d.livery || 0 } }),
   };
   if (skin === 'ship') return createShipMat(u, { propVert: true, transparent: true });
-  return new THREE.ShaderMaterial({
-    uniforms: u,
-    side: THREE.DoubleSide,
-    transparent: true, // 和機體一樣排在大氣之後畫
-    vertexShader: PROP_VERT,
-    fragmentShader: FOE_FRAG,
-  });
+  return createFoeMat(u, { propVert: true });
 };
 
 export const models = {

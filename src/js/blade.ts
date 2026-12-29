@@ -6,8 +6,8 @@ import * as THREE from './three';
 import * as Sim from '../sim/index';
 import { PI, V3, clamp, lerp, rnd, rvec, sstep } from './core';
 import { game } from './state';
-import { NOISE } from './glsl';
-import { GLOW, camera, scene, setStage } from './render';
+import { camera, scene, setStage } from './render';
+import { createCrescentMat, createSwooshMat } from '../tsl/combat/weapons';
 import { U } from './planet';
 import { K, burst, fx, parts, toLocal, toWorld } from './fx';
 import { swarm } from './swarm';
@@ -27,21 +27,14 @@ import { aimAt, hitAt, input, ray } from './input';
 
 export const crescent = new THREE.Mesh(
   new THREE.PlaneGeometry(1, 1, 56, 6).translate(0.5, 0.5, 0),
-  new THREE.ShaderMaterial({
-    ...GLOW,
-    side: THREE.DoubleSide,
-    uniforms: {
-      W: { value: new V3() },
-      E1: { value: new V3() },
-      E2: { value: new V3() },
-      uH: { value: 0.6 },
-      uHead: { value: 0 },
-      uA: { value: 0 },
-      uTime: U.uTime,
-    },
-    vertexShader: `uniform vec3 W,E1,E2;uniform float uH;varying vec2 q;void main(){q=position.xy;float f=mix(-uH,uH,q.x),t=pow(max(sin(q.x*3.14159),0.),.7);vec3 p=normalize(W*cos(f)+E1*sin(f)+E2*.7*(1.-cos(f)))*(1.012+q.y*t*.17)-E2*q.y*t*.30*(uH+.35);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-    fragmentShader: `precision highp float;varying vec2 q;uniform float uHead,uA,uTime;${NOISE}void main(){float b=uHead-q.x,a=step(0.,b)*exp(-max(b,0.)*2.6),n=vn(vec3(q.x*9.-uTime*3.,q.y*26.,uTime*2.)),e=exp(-q.y*9.);
-  vec3 c=vec3(1.7,2.7,2.5)*e+vec3(.25,1.9,1.6)*pow(1.-q.y,1.6)*(.15+.6*n)+vec3(2.,2.6,2.4)*exp(-abs(b)*42.)*(1.-q.y);gl_FragColor=vec4(c*a*uA*.62,1.);}`,
+  createCrescentMat({
+    W: { value: new V3() },
+    E1: { value: new V3() },
+    E2: { value: new V3() },
+    uH: { value: 0.6 },
+    uHead: { value: 0 },
+    uA: { value: 0 },
+    uTime: U.uTime,
   }),
 );
 setStage(crescent, 6, true);
@@ -70,16 +63,7 @@ export const swoosh = new (class {
     g.setAttribute('aS', new THREE.BufferAttribute(S, 1));
     g.setIndex(I);
     this.L = [];
-    this.m = new THREE.Mesh(
-      g,
-      new THREE.ShaderMaterial({
-        ...GLOW,
-        side: THREE.DoubleSide,
-        uniforms: { uK: { value: 1 } },
-        vertexShader: `attribute float aA,aS;varying float a,s;void main(){a=aA;s=aS;gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`,
-        fragmentShader: `varying float a,s;uniform float uK;void main(){float k=max(a,0.),e=smoothstep(.86,1.,s)*(1.-smoothstep(.985,1.,s)*.4);gl_FragColor=vec4((vec3(.10,.95,.82)*s*s*.55*k+vec3(1.3,2.3,2.1)*e*k)*k*uK,1.);}`,
-      }),
-    );
+    this.m = new THREE.Mesh(g, createSwooshMat({ uK: { value: 1 } }));
     this.m.frustumCulled = false;
     this.m.renderOrder = 6.5;
     this.m.visible = false;

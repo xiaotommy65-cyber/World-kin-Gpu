@@ -256,13 +256,14 @@ async function captureRun({ distDir, backend, scenes, width = 640, height = 360,
     r.abort();
   });
 
-  // 保留 Three.js WebGL2 _clientWaitAsync 的 rAF 輪詢（test），避免 readRenderTargetPixelsAsync 被凍結卡住
+  // 保留 Three.js WebGL2 _clientWaitAsync 與 compileAsync (COMPLETION_STATUS_KHR) 的 rAF 輪詢，避免非同步回讀與著色器編譯被凍結卡住
   await page.addInitScript(() => {
     let s = 1234567, vt = 0, n = 0;
     Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647;
     const raf = requestAnimationFrame.bind(window);
     window.requestAnimationFrame = f => {
-      if (f && String(f).includes('clientWaitSync')) return raf(f);
+      const src = f ? String(f) : '';
+      if (src.includes('clientWaitSync') || src.includes('COMPLETION_STATUS_KHR')) return raf(f);
       return raf(() => {
         let up = false;
         try { up = !!window.WORLDKILN; } catch {}
@@ -297,12 +298,18 @@ async function captureRun({ distDir, backend, scenes, width = 640, height = 360,
   });
 
   await page.evaluate(settle);
+  // 等待武器輪盤 3D 縮圖非同步烘焙完成，確保 WebGPU 與 WebGL2 的所有圖示皆已填滿
+  await page.evaluate(async () => {
+    const W = window.WORLDKILN;
+    if (W.bay?.load) await Promise.race([W.bay.load(), new Promise(r => setTimeout(r, 15000))]);
+  });
 
   const shots = {};
   for (const id of scenes) {
     // 每張場景都先乾淨回到母星系第 1 顆行星軌道，避免黑洞／外星系／飛行狀態互相影響
     await page.evaluate(() => {
       const W = window.WORLDKILN, u = W.univ;
+      if (W.input) W.input.down = false;
       if (W.cockpit?.on) W.cockpit.toggle(false);
       W.ship?.morph(false, true);
       if (u.star !== W.HOME) { u.dropFocus(); u.enter(W.HOME); }

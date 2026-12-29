@@ -209,9 +209,10 @@ export const facet = {
   // 剔除三個角都被完全擋住的面（板子疊在一起時的背面），on(i) 決定哪些可以剔。回傳剩下幾個頂點
   prune(g: any, on: any) {
     const A = g.attributes.aO.array,
+      thr = A instanceof Uint8Array ? 14 : 14 / 255,
       keep: any[] = [];
     for (let i = 0; i < A.length; i += 3)
-      if (!on(i) || Math.max(A[i], A[i + 1], A[i + 2]) > 14) keep.push(i, i + 1, i + 2);
+      if (!on(i) || Math.max(A[i], A[i + 1], A[i + 2]) > thr) keep.push(i, i + 1, i + 2);
     for (const k in g.attributes) {
       const a = g.attributes[k],
         w = a.itemSize,

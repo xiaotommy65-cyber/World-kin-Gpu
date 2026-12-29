@@ -2,12 +2,11 @@
    原創造型：音叉狀雙艏（光束在兩叉之間聚焦）＋艦身中段的環形窯爐＋兩側彈艙。
    艦艇位置由鏡頭推算（鏡頭座標系內的固定偏移＋慣性延遲），所以切換渲染原點時不會抖動。 */
 import { emit } from './bus';
-import { BONES } from './bones';
 import * as THREE from './three';
 import * as Sim from '../sim/index';
 import { CALM, GFX, PI, TAU, TUNE, V3, clamp, lerp, rnd, rvec, sstep, typeOf } from './core';
 import { game, pilot } from './state';
-import { GLOW, SUN, camera, eye, fxTex, renderer, scene, setStage } from './render';
+import { SUN, camera, eye, fxTex, renderer, scene, setStage } from './render';
 import { U, scars } from './planet';
 import { lightU, worldLight } from './space';
 import { K, fx, parts, rocks, toLocal, toWorld } from './fx';
@@ -36,7 +35,7 @@ import { sfx } from './sound';
 import { aimAt, hitAt, input, ray } from './input';
 import { LOW, TALL, ui } from './ui';
 import { arc, bez } from '../sim/index';
-import SHIP_FRAG from '../shaders/ship.frag';
+import { createBeamMat, createFlameMat, createShipMat, createShipShadowMat } from '../tsl/craft/ship';
 export { arc, bez }; // 純邏輯在 src/sim，不碰畫面
 
 // 靠近邊界時越來越推不動，但不會突然停住
@@ -123,7 +122,7 @@ export const ship = new (class {
         g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
         g.setAttribute('aM', new THREE.Float32BufferAttribute(M, 1));
         facet.set(g, FC);
-        g.setAttribute('aO', new THREE.BufferAttribute(O, 1, true));
+        g.setAttribute('aO', new THREE.Float32BufferAttribute(Float32Array.from(O, x => x / 255), 1));
       };
     fill(new Uint8Array(own).fill(255));
     const spans = (n: number) => {
@@ -169,15 +168,7 @@ export const ship = new (class {
       uShOn: { value: 0 },
       uShM: { value: new THREE.Matrix4() },
     };
-    this.hull = new THREE.Mesh(
-      g,
-      new THREE.ShaderMaterial({
-        uniforms: this.u,
-        side: THREE.DoubleSide,
-        vertexShader: `attribute float aM,aB,aO;attribute vec3 aN,aG;attribute vec4 aE;uniform mat4 uB[${BONES}];uniform float uEdge;uniform mat4 uShM;varying float vM,vB,vA;varying vec3 vO,vW,vS,vN,vG;varying vec4 vE;void main(){vM=aM;vB=aB;vA=aO;vO=position;vE=aE;mat3 r=mat3(modelMatrix)*mat3(uB[int(aB+.5)]);vN=r*aN;vG=r*aG;vec3 p=position;if(aM>7.5&&aM<8.5)p.y=-.019+(p.y+.019)*uEdge;vec4 l=uB[int(aB+.5)]*vec4(p,1.);vS=(uShM*l).xyz;vec4 w=modelMatrix*l;vW=w.xyz-cameraPosition;gl_Position=projectionMatrix*viewMatrix*w;}`,
-        fragmentShader: SHIP_FRAG,
-      }),
-    );
+    this.hull = new THREE.Mesh(g, createShipMat(this.u));
     // 尾焰：每片記住自己從哪個噴口、往哪個方向噴；aJ 0 主噴口 1 機甲小腿噴口 2 肩與腰的姿態小噴口（只有方向對的那幾個會噴，方向與強度是 uVn）
     const f = { o: [] as any[], d: [] as any[], t: [] as any[], b: [] as any[], j: [] as any[] };
     const vents: number[][] = [];
@@ -220,16 +211,7 @@ export const ship = new (class {
       ['aJ', 'j', 1],
     ])
       fg.setAttribute(n as any, new THREE.Float32BufferAttribute((f as any)[k], w as any));
-    this.flame = new THREE.Mesh(
-      fg,
-      new THREE.ShaderMaterial({
-        uniforms: this.u,
-        ...GLOW,
-        side: THREE.DoubleSide,
-        vertexShader: `attribute vec3 aD;attribute float aT,aB,aJ;uniform float uTh,uFt;uniform vec3 uVn;uniform mat4 uB[${BONES}];varying vec3 vO;varying float vT,vH;void main(){vO=position;vT=aT;float h=mix(uTh,uFt,min(aJ,1.));vH=uTh;if(aJ>1.5){h=max(0.,dot(normalize(mat3(uB[int(aB+.5)])*aD+1e-6),uVn)-.12);vH=min(h*1.6,1.4);}gl_Position=projectionMatrix*modelViewMatrix*uB[int(aB+.5)]*vec4(position+aD*aT*(.012+h*mix(.17,.12,min(aJ,1.))),1.);if(h<.02&&aJ>.5)gl_Position=vec4(2.,2.,2.,1.);}`,
-        fragmentShader: `precision highp float;varying vec3 vO;varying float vT,vH;uniform float uTime;uniform sampler2D tF;void main(){float t=clamp(vT,0.,1.),y=(vO.x+vO.y*1.7+vO.z*.6)*9.;vec3 g=texture2D(tF,vec2(t*.16-uTime*.9,y)).rgb,f=texture2D(tF,vec2(t*.3-uTime*1.7,y*2.+(g.g-.5)*.2)).rgb;float v=f.r*(.5+g.g),d=pow(.5+.5*cos(t*30.+.6),4.)*exp(-t*4.5)*min(vH,1.);gl_FragColor=vec4((mix(vec3(1.1,1.6,1.8),vec3(.10,.34,.85),smoothstep(0.,.7,t+(.5-g.g)*.3))*(.10+2.3*v*v)+vec3(1.2,1.5,1.6)*d*.5)*(1.-t)*(1.-t)*(.05+vH*(.6+vH*.2)),1.);}`,
-      }),
-    );
+    this.flame = new THREE.Mesh(fg, createFlameMat(this.u));
     this.flame.renderOrder = 7;
     this.hull.renderOrder = -0.5; // 不透明又離鏡頭最近，搶在地表之前畫：被它擋住的地面就不必著色
     this.g = new THREE.Group();
@@ -283,15 +265,7 @@ export const ship = new (class {
           magFilter: THREE.NearestFilter,
         }),
         sc = new THREE.Scene(),
-        m = new THREE.Mesh(
-          this.hull.geometry,
-          new THREE.ShaderMaterial({
-            uniforms: this.u,
-            side: THREE.DoubleSide,
-            vertexShader: `attribute float aM,aB;uniform mat4 uB[${BONES}],uShM;uniform float uEdge;void main(){vec3 p=position;if(aM>7.5&&aM<8.5)p=vec3(9.);gl_Position=uShM*uB[int(aB+.5)]*vec4(p,1.);}`,
-            fragmentShader: `void main(){gl_FragColor=vec4(1.-gl_FragCoord.z);}`,
-          }),
-        );
+        m = new THREE.Mesh(this.hull.geometry, createShipShadowMat(this.u));
       m.frustumCulled = false;
       sc.add(m);
       return { rt, sc, m: m.material, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1), x: new V3(), y: new V3(), z: new V3() };
@@ -607,25 +581,16 @@ export const ship = new (class {
 const mkBeam = () => {
   const beam = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1, 1, 48).translate(0, 0.5, 0),
-    new THREE.ShaderMaterial({
-      ...GLOW,
-      side: THREE.DoubleSide,
-      uniforms: {
-        A: { value: new V3() },
-        M: { value: new V3() },
-        B: { value: new V3() },
-        uW: { value: 0.03 },
-        uP: { value: 0 },
-        uTime: U.uTime,
-        tF: fxTex.flow,
-        cA: { value: new V3(1, 0.86, 0.6) },
-        cB: { value: new V3(1, 0.36, 0.06) },
-      },
-      vertexShader: `uniform vec3 A,M,B;uniform float uW;varying vec2 q;varying float vL;void main(){float t=position.y,a=1.-t;vec3 p=A*a*a+M*2.*a*t+B*t*t,T=a*(M-A)+t*(B-M),v=cameraPosition-p;vL=length(B-A);vec3 s=normalize(cross(T,v));q=vec2(position.x*2.,t);gl_Position=projectionMatrix*viewMatrix*vec4(p+s*position.x*uW*1.9*length(v)*mix(1.25,1.,smoothstep(0.,.5,t)),1.);}`,
-      fragmentShader: `precision highp float;varying vec2 q;varying float vL;uniform float uP,uTime;uniform vec3 cA,cB;uniform sampler2D tF;void main(){float x=abs(q.x);vec2 u=vec2(q.y*vL*.55-uTime*2.6,q.x*.30);vec3 G=texture2D(tF,u*.45).rgb,F=texture2D(tF,u+vec2(0.,(G.g-.5)*.12)).rgb;float z=x*(1.+.7*(G.g-.5)),n=F.r*(.45+1.1*G.g);
-  // 內核是一條參差的白熱，外面一層往前沖的細絲，最外面才是柔光
-  float c=smoothstep(.10,.03,z+(F.r-.5)*.05)*(.5+.8*F.r),g=pow(n,2.4)*exp(-z*z*5.)*5.+exp(-z*z*60.)*.5,h=exp(-x*x*4.)*.07*(.3+1.4*G.g);
-  gl_FragColor=vec4((cA*c*2.6+cB*g*.9+cB*vec3(1.,.6,.7)*h)*uP*smoothstep(1.,.8,x),1.);}`,
+    createBeamMat({
+      A: { value: new V3() },
+      M: { value: new V3() },
+      B: { value: new V3() },
+      uW: { value: 0.03 },
+      uP: { value: 0 },
+      uTime: U.uTime,
+      tF: fxTex.flow,
+      cA: { value: new V3(1, 0.86, 0.6) },
+      cB: { value: new V3(1, 0.36, 0.06) },
     }),
   );
   setStage(beam, 7, true);

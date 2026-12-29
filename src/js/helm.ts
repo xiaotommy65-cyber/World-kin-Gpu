@@ -4,8 +4,7 @@
    每一組離眼睛遠近不同，轉頭時落後的程度也不同，才有前後層次；準心與鎖定框要準，永遠不落後。
    數字都是真的：速度、離地高度、護盾、推進、星球完整度、目標距離。面罩的外殼與閉合的兩片甲在 cockpit.ts。 */
 import * as THREE from './three';
-import HELM_VERT from '../shaders/helm.vert';
-import HELM_FRAG from '../shaders/helm.frag';
+import { createHelmMat } from '../tsl/craft/helm';
 import { $, CALM, PI, TAU, V3, clamp, lerp, sstep } from './core';
 import { bus } from './bus';
 import { game } from './state';
@@ -136,21 +135,7 @@ export const helm = new (class {
     uVP: { value: new THREE.Matrix4() },
     uM: { value: [0, 1, 2].map(() => new THREE.Matrix3()) },
   };
-  mesh = new THREE.Mesh(
-    new THREE.BufferGeometry(),
-    new THREE.ShaderMaterial({
-      uniforms: this.u,
-      vertexShader: HELM_VERT,
-      fragmentShader: HELM_FRAG,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      blending: THREE.CustomBlending,
-      blendSrc: THREE.OneFactor,
-      blendDst: THREE.OneMinusSrcAlphaFactor,
-    }),
-  );
+  mesh = new THREE.Mesh(new THREE.BufferGeometry(), createHelmMat(this.u));
   init() {
     this.mesh.frustumCulled = false;
     this.sc.add(this.mesh);

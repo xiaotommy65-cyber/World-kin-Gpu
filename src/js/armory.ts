@@ -20,6 +20,7 @@ import {
   armoryTorus,
 } from './solid';
 import { lanceSpec } from './lance-model';
+import { createArmoryGlowMat, createArmorySolidMat, createArmoryThumbMat } from '../tsl/craft/armory';
 
 const armoryBox = (o: any, lo: any, hi: any) => {
   const P = o.P,
@@ -134,114 +135,7 @@ function armoryGrid(o: any) {
   return { t, g0: new THREE.Vector3(...g0), g1: new THREE.Vector3(ih / X, ih / Y, ih / Z), h };
 }
 
-/* ── 著色器 ── */
-const armoryVert = `attribute vec4 aK,aT;attribute vec3 aL;uniform mat4 uV2R;uniform vec4 uPal[AN],uPar[AN];
-varying vec3 vN,vT,vP,vG,vL,vE;varying vec4 vC,vR;
-void main(){int i=int(aK.x+.5);vC=uPal[i];vR=uPar[i];vE=vec3(aK.y/127.5-1.,aK.z/255.,aK.w);vec4 p=modelViewMatrix*vec4(position,1.);
- vP=p.xyz;vG=(uV2R*p).xyz;vN=normalMatrix*normal;vT=mat3(modelViewMatrix)*aT.xyz;vL=aL;gl_Position=projectionMatrix*p;}`;
-// 共用：雜訊與程序攝影棚（鏡頭座標系：左上柔光主燈、右側冷色輪廓燈、頂部長燈、下方暖色反光）
-const armoryLib = `precision highp float;precision highp sampler3D;
-varying vec3 vN,vT,vP,vG,vL,vE;varying vec4 vC,vR;uniform mat4 uV2R;uniform float uT,uGl;uniform vec3 uLp[2],uLc[2];
-const vec3 KD=vec3(-.545,.660,.517),RD=vec3(.905,.190,-.380);
-float h1(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
-float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec2 e=vec2(0.,1.);return mix(mix(mix(h1(i),h1(i+e.yxx),f.x),mix(h1(i+e.xyx),h1(i+e.yyx),f.x),f.y),mix(mix(h1(i+e.xxy),h1(i+e.yxy),f.x),mix(h1(i+e.xyy),h1(i+e.yyy),f.x),f.y),f.z);}
-float bx(vec3 d,vec3 z,vec3 x,vec2 s,float r){float w=dot(d,z);x=normalize(x-z*dot(x,z));vec2 p=abs(vec2(dot(d,x),dot(d,cross(z,x))))/max(w,.06),e=vec2(.035+r*1.25);vec2 a=1.-smoothstep(s-e,s+e,p);return a.x*a.y*smoothstep(0.,.25,w);}
-vec3 env(vec3 d,float r,float sh){float y=d.y;
- vec3 c=mix(vec3(.050,.034,.024),vec3(.040,.056,.066),smoothstep(-.55,.25,y))+vec3(.050,.062,.070)*smoothstep(.1,1.,y);
- c+=vec3(1.,.955,.88)*3.1*sh*bx(d,KD,vec3(1.,.25,0.),vec2(.62,.40),r);
- c+=vec3(.90,.97,1.)*1.0*bx(d,normalize(vec3(.12,.96,-.24)),vec3(1.,0.,0.),vec2(1.5,.16),r);
- c+=vec3(.42,.74,1.)*2.7*bx(d,normalize(RD),vec3(0.,1.,0.),vec2(1.15,.20),r);
- c+=vec3(.55,.80,1.)*.9*bx(d,normalize(vec3(-.88,.05,-.47)),vec3(0.,1.,0.),vec2(.9,.12),r);
- c+=vec3(1.,.47,.17)*.6*bx(d,normalize(vec3(.25,-.90,.36)),vec3(1.,0.,0.),vec2(1.1,.35),r);
- c+=vec3(.80,.90,1.)*.36*bx(d,normalize(vec3(.42,.10,.90)),vec3(1.,0.,0.),vec2(.30,.55),r);
- return c;}
-`;
-const armoryFrag =
-  armoryLib +
-  `uniform sampler3D uGrid;uniform vec3 uG0,uG1;uniform float uH;uniform vec4 uFr;
-vec2 gd(vec3 p){return texture(uGrid,(p-uG0)*uG1).rg;}
-float lob(float x,float a){float d=x*x*(a*a-1.)+1.;return a*a/max(3.1416*d*d,1e-5);}
-// 岩面高度：碎粒＋兩種尺度的撞擊坑
-float pit(vec3 p){vec3 i=floor(p-.5),f=p-i;float m=1.;for(int x=0;x<2;x++)for(int y=0;y<2;y++)for(int z=0;z<2;z++){vec3 o=vec3(x,y,z),q=i+o;float s=h1(q+7.);if(s<.45)continue;vec3 c=o+.5+.36*(vec3(h1(q),h1(q+3.),h1(q+5.))*2.-1.);float d=length(f-c)/(.20+.26*(s-.45)/.55);if(d<1.35)m=min(m,d<1.?.25+.95*d*d:1.20-.57*(d-1.));}return m;}
-float rk(vec3 p){vec3 q=p+.03*(vec3(vn(p*9.),vn(p*9.+5.),vn(p*9.+11.))-.5);return .52*pit(q*6.5)+.24*pit(q*15.+4.)+.17*vn(p*30.)+.10*vn(p*75.);}
-vec3 blue(float t){t=clamp(t,0.,1.);vec3 a=vec3(1.,.86,.66),b=vec3(1.,.66,.26),c=vec3(.70,.32,.52),d=vec3(.26,.40,.95),e=vec3(.55,.78,.92);
- return t<.25?mix(a,b,t*4.):t<.5?mix(b,c,t*4.-1.):t<.75?mix(c,d,t*4.-2.):mix(d,e,t*4.-3.);}
-// 邊緣磨損：低頻遮罩決定哪一段被磨，高頻決定破口；邊緣窄於一像素時改用平均值
-float wear(float E,float fe,vec3 q,float n1,float n2){float g=smoothstep(.50,.78,vn(q*4.3+11.))*.75+smoothstep(.62,.80,n1)*.35;return mix(smoothstep(0.,.18,E*.9-1.02+g*.72+(n2-.5)*.55),g*.30*step(.3,E),smoothstep(.35,1.,fe))*step(.05,E);}
-void main(){vec3 N=normalize(vN),V=normalize(-vP);vec3 T=vT-N*dot(vT,N);T/=max(length(T),1e-4);vec3 B=cross(N,T);
- vec3 al=vC.rgb,em=vec3(0.),q=vL+vE.y*23.;float me=vC.a,ro=vR.x,E=vE.x,w=vE.z,an=0.,cav=1.,sp=1.;int pt=int(vR.y+.5);vec2 bp=vec2(0.),fw=fwidth(vL.xy);
- vec3 Ng=normalize(mat3(uV2R)*N),Lg=normalize(mat3(uV2R)*KD);
- float n1=vn(q*9.),n2=vn(q*42.),n3=vn(vec3(q.x*7.,q.y*130.,q.z*9.));
- float a1=gd(vG+Ng*uH*2.2).g*.5,a2=gd(vG+Ng*uH*5.).g*.5,ao=exp(-max(a1-.10,0.)*4.2-max(a2-.03,0.)*4.2);
- float tr=0.;vec3 s0=vG+Ng*uH*1.9;for(int i=0;i<10;i++)tr+=gd(s0+Lg*uH*(.8+float(i)*1.45)).r;float sh=exp(-max(tr-.12,0.)*2.6);
- cav=1.-.55*max(-E,0.);
- if(pt==1){ // 烤漆：面板色差、分割線、邊緣掉漆露出底金屬、縫隙積垢
-  al*=.92+.16*n1;float ln=0.;
-  if(w>.5){vec2 g=vL.xy*vec2(.8,1.)*w+vE.y*5.;vec2 id=floor(g),f=fract(g),a=fw*w,lw=vec2(.016)+a*.9;float z=vE.y*31.;
-   vec4 on=step(.46,vec4(h1(vec3(id,z)),h1(vec3(id+vec2(1.,0.),z)),h1(vec3(id,z+9.)),h1(vec3(id+vec2(0.,1.),z+9.))));vec4 d=vec4(smoothstep(vec2(0.),lw,f),smoothstep(vec2(0.),lw,1.-f));
-   ln=max(max((1.-d.x)*on.x,(1.-d.z)*on.y),max((1.-d.y)*on.z,(1.-d.w)*on.w));float hh=h1(vec3(id,z+4.));vec2 k=abs(f-.5);
-   if(hh>.80){float m=max(k.x*1.25,k.y);ln=max(ln,1.-smoothstep(0.,lw.x*1.1,abs(m-.27)));al*=1.-.10*step(m,.27);}
-   ln*=clamp(.06/max(max(a.x,a.y),.001),0.,1.);al*=1.+(hh-.5)*.10;}
-  float ch=wear(E,fwidth(vE.x),q,n1,n2);
-  float gr=clamp((1.-ao)*1.15-.15+(n1-.5)*.5,0.,1.)*.55+max(-E,0.)*.35;al=mix(al,al*vec3(.36,.31,.26),gr);
-  al*=1.-.62*ln;al=mix(al,vec3(.40,.395,.385),ch);me=ch*.45;ro=clamp(ro+(n1-.5)*.16+(n3-.5)*.10+gr*.25,.12,.95);ro=mix(ro,.33,ch);cav*=1.-.5*ln;}
- else if(pt==2||pt==3||pt==11){ // 金屬：車削同心紋、滾花、熱變色
-  float k=170.,x=q.x*k,fa=1.-smoothstep(.25,.8,fw.x*k);float l=(h1(vec3(floor(x),7.,1.))-.5)*fa;ro=clamp(ro+l*.14+(n1-.5)*.18+(n2-.5)*.07,.08,.9);bp.x+=l*.05;al*=1.+l*.10+(n1-.5)*.14;an=.55;
-  if(pt==3){vec2 g=vec2(vL.x+vL.y,vL.x-vL.y)*62.;float f=1.-smoothstep(.2,.6,max(fw.x,fw.y)*62.);vec2 t=abs(fract(g)-.5)*2.;bp+=vec2(sign(fract(g.x)-.5)+sign(fract(g.y)-.5),sign(fract(g.x)-.5)-sign(fract(g.y)-.5))*.30*f;cav*=mix(.75,1.-.55*max(t.x,t.y)*max(t.x,t.y),f);an=0.;}
-  if(pt==11){float t=w>.5?vL.x*w*.1:vL.z;al*=blue(w>.5?1.05-t:clamp(.50-vG.x*2.1,0.,1.)*.85+t*.18+(n1-.5)*.22)*1.35;}
-  al=mix(al,vec3(.72,.71,.69)*max(al.g,.35)*1.35,smoothstep(.55,1.,E+(n2-.5)*.5)*.55);ro=mix(ro,.22,smoothstep(.5,1.,E)*.5);
-  float gr=clamp((1.-ao)*1.1-.1+(n1-.5)*.4,0.,1.)*.6+max(-E,0.)*.3;al*=1.-.62*gr;ro=min(ro+gr*.25,.95);}
- else if(pt==4){vec2 g=vec2(vL.x*85.+vL.y*85.,vL.x*85.-vL.y*85.);float f=1.-smoothstep(.2,.7,max(fw.x,fw.y)*85.);bp+=vec2(cos(g.x*3.1416)+cos(g.y*3.1416),cos(g.x*3.1416)-cos(g.y*3.1416))*.22*f;al*=1.+1.6*f*step(.5,fract((g.x+g.y)*.25));}
- else if(pt==5){ // 岩石：多尺度起伏、礦脈、殘溫裂縫
-  vec2 e=vec2(.007,0.);float h0=rk(vG);vec3 g=vec3(rk(vG+e.xyy),rk(vG+e.yxy),rk(vG+e.yyx))-h0;g/=e.x;g-=Ng*dot(g,Ng);vec3 Nr=normalize(Ng-g*.050);N=normalize(transpose(mat3(uV2R))*Nr);Ng=Nr;
-  float a=vn(vG*3.4),b=vn(vG*11.+3.),c=vn(vG*90.);al=mix(vec3(.120,.106,.097),vec3(.255,.225,.195),smoothstep(.25,.80,a*.6+b*.4));al=mix(al,vec3(.30,.155,.075),smoothstep(.60,.82,vn(vG*4.+9.))*.45);
-  al*=(.62+.55*h0)*(.86+.28*c);al=mix(al,vec3(.36,.335,.30),smoothstep(.72,.98,h0)*.35);ro=.9;cav*=clamp(.30+h0*1.05,0.,1.1);
-  vec3 cq=vG+.10*vec3(vn(vG*7.),vn(vG*7.+4.),vn(vG*7.+8.));float r=abs(vn(cq*2.5+31.)-.5)+abs(b-.5)*.05,k=1.-smoothstep(.002,.020,r);k*=smoothstep(.40,.58,vn(vG*2.6+21.));em=mix(vec3(1.,.11,.010),vec3(1.,.42,.08),k)*k*k*2.4*(.75+.25*sin(uT*1.3+a*9.));al*=1.-.75*(1.-smoothstep(.010,.055,r));}
- else if(pt==7){float f=fract((vL.x+vL.y)*w+.25),a=max(fw.x+fw.y,.0001)*w,s=smoothstep(.5-a,.5+a,f)-smoothstep(1.-a,1.+a,f)+1.-smoothstep(-a,a,f);al=mix(al,vec3(.022,.024,.026),clamp(s,0.,1.));al*=.9+.2*n1;float ch=max(wear(E,fwidth(vE.x),q,n1,n2),smoothstep(.70,.78,n1*.7+n2*.3));al=mix(al,vec3(.38),ch);me=ch*.45;ro=mix(ro+(n1-.5)*.2,.35,ch);}
- else if(pt==8){float f=max(dot(N,V),0.);em=mix(al,al*.7+.3,f*f*f*.42)*vR.z*uGl*(.80+.28*vn(vec3(vL.xy*14.,uT*1.7)))*(.55+.45*f);al=vec3(.02);}
- else if(pt==9){float k=w>.5?w:62.,x=(vE.z>99.?vL.y:vL.x)*(vE.z>99.?k*.5:k),fa=1.-smoothstep(.22,.7,(vE.z>99.?fw.y:fw.x)*(vE.z>99.?k*.5:k)),f=fract(x)*2.-1.;if(vE.z>99.)bp.y+=f*.75*fa;else bp.x+=f*.75*fa;cav*=mix(.72,1.-.75*f*f*f*f,fa);al*=.86+.28*mix(.5,h1(vec3(floor(x),2.,3.)),fa);ro+=.08*(n1-.5);an=.35;}
- else if(pt==10){ // 鏡片：深色玻璃、同心鍍膜、內部餘光
-  float r=vL.z,nv=clamp(dot(N,V),0.,1.);em=al*vR.z*uGl*(.10+1.5*pow(max(1.-r,0.),1.6)+.55*smoothstep(.035,.0,abs(r-.62))+.30*smoothstep(.02,.0,abs(r-.82)))*(.35+.65*nv);sp=1.6+2.*pow(1.-nv,3.);al=mix(vec3(.018,.010,.022),vec3(.05,.02,.06),nv);}
- else if(pt==12){ // 冰晶：假折射＋內部裂紋＋背光
-  float nv=clamp(dot(N,V),0.,1.);vec3 R2=refract(-V,N,.74);float to=.35+1.15*h1(floor(Ng*6.+3.5)),k=vn(vG*vec3(7.,15.,15.)+R2*1.6),c=pow(max(1.-abs(vn(vG*vec3(6.,13.,13.)+R2*2.4+5.)-.5)*2.,0.),14.);vec3 b=env(normalize(R2+vec3(0.,.25,0.)),.06,1.);
-  em=mix(vec3(.010,.085,.24),vec3(.07,.44,.80),k*k*1.4)*to*.85*uGl+vec3(.25,.72,1.)*b*.42*to+vec3(.5,.9,1.)*(.38*c*to+.40*pow(1.-nv,3.)+1.05*max(E,0.));al=vec3(.02,.05,.07);sp=2.2;}
- else {al*=.9+.2*n1;ro=clamp(ro+(n1-.5)*.2,.1,.95);}
- if(uFr.w>0.&&pt!=8&&pt!=12&&pt!=10){ // 結霜：離霜心越近越厚，朝上與邊緣先結
-  float f=1.-length((vG-uFr.xyz)*vec3(1.,.8,.8))/uFr.w;f=smoothstep(.16,.70,f+(vn(vG*11.)-.5)*.55+(vn(vG*37.)-.5)*.42+Ng.y*.16+max(E,0.)*.12);
-  al=mix(al,vec3(.40,.52,.60)*(.80+.35*n2),f*.80);me*=1.-f*.85;ro=mix(ro,.55,f);bp*=1.-.5*f;em+=vec3(.6,.9,1.)*f*step(.985,h1(floor(vG*150.)))*.35;}
- if(pt!=5)N=normalize(N-T*bp.y-B*bp.x+(vec3(n1,n2,vn(q*8.+5.))-.5)*.022);
- {vec3 dx=dFdx(vN),dy=dFdy(vN);float k=min((dot(dx,dx)+dot(dy,dy))*.55/max(dot(vN,vN),1e-6),.20);ro=sqrt(sqrt(clamp(ro*ro*ro*ro+k,0.,1.)));}
- float nv=clamp(dot(N,V),1e-3,1.);vec3 bn=N;if(an>0.){vec3 ax=cross(cross(T,V),T);bn=normalize(mix(N,ax/max(length(ax),1e-4),an*.55));}
- vec3 R=reflect(-V,bn),Rg=normalize(mat3(uV2R)*R);
- float ot=0.;for(int i=0;i<5;i++)ot+=gd(s0+Rg*uH*(1.6+float(i)*2.4)).g*.5;float so=exp(-max(ot-.10,0.)*2.6)*mix(1.,ao,.45);
- vec3 F0=mix(vec3(.045)*sp,al,me);float r2=ro*ro;vec4 c0=vec4(-1.,-.0275,-.572,.022)*ro+vec4(1.,.0425,1.04,-.04);float a4=min(c0.x*c0.x,exp2(-9.28*nv))*c0.x+c0.y;vec2 AB=vec2(-1.04,1.04)*a4+c0.zw;
- vec3 S=env(R,r2,mix(sh,1.,.12))*so*(F0*AB.x+AB.y*sp);
- vec3 D=vec3(1.,.955,.88)*1.12*max(dot(N,KD),0.)*sh+(vec3(.40,.66,.90)*.42*max(dot(N,normalize(RD))*.85+.15,0.)+mix(vec3(.11,.066,.04),vec3(.085,.110,.130),N.y*.5+.5)+vec3(.07,.08,.085)*max(N.z,0.))*ao;
- vec3 c=al*(1.-me)*D+S;
- for(int i=0;i<2;i++){vec3 l=uLp[i]-vG;float d2=dot(l,l),d=sqrt(d2);l/=max(d,1e-4);float nl=dot(Ng,l);vec3 h=normalize(l+normalize(mat3(uV2R)*V));
-  c+=uLc[i]*uGl/(d2*6.+.12)*(al*(1.-me)*max(nl*.8+.2,0.)+F0*lob(max(dot(Ng,h),0.),max(r2,.09))*max(nl,0.)*.55)*ao;}
- c=c*cav+em;if(!(c.r+c.g+c.b<1e4))c=vec3(0.);gl_FragColor=vec4(clamp(c,0.,40.),1.);}`;
-/* 能量材質（預乘 alpha）：模式寫在頂點 w：0 玻璃 1 光球 2 黑洞 3 切割刃 4 尾焰 5 電弧 6 光束 7 寒霧 */
-const armoryGlow =
-  armoryLib +
-  `
-vec4 hole(vec3 ro,vec3 rd){const float rs=.100;ro/=rs;const float RP=6.6;float b=dot(ro,rd),c=dot(ro,ro)-RP*RP,h=b*b-c;if(h<=0.)return vec4(0.);
- vec3 p=ro+rd*max(-b-sqrt(h),0.),v=rd,A=normalize(vec3(-.30,1.,.42)),X=normalize(cross(A,vec3(0.,0.,1.))),Y=cross(A,X);vec3 L=cross(p,v);float h2=dot(L,L),a=0.,mn=9.;vec3 col=vec3(0.);
- for(int i=0;i<64;i++){float r=length(p);mn=min(mn,r);if(r<1.){a=1.;break;}if(r>RP+.1)break;float dt=clamp(.16*(r-.75),.05,.42);v-=1.5*h2*p/(r*r*r*r*r)*dt;vec3 o=p;p+=v*dt;float s0=dot(o,A),s1=dot(p,A);
-  if(s0*s1<0.){vec3 x=mix(o,p,s0/(s0-s1));float d=length(x),k=smoothstep(2.1,2.7,d)*(1.-smoothstep(3.6,5.7,d));if(k>0.){float ph=atan(dot(x,Y),dot(x,X)),w=uT*5./pow(max(d,1.),1.5);
-    vec2 sw=vec2(cos(ph-w),sin(ph-w));float n=vn(vec3(sw*2.6,d*4.5))*.65+vn(vec3(sw*7.,d*13.))*.5;vec3 tg=normalize(cross(A,x));float dp=1.-.42*dot(tg,normalize(v));dp=dp*dp*dp;float hot=1.-smoothstep(2.1,4.4,d);
-    vec3 e=mix(vec3(1.,.26,.035),vec3(1.,.78,.48),hot)*(.30+1.35*hot*hot)*(.35+n)*dp;float t=k*clamp(.35+n*.55,0.,1.);col+=(1.-a)*min(e,vec3(2.3))*k;a+=(1.-a)*t*.8;}}}
- float ring=exp(-abs(mn-1.55)*16.)*step(1.,mn);col+=(1.-a)*vec3(1.,.72,.42)*ring*1.1;a=max(a,(1.-a)*ring*.5+a);return vec4(col*uGl,clamp(a,0.,1.));}
-void main(){vec3 N=normalize(vN),V=normalize(-vP);float f=clamp(abs(dot(N,V)),0.,1.);int m=int(vE.z+.5);vec3 C=vC.rgb,c=vec3(0.);float a=0.;
- if(m==0){vec3 R=reflect(-V,N);float F=.05+.95*pow(1.-f,4.);c=env(R,.02,1.)*F*1.25+C*.05*pow(1.-f,2.);a=clamp(F*.55+.03,0.,1.);}
- else if(m==1){float g=pow(max(f,0.),2.2);c=C*g*g*(.80+.35*vn(vG*14.+uT*1.5))*uGl;}
- else if(m==2){vec4 h=hole((uV2R*vec4(0.,0.,0.,1.)).xyz,normalize(mat3(uV2R)*vP));c=h.rgb;a=h.a;}
- else if(m==3){float t=vL.z,n=vn(vec3(vL.y*16.-uT*9.,t*9.,uT*2.)),n2=vn(vec3(vL.y*50.-uT*22.,t*4.,3.));t=clamp((1.-t)/.153,0.,1.);float ed=1.-smoothstep(0.,.09,abs(t-.08)),q=max(1.-t,0.);c=(mix(vec3(1.,.55,.22),C,.35)*ed*2.4+C*q*q*q*(.25+2.2*n*n2)*1.3)*uGl;}
- else if(m==4){float t=vL.z,n=vn(vec3(vL.y*18.,vL.x*14.-uT*16.,2.));c=mix(vec3(.85,.97,1.),C,smoothstep(0.,.45,t))*pow(max(1.-t,0.),2.)*(.4+n)*pow(max(f,0.),1.3)*2.6;}
- else if(m==5){float n=vn(vec3(vL.x*11.-uT*5.,vE.y*30.,uT*3.));c=mix(C,vec3(1.),.45*n)*smoothstep(.30,.75,n)*3.2*uGl*sin(clamp(vL.z,0.,1.)*3.1416);}
- else if(m==6){float t=vL.z;c=C*pow(max(f,0.),2.)*(.35+.65*t)*1.3*uGl*(.8+.3*vn(vec3(vL.x*20.-uT*9.,1.,1.)));}
- else{float n=vn(vG*7.-vec3(uT*.35,0.,0.))*.6+vn(vG*17.-vec3(uT*.6,0.,0.))*.4;c=C*pow(max(f,0.),2.5)*smoothstep(.35,.8,n)*.30;}
- if(!(c.r+c.g+c.b<1e4))c=vec3(0.);c=clamp(c,0.,40.);gl_FragColor=vec4(c,a);}`;
+/* ── 著色器已遷至 src/tsl/craft/armory.ts ── */
 
 /* ── 十二件武器 ──
    light：發光體位置與顏色（照亮周圍零件）；view：縮圖角度 [偏航,俯仰,側傾]；move：會動的圖層；
@@ -4315,17 +4209,8 @@ export const armory = {
       uLp: { value: [new V3(...l[0]), new V3(...l[2])] },
       uLc: { value: [new V3(...l[1]), new V3(...l[3])] },
     };
-    const d = { defines: { AN: armoryPal.length }, uniforms: u, vertexShader: armoryVert },
-      solid = new THREE.ShaderMaterial({ ...d, fragmentShader: armoryFrag }),
-      glow = new THREE.ShaderMaterial({
-        ...d,
-        fragmentShader: armoryGlow,
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.CustomBlending,
-        blendSrc: THREE.OneFactor,
-        blendDst: THREE.OneMinusSrcAlphaFactor,
-      });
+    const solid = createArmorySolidMat(u),
+      glow = createArmoryGlowMat(u);
     const parts: Record<string, any> = {};
     let R = 0,
       lo = [9, 9, 9],
@@ -4343,7 +4228,7 @@ export const armory = {
       b.setAttribute('normal', new A(o.N.slice(0, o.n * 3), 3));
       b.setAttribute('aL', new A(o.L.slice(0, o.n * 3), 3));
       b.setAttribute('aT', new A(o.T.slice(0, o.n * 4), 4, true));
-      b.setAttribute('aK', new A(o.K.slice(0, o.n * 4), 4));
+      b.setAttribute('aK', new A(Float32Array.from(o.K.subarray(0, o.n * 4)), 4));
       b.setIndex(new A(o.n > 65535 ? I.slice() : new Uint16Array(I), 1));
       tri += o.m / 3;
       const m = new THREE.Mesh(b, E ? glow : solid);
@@ -4407,22 +4292,10 @@ export const armory = {
         hold = new THREE.Group(),
         cam = new THREE.PerspectiveCamera(24, 1, 0.1, 20),
         qs = new THREE.Scene(),
-        qg = new THREE.BufferGeometry();
+        qg = new THREE.PlaneGeometry(2, 2);
       scene.add(hold);
       cam.position.z = 5.2;
-      qg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
-      const mat = new THREE.ShaderMaterial({
-        depthTest: false,
-        depthWrite: false,
-        uniforms: { t: { value: null }, uN: { value: 1 }, uP: { value: 1 } },
-        vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
-        fragmentShader: `precision highp float;uniform sampler2D t;uniform float uP;uniform int uN;
-     vec3 ac(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
-     void main(){ivec2 o=ivec2(gl_FragCoord.xy)*uN;vec2 uv=gl_FragCoord.xy/uP;vec3 b=vec3(0.);float L=log2(float(uN));
-      for(int i=0;i<16;i++){float a=float(i)*2.4,q=sqrt((float(i)+.5)/16.);vec2 e=vec2(cos(a),sin(a))*q;vec3 s=max(textureLod(t,uv+e*.040,L+1.).rgb-.80,0.);vec3 w=max(textureLod(t,uv+e*.15,log2(uP*float(uN))-5.).rgb-.75,0.);b+=min(s,vec3(5.))*.050+min(w,vec3(4.))*.075;}
-      vec4 c=vec4(0.);for(int y=0;y<uN;y++)for(int x=0;x<uN;x++){vec4 s=texelFetch(t,o+ivec2(x,y),0);c+=vec4(min(s.rgb,vec3(5.)),clamp(s.a,0.,1.));}
-      c/=float(uN*uN);c.rgb=ac((c.rgb+b*mix(1.,.22,c.a))*1.18);c.a=clamp(max(c.a,max(c.r,max(c.g,c.b))),0.,1.);c.rgb=pow(max(c.rgb/max(c.a,1e-3),vec3(0.)),vec3(1./2.2));gl_FragColor=vec4(clamp(c.rgb,0.,1.),c.a);}`,
-      });
+      const mat = createArmoryThumbMat({ t: { value: null }, uN: { value: 1 }, uP: { value: 1 } });
       const m = new THREE.Mesh(qg, mat);
       m.frustumCulled = false;
       qs.add(m);
@@ -4450,6 +4323,7 @@ export const armory = {
     root.position.set(-d.c[0] * d.s, -d.c[1] * d.s, -d.c[2] * d.s).applyQuaternion(root.quaternion);
     st.scene.updateMatrixWorld(true);
     const cam = st.cam;
+    cam.coordinateSystem = r.coordinateSystem;
     cam.updateMatrixWorld(true);
     cam.updateProjectionMatrix();
     {

@@ -15,6 +15,7 @@ import { cockpit } from './cockpit';
 import { rack } from './rack';
 import { lance } from './lance';
 import { lanceSpec } from './lance-model';
+import { createShipMat, createShipShadowMat } from '../tsl/craft/ship';
 
 // 零件 n 在展開程度 o 時的矩陣（武器庫座標，槍尖朝 +X）
 export const pikePose = (() => {
@@ -94,6 +95,7 @@ export const pike = {
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
     g.setAttribute('aB', new THREE.Float32BufferAttribute(B, 1));
     g.setAttribute('aM', new THREE.Float32BufferAttribute(M, 1));
+    g.setAttribute('aO', new THREE.Float32BufferAttribute(new Float32Array(B.length), 1));
     facet.set(g, out);
     // 手上的、第一人稱的
     this.M = this.bones();
@@ -115,17 +117,11 @@ export const pike = {
   },
   mesh(like: any, u: any) {
     const a = like.material,
-      m = new THREE.Mesh(
-        this.build(),
-        new THREE.ShaderMaterial({
-          uniforms: { ...a.uniforms, uPl: { value: new THREE.Vector2() }, ...u },
-          defines: { PIKE: 1 },
-          side: a.side,
-          transparent: a.transparent,
-          vertexShader: a.vertexShader,
-          fragmentShader: a.fragmentShader,
-        }),
-      );
+      merged = { ...a.uniforms, uPl: { value: new THREE.Vector2() }, ...u },
+      mat = a._wkShadow
+        ? createShipShadowMat(merged)
+        : createShipMat(merged, { ...(a._wkShipOpts || {}), pike: true, transparent: a.transparent }),
+      m = new THREE.Mesh(this.build(), mat);
     m.frustumCulled = false;
     m.renderOrder = like.renderOrder;
     return m;

@@ -14,7 +14,7 @@ import { foes } from './foes';
 import { fort } from './fort';
 import { decode, type Solid } from './wkm';
 import { MODELS, PAINTS, SLOTS, type ModelDef, type Skin, type SlotName } from '../data/models';
-import SHIP_FRAG from '../shaders/ship.frag';
+import { createShipMat } from '../tsl/craft/ship';
 import FOE_FRAG from '../shaders/foe.frag';
 import PROP_VERT from '../shaders/prop.vert';
 
@@ -89,22 +89,26 @@ const put = (g: THREE.BufferGeometry, a: Attrs, index: Uint32Array | null, drop:
   g.setIndex(index && new THREE.BufferAttribute(index, 1));
 };
 /* 帶自己顏色的模型要多讀顏色與貼圖，另外編一支；沒帶的直接用原本的材質 */
-const own = (m: ShaderMat, M: Model): ShaderMat =>
-  M.solid.rgba
-    ? Object.assign(
-        new THREE.ShaderMaterial({
-          defines: { OWN: '' },
-          uniforms: { ...m.uniforms, tMap: { value: M.tex } },
-          side: m.side,
-          transparent: m.transparent,
-          vertexShader: m.vertexShader.replace(
-            'void main(){',
-            'attribute vec4 aC;varying vec4 vC;varying vec2 vUv;void main(){vC=aC;vUv=uv;',
-          ),
-          fragmentShader: m.fragmentShader,
-        }),
-      )
-    : m;
+const own = (m: ShaderMat, M: Model): ShaderMat => {
+  if (!M.solid.rgba) return m;
+  const u = { ...m.uniforms, tMap: { value: M.tex } };
+  if ((m as any)._wkShipOpts) {
+    return createShipMat(u, { ...(m as any)._wkShipOpts, own: true, transparent: m.transparent });
+  }
+  return Object.assign(
+    new THREE.ShaderMaterial({
+      defines: { OWN: '' },
+      uniforms: u,
+      side: m.side,
+      transparent: m.transparent,
+      vertexShader: m.vertexShader.replace(
+        'void main(){',
+        'attribute vec4 aC;varying vec4 vC;varying vec2 vUv;void main(){vC=aC;vUv=uv;',
+      ),
+      fragmentShader: m.fragmentShader,
+    }),
+  );
+};
 // 先在背景把著色器編好
 const compile = async (o: Obj3) => {
   const rt = renderer.getRenderTarget();
@@ -171,9 +175,9 @@ const hosts: Record<SlotName, Host> = {
         out.set(b.array.subarray(from * W), n * W);
         a[k] = new THREE.BufferAttribute(out, W);
       }
-      const ao = new Uint8Array(n + rest).fill(255, 0, n);
-      ao.set(was.aO.array.subarray(from) as Uint8Array, n);
-      a.aO = new THREE.BufferAttribute(ao, 1, true);
+      const ao = new Float32Array(n + rest).fill(1, 0, n);
+      ao.set(was.aO.array.subarray(from) as Float32Array, n);
+      a.aO = new THREE.Float32BufferAttribute(ao, 1);
       if (s.rgba) {
         const C = new Uint8Array((n + rest) * 4),
           V = new Float32Array((n + rest) * 2);
@@ -229,23 +233,25 @@ const hosts: Record<SlotName, Host> = {
 /* ── 擺進太空 ── */
 const propMat = (skin: Skin, d: ModelDef) => {
   const base = (skin === 'ship' ? ship.hull : foes.jet).material as ShaderMat;
+  const u = {
+    ...base.uniforms,
+    uShOn: { value: 0 }, // 那張影子貼圖只有玩家的機體
+    ...(skin === 'ship'
+      ? {
+          uCh: { value: 0 },
+          uTh: { value: 0.5 },
+          uTipC: { value: new V3() },
+          uFk: { value: new THREE.Vector2(1, 1) },
+        }
+      : { uLiv: { value: d.livery || 0 } }),
+  };
+  if (skin === 'ship') return createShipMat(u, { propVert: true, transparent: true });
   return new THREE.ShaderMaterial({
-    uniforms: {
-      ...base.uniforms,
-      uShOn: { value: 0 }, // 那張影子貼圖只有玩家的機體
-      ...(skin === 'ship'
-        ? {
-            uCh: { value: 0 },
-            uTh: { value: 0.5 },
-            uTipC: { value: new V3() },
-            uFk: { value: new THREE.Vector2(1, 1) },
-          }
-        : { uLiv: { value: d.livery || 0 } }),
-    },
+    uniforms: u,
     side: THREE.DoubleSide,
     transparent: true, // 和機體一樣排在大氣之後畫
     vertexShader: PROP_VERT,
-    fragmentShader: skin === 'ship' ? SHIP_FRAG : FOE_FRAG,
+    fragmentShader: FOE_FRAG,
   });
 };
 

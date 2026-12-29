@@ -6,7 +6,8 @@
 import { loft } from './facet';
 import { BONES } from './bones';
 import * as THREE from './three';
-import { TSL } from './tsl';
+import { createCockpitMaskMat, createCockpitMat } from '../tsl/craft/cockpit';
+import { createShipMat } from '../tsl/craft/ship';
 import { CALM, PI, TUNE, V3, clamp, lerp, sstep } from './core';
 import { game } from './state';
 import { spring, sprung } from './spring';
@@ -27,9 +28,6 @@ import { suit } from './suit';
 import { LENS } from './grips';
 import { LOW, TALL, ui } from './ui';
 import { clock } from './loop';
-import COCKPIT_FRAG from '../shaders/cockpit.frag';
-
-const COCKPIT_F = COCKPIT_FRAG;
 export const cockpit = new (class {
   declare scene: any;
   declare cam: any;
@@ -88,27 +86,11 @@ export const cockpit = new (class {
       t2: { value: this.face(2) },
       uV: { value: [1, 1, 1] }, // 三個錶的讀數
     };
-    const vert = `attribute float aM,aP;attribute vec2 aQ;uniform mat4 uPm[6];varying float vM;varying vec2 vQ;varying vec3 vO,vV;invariant gl_Position;void main(){vM=aM;vQ=aQ;vO=position;vec4 p=modelViewMatrix*(uPm[int(aP+.5)]*vec4(position,1.));vV=p.xyz;gl_Position=projectionMatrix*p;}`;
-    this.mat = new THREE.ShaderMaterial({
-      uniforms: this.u,
-      side: THREE.DoubleSide,
-      transparent: true, // 只有頭盔最裡面那一圈是半透明的
-      vertexShader: vert,
-      fragmentShader: COCKPIT_F,
-    });
+    this.mat = createCockpitMat(this.u);
     // 同一個形狀，只寫深度（以 TSL depthNode = 0.0 壓在最前面，取代原生 gl.depthRange）
-    const maskMat = new THREE.NodeMaterial() as any;
-    maskMat.side = THREE.DoubleSide;
-    maskMat.colorWrite = false;
-    maskMat.depthTest = false;
-    maskMat.depthWrite = true;
-    maskMat.depthNode = TSL.float(0.0);
-    maskMat.fragmentNode = TSL.vec4(0, 0, 0, 0);
-    maskMat.uniforms = this.u;
-    this.mask = new THREE.Mesh(new THREE.BufferGeometry(), maskMat);
+    this.mask = new THREE.Mesh(new THREE.BufferGeometry(), createCockpitMaskMat(this.u));
     this.mask.frustumCulled = this.mask.matrixAutoUpdate = false;
     // 機體：同一份頂點與骨頭，陽光改用鏡頭座標；看不到的骨頭收到裁切範圍外
-    const src = ship.hull.material;
     this.bu = {
       ...S,
       uTipC: { value: new V3() }, // 座艙的座標不同，槍尖的光只用 uCh 表現
@@ -120,19 +102,7 @@ export const cockpit = new (class {
     };
     this.body = new THREE.Mesh(
       ship.hull.geometry,
-      new THREE.ShaderMaterial({
-        uniforms: this.bu,
-        defines: { NEAR: 1 }, // 手臂離眼睛很近，多畫兩層細節（ship.frag）
-        side: THREE.DoubleSide,
-        fragmentShader: src.fragmentShader,
-        vertexShader: src.vertexShader
-          .replace(
-            'void main(){',
-            `uniform float uKeep[${BONES}];uniform mat4 uProj;void main(){if(uKeep[int(aB+.5)]<.5){gl_Position=vec4(2.,2.,2.,1.);return;}`,
-          )
-          .replace('vW=w.xyz-cameraPosition', 'vW=w.xyz')
-          .replace('projectionMatrix*viewMatrix*w', 'uProj*w'),
-      }),
+      createShipMat(this.bu, { near: true, cockpitBody: true }),
     );
     this.body.frustumCulled = false;
     this.body.matrixAutoUpdate = false;
@@ -529,6 +499,7 @@ export const cockpit = new (class {
     this.rig.add(f);
     this.mask.geometry = g;
     this.cam.aspect = asp;
+    this.cam.coordinateSystem = (renderer as any).coordinateSystem;
     if (lf) this.cam.setViewOffset(innerWidth, innerHeight, 0, ui.lift, innerWidth, innerHeight);
     else this.cam.clearViewOffset();
     this.cam.updateProjectionMatrix();

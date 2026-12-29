@@ -3,7 +3,8 @@ import * as THREE from './three';
 import * as TSL from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { $, CALM, GFX, PI, Q, TUNE, V3, typeOf } from './core';
-import { aaa, aaaU } from './aaa';
+import { aaa, aaaCfg, aaaU } from './aaa';
+import { RenderGraph, RenderPassContext } from './render-graph';
 import { HUBS } from './glsl';
 import { civOf, hubsOf } from '../sim/city';
 import { createBakeMat } from '../tsl/cosmos/bake';
@@ -133,6 +134,7 @@ export const _mq = new THREE.Quaternion(),
 export const post = new (class {
   declare rt: RT;
   declare rtD: RT;
+  declare graph: RenderGraph;
   declare aoRaw: RT;
   declare aoBlur: RT;
   declare raysRT: RT;
@@ -152,6 +154,7 @@ export const post = new (class {
   declare currVP: M4;
   declare invCurrVP: M4;
   declare reprojM: M4;
+  declare passCtx: RenderPassContext;
   declare full: RT;
   declare pic: RT;
   declare mips: RT[];
@@ -299,6 +302,165 @@ export const post = new (class {
     this.pq = new THREE.Quaternion();
     this.m3 = new THREE.Matrix4();
     this.fresh = true;
+
+    this.passCtx = {
+      scene: null,
+      cam: null,
+      activeCam: null,
+      rd: 0,
+      width: 4,
+      height: 4,
+      rtD: this.rtD,
+      depthTexture: this.rtD.depthTexture,
+      colorRT: this.rtD,
+      compUniforms: postU,
+      overK: 0,
+      fresh: true,
+      currVP: this.currVP,
+      invCurrVP: this.invCurrVP,
+      prevVP: this.prevVP,
+      reprojM: this.reprojM,
+    };
+
+    // Phase 2A RenderGraph：分離主世界深度階段（pre_overlay，座艙 clearDepth 前）與覆蓋後階段（post_overlay）
+    this.graph = new RenderGraph()
+      .add({
+        name: 'godrays',
+        stage: 'pre_overlay',
+        enabled: () => aaaCfg.godrays,
+        resize: (w, h) => this.raysRT.setSize(Math.max(4, w >> 1), Math.max(4, h >> 1)),
+        off: ctx => {
+          ctx.compUniforms.uRaysOn.value = 0;
+        },
+        run: ctx => {
+          if (!this.godraysMat) {
+            this.godraysMat = createGodRaysMat(this.rtD.depthTexture, {
+              tScene: { value: this.rtD.texture },
+              uSunScr: { value: new THREE.Vector4(0.5, 0.5, 0, 0.52) },
+              uSunC: aaaU.uSunCol,
+              uAsp: ctx.compUniforms.uAsp,
+            });
+          }
+          const cam = ctx.cam;
+          const sunFar = _rayV.copy(SUN).multiplyScalar(120).add(cam.position);
+          const camFwd = _rayF.set(0, 0, -1).applyQuaternion(cam.quaternion);
+          const fwdDot = camFwd.dot(SUN);
+          sunFar.project(cam);
+          const sunU = sunFar.x * 0.5 + 0.5;
+          const sunV = 0.5 - sunFar.y * 0.5;
+          const rayVis = Math.max(0, Math.min(1, (fwdDot + 0.35) / 0.65)) * (1 - 0.55 * ctx.overK);
+          if (rayVis > 0.01) {
+            const sx = fwdDot > 0.05 ? Math.max(-0.5, Math.min(1.5, sunU)) : sunU < 0.5 ? 1.35 : -0.35;
+            const sy = fwdDot > 0.05 ? Math.max(-0.5, Math.min(1.5, sunV)) : 0.35;
+            this.godraysMat.uniforms.tScene.value = this.rtD.texture;
+            this.godraysMat.uniforms.uSunScr.value.set(sx, sy, rayVis, 0.48);
+            blit(this.godraysMat, this.raysRT);
+            ctx.compUniforms.tRays.value = this.raysRT.texture;
+            ctx.compUniforms.uRaysOn.value = 1;
+          } else {
+            ctx.compUniforms.uRaysOn.value = 0;
+          }
+        },
+      })
+      .add({
+        name: 'gtao',
+        stage: 'post_overlay',
+        enabled: () => aaaCfg.gtao,
+        resize: (w, h) => {
+          const hw = Math.max(4, w >> 1),
+            hh = Math.max(4, h >> 1);
+          this.aoRaw.setSize(hw, hh);
+          this.aoBlur.setSize(hw, hh);
+        },
+        off: ctx => {
+          ctx.compUniforms.uAOOn.value = 0;
+        },
+        run: ctx => {
+          if (!this.gtaoMat) {
+            this.gtaoMat = createGTAOMat(this.rtD.depthTexture, {
+              uPx: { value: new THREE.Vector2() },
+              uProj: { value: new THREE.Vector4() },
+              uStrength: { value: 1.55 },
+            });
+            this.gtaoBlurMat = createGTAOBlurMat({
+              tAO: { value: this.aoRaw.texture },
+              uPx: { value: new THREE.Vector2() },
+            });
+          }
+          const activeCam = ctx.activeCam;
+          const tanY = Math.tan(((activeCam.fov || 38) * PI) / 360);
+          const tanX = tanY * (activeCam.aspect || ctx.compUniforms.uAsp.value || 1);
+          this.gtaoMat.uniforms.uPx.value.set(1 / ctx.width, 1 / ctx.height);
+          this.gtaoMat.uniforms.uProj.value.set(tanX, tanY, activeCam.near || 0.05, activeCam.far || 300);
+          this.gtaoBlurMat.uniforms.uPx.value.set(1 / this.aoRaw.width, 1 / this.aoRaw.height);
+          blit(this.gtaoMat, this.aoRaw);
+          blit(this.gtaoBlurMat, this.aoBlur);
+          ctx.compUniforms.tAO.value = this.aoBlur.texture;
+          ctx.compUniforms.uAOOn.value = 1;
+        },
+      })
+      .add({
+        name: 'taa',
+        stage: 'post_overlay',
+        enabled: () => aaaCfg.taa,
+        resize: (w, h) => {
+          this.taaRT[0].setSize(w, h);
+          this.taaRT[1].setSize(w, h);
+        },
+        run: ctx => {
+          if (!this.taaMat) {
+            this.taaMat = createTAAMat(this.rtD.depthTexture, {
+              tCurr: { value: this.rtD.texture },
+              tPrev: { value: this.taaRT[0].texture },
+              uPx: { value: new THREE.Vector2() },
+              uReproj: { value: this.reprojM },
+              uBlend: { value: 0 },
+            });
+          }
+          const nextTaa = 1 - this.taaIdx;
+          this.taaMat.uniforms.tCurr.value = this.rtD.texture;
+          this.taaMat.uniforms.tPrev.value = this.taaRT[this.taaIdx].texture;
+          this.taaMat.uniforms.uPx.value.set(1 / ctx.width, 1 / ctx.height);
+          this.taaMat.uniforms.uBlend.value = ctx.fresh || ctx.overK > 0.05 ? 0 : 0.84;
+          blit(this.taaMat, this.taaRT[nextTaa]);
+          this.taaIdx = nextTaa;
+          ctx.colorRT = this.taaRT[this.taaIdx];
+        },
+      })
+      .add({
+        name: 'anamorphic',
+        stage: 'post_overlay',
+        enabled: () => aaaCfg.anamorphic,
+        resize: (w, h) => {
+          const qw = Math.max(4, w >> 2),
+            qh = Math.max(4, h >> 2);
+          this.ana1RT.setSize(qw, qh);
+          this.ana2RT.setSize(qw, qh);
+        },
+        off: ctx => {
+          ctx.compUniforms.uAnaOn.value = 0;
+        },
+        run: ctx => {
+          if (!this.ana1Mat) {
+            this.ana1Mat = createAnamorphicPass1Mat({
+              t: { value: ctx.colorRT.texture },
+              uPx: { value: new THREE.Vector2() },
+              uThresh: { value: 1.35 },
+            });
+            this.ana2Mat = createAnamorphicPass2Mat({
+              t: { value: this.ana1RT.texture },
+              uPx: { value: new THREE.Vector2() },
+            });
+          }
+          this.ana1Mat.uniforms.t.value = ctx.colorRT.texture;
+          this.ana1Mat.uniforms.uPx.value.set(1 / this.ana1RT.width, 1 / this.ana1RT.height);
+          this.ana2Mat.uniforms.uPx.value.set(1 / this.ana2RT.width, 1 / this.ana2RT.height);
+          blit(this.ana1Mat, this.ana1RT);
+          blit(this.ana2Mat, this.ana2RT);
+          ctx.compUniforms.tAna.value = this.ana2RT.texture;
+          ctx.compUniforms.uAnaOn.value = 1;
+        },
+      });
   }
 
   motion(cam: any, rd: number, rush: number) {
@@ -324,18 +486,8 @@ export const post = new (class {
     this.upx.uniforms.uSz.value.set(w, h);
     this.rt.setSize(w, h);
     this.rtD.setSize(w, h);
-    this.taaRT[0].setSize(w, h);
-    this.taaRT[1].setSize(w, h);
     this.cmpRT.setSize(w, h);
-    const hw = Math.max(4, w >> 1),
-      hh = Math.max(4, h >> 1),
-      qw = Math.max(4, w >> 2),
-      qh = Math.max(4, h >> 2);
-    this.aoRaw.setSize(hw, hh);
-    this.aoBlur.setSize(hw, hh);
-    this.raysRT.setSize(hw, hh);
-    this.ana1RT.setSize(qw, qh);
-    this.ana2RT.setSize(qw, qh);
+    this.graph.resize(w, h);
     this.fresh = true;
     this.comp.uniforms.uAsp.value = w / h;
     this.comp.uniforms.uPx.value.set(1 / w, 1 / h);
@@ -352,9 +504,7 @@ export const post = new (class {
     if (doSplit) {
       aaaU.uAAA.value = 0;
       aaaU.uSplit.value = 0;
-      C.uAOOn.value = 0;
-      C.uRaysOn.value = 0;
-      C.uAnaOn.value = 0;
+      this.graph.disableAll(this.passCtx);
       renderer.setRenderTarget(this.rt);
       renderer.clear();
       if (this.over.k > 0) {
@@ -378,10 +528,10 @@ export const post = new (class {
     const target = useDepth ? this.rtD : this.rt;
     this.pic = target;
 
-    // A4 8 點 Halton 亞像素投影抖動（僅於 AAA 連續影格套用，繪完立刻還原避免干擾點選與 HUD）
+    // A4 8 點 Halton 亞像素投影抖動（僅於啟用 TAA 之連續影格套用，繪完立刻還原避免干擾點選與 HUD）
     const p8 = cam.projectionMatrix.elements[8],
       p9 = cam.projectionMatrix.elements[9];
-    const doJitter = useDepth && !this.fresh && this.over.k < 0.5;
+    const doJitter = useDepth && aaaCfg.taa && !this.fresh && this.over.k < 0.5;
     if (doJitter) {
       const [jx, jy] = HALTON_8[this.jitterIdx & 7];
       this.jitterIdx++;
@@ -389,12 +539,12 @@ export const post = new (class {
       cam.projectionMatrix.elements[9] = p9 + (jy * 2) / Math.max(4, target.height);
     }
 
+    // 1. 繪製主世界（若在座艙中先由 prep() 壓入座艙遮罩深度 0.0，確保主世界與空間場皆準確被座艙框遮蔽）
     renderer.setRenderTarget(target);
     renderer.clear();
     if (this.over.k > 0) {
       this.over.prep(cam);
       renderer.render(scene, cam);
-      this.over.draw();
     } else {
       renderer.render(scene, cam);
     }
@@ -404,108 +554,43 @@ export const post = new (class {
       cam.projectionMatrix.elements[9] = p9;
     }
 
+    // 準備 RenderGraph 共用幀上下文
+    this.currVP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    this.invCurrVP.copy(this.currVP).invert();
+    this.reprojM.multiplyMatrices(this.prevVP, this.invCurrVP);
+    const ctx = this.passCtx;
+    ctx.scene = scene;
+    ctx.cam = cam;
+    ctx.activeCam = this.over.k > 0.9 && (this.over as any).cam ? (this.over as any).cam : cam;
+    ctx.rd = rd;
+    ctx.width = target.width;
+    ctx.height = target.height;
+    ctx.colorRT = target;
+    ctx.overK = this.over.k;
+    ctx.fresh = this.fresh;
+
+    // 2. 主世界深度階段（pre_overlay）：於座艙 clearDepth() 前執行體積空間場與丁達爾光柱，避免深度被覆蓋
+    if (useDepth) {
+      this.graph.runStage('pre_overlay', ctx, true);
+    }
+
+    // 3. 疊繪第一人稱座艙與 46 骨機甲手臂（座艙內裝清深度蓋在主世界上，保持絕對銳利不被空間霧氣汙染）
+    if (this.over.k > 0) {
+      renderer.setRenderTarget(target);
+      this.over.draw();
+    }
+
     this.lens(cam);
 
-    // A2 半解析 GTAO + A3 體積丁達爾光柱 + A4 TAA 時間抗鋸齒與變形耀斑（WebGPU AAA 模式）
+    // 4. 覆蓋後階段（post_overlay）：GTAO、TAA、寬銀幕變形耀斑
     if (useDepth) {
-      if (!this.gtaoMat) {
-        this.gtaoMat = createGTAOMat(this.rtD.depthTexture, {
-          uPx: { value: new THREE.Vector2() },
-          uProj: { value: new THREE.Vector4() },
-          uStrength: { value: 1.55 },
-        });
-        this.gtaoBlurMat = createGTAOBlurMat({
-          tAO: { value: this.aoRaw.texture },
-          uPx: { value: new THREE.Vector2() },
-        });
-      }
-      const activeCam = this.over.k > 0.9 && (this.over as any).cam ? (this.over as any).cam : cam;
-      const tanY = Math.tan(((activeCam.fov || 38) * PI) / 360);
-      const tanX = tanY * (activeCam.aspect || C.uAsp.value || 1);
-      this.gtaoMat.uniforms.uPx.value.set(1 / target.width, 1 / target.height);
-      this.gtaoMat.uniforms.uProj.value.set(tanX, tanY, activeCam.near || 0.05, activeCam.far || 300);
-      this.gtaoBlurMat.uniforms.uPx.value.set(1 / this.aoRaw.width, 1 / this.aoRaw.height);
-      blit(this.gtaoMat, this.aoRaw);
-      blit(this.gtaoBlurMat, this.aoBlur);
-      C.tAO.value = this.aoBlur.texture;
-      C.uAOOn.value = 1;
-
-      // A4 TAA 時間抗鋸齒（深度重投影 + YCoCg 鄰域變異鉗制；首幀自動重置歷史）
-      if (!this.taaMat) {
-        this.taaMat = createTAAMat(this.rtD.depthTexture, {
-          tCurr: { value: this.rtD.texture },
-          tPrev: { value: this.taaRT[0].texture },
-          uPx: { value: new THREE.Vector2() },
-          uReproj: { value: this.reprojM },
-          uBlend: { value: 0 },
-        });
-      }
-      this.currVP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-      this.invCurrVP.copy(this.currVP).invert();
-      this.reprojM.multiplyMatrices(this.prevVP, this.invCurrVP);
-      const nextTaa = 1 - this.taaIdx;
-      this.taaMat.uniforms.tCurr.value = this.rtD.texture;
-      this.taaMat.uniforms.tPrev.value = this.taaRT[this.taaIdx].texture;
-      this.taaMat.uniforms.uPx.value.set(1 / target.width, 1 / target.height);
-      // 換幕首幀或座艙切換中重置歷史，穩定飛行／軌道時以 0.84 權重時間累積消除細邊閃爍
-      this.taaMat.uniforms.uBlend.value = this.fresh || this.over.k > 0.05 ? 0 : 0.84;
-      blit(this.taaMat, this.taaRT[nextTaa]);
-      this.taaIdx = nextTaa;
+      this.graph.runStage('post_overlay', ctx, true);
       this.prevVP.copy(this.currVP);
-      this.pic = this.taaRT[this.taaIdx];
-
-      // A3 半解析深度遮蔽體積丁達爾光柱（穿過行星環、行星暗邊與機甲輪廓）
-      if (!this.godraysMat) {
-        this.godraysMat = createGodRaysMat(this.rtD.depthTexture, {
-          tScene: { value: this.rtD.texture },
-          uSunScr: { value: new THREE.Vector4(0.5, 0.5, 0, 0.52) },
-          uSunC: { value: new V3(1, 0.96, 0.9) },
-          uAsp: C.uAsp,
-        });
-      }
-      const sunFar = _rayV.copy(SUN).multiplyScalar(120).add(cam.position);
-      const camFwd = _rayF.set(0, 0, -1).applyQuaternion(cam.quaternion);
-      const fwdDot = camFwd.dot(SUN);
-      sunFar.project(cam);
-      const sunU = sunFar.x * 0.5 + 0.5;
-      const sunV = 0.5 - sunFar.y * 0.5;
-      const rayVis = Math.max(0, Math.min(1, (fwdDot + 0.35) / 0.65)) * (1 - 0.55 * this.over.k);
-      if (rayVis > 0.01) {
-        const sx = fwdDot > 0.05 ? Math.max(-0.5, Math.min(1.5, sunU)) : sunU < 0.5 ? 1.35 : -0.35;
-        const sy = fwdDot > 0.05 ? Math.max(-0.5, Math.min(1.5, sunV)) : 0.35;
-        this.godraysMat.uniforms.tScene.value = this.pic.texture;
-        this.godraysMat.uniforms.uSunScr.value.set(sx, sy, rayVis, 0.48);
-        blit(this.godraysMat, this.raysRT);
-        C.tRays.value = this.raysRT.texture;
-        C.uRaysOn.value = 1;
-      } else {
-        C.uRaysOn.value = 0;
-      }
-
-      // A4 電影級水平變形耀斑（雙 Pass 四分之一解析度寬域水平拉伸）
-      if (!this.ana1Mat) {
-        this.ana1Mat = createAnamorphicPass1Mat({
-          t: { value: this.pic.texture },
-          uPx: { value: new THREE.Vector2() },
-          uThresh: { value: 1.35 },
-        });
-        this.ana2Mat = createAnamorphicPass2Mat({
-          t: { value: this.ana1RT.texture },
-          uPx: { value: new THREE.Vector2() },
-        });
-      }
-      this.ana1Mat.uniforms.t.value = this.pic.texture;
-      this.ana1Mat.uniforms.uPx.value.set(1 / this.ana1RT.width, 1 / this.ana1RT.height);
-      this.ana2Mat.uniforms.uPx.value.set(1 / this.ana2RT.width, 1 / this.ana2RT.height);
-      blit(this.ana1Mat, this.ana1RT);
-      blit(this.ana2Mat, this.ana2RT);
-      C.tAna.value = this.ana2RT.texture;
-      C.uAnaOn.value = 1;
+      this.pic = ctx.colorRT;
     } else {
-      C.uAOOn.value = 0;
-      C.uRaysOn.value = 0;
-      C.uAnaOn.value = 0;
+      this.graph.disableAll(ctx);
     }
+    this.graph.tickHUD(aaa.tier, aaa.isWebGPU);
 
     this.mark('光暈與調色');
     C.t.value = this.pic.texture;

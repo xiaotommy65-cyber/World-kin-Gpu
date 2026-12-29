@@ -101,6 +101,7 @@ import { tracks } from './tracks';
 import { wear } from './wear';
 import { gyro } from './gyro';
 import { aaa } from './aaa';
+import { gpuCompute } from './compute';
 import { spaceIBL } from './ibl';
 
 BOOT.to(0.62, '正在準備畫面…');
@@ -319,6 +320,7 @@ window.WORLDKILN = {
   LY,
   comp,
   neb: Sim.nebulaeNear,
+  compute: gpuCompute,
 }; // 除錯與自動驗證用
 requestAnimationFrame(t => {
   begin(t);

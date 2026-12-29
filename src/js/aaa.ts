@@ -1,8 +1,83 @@
-/* ───────────── AAA 次世代 WebGPU 渲染管線開關與共用 Uniforms ─────────────
-   WebGPU 後端預設啟用 AAA 管線（網址加 ?legacy=1 可即時切回 1:1 原版）；
-   WebGL2 降級後端預設維持 1:1 原版（確保舊裝置流暢與零迴歸，網址加 ?aaa=1 可強制測試）。 */
+/* ───────────── AAA 次世代 WebGPU 渲染管線開關、智慧裝置分級與共用 Uniforms（Phase 2 / 2A） ─────────────
+   - 桌機 WebGPU（high / ultra）：全開頂級光影與立體空間場（IBL + GTAO + TAA + 體積星雲 + 極光 + 丁達爾光柱 + 變形耀斑）
+   - 手機 WebGPU（mid）：智慧啟用高 CP 值視覺組（IBL + 輕量 6 步體積場 + 極光 + 相對論扭曲 + 變形光暈 + 電影調色，省去最吃頻寬的半解析 GTAO / GodRays 與全解析 TAA）
+   - 省電檔（low）或 WebGL2 降級後端：預設維持 1:1 原版零回歸
+   - 網址參數 ?aaa=1 / ?legacy=1 可強制覆蓋；?compare=1 或 \ 鍵即時分割對比 */
 import * as THREE from './three';
-import { Q } from './core';
+import { GFX, Q, QUALITY, V3 } from './core';
+
+export type AAATier = 'off' | 'mobile' | 'desktop' | 'ultra';
+
+export interface AAAConfig {
+  tier: AAATier;
+  ibl: boolean;
+  gtao: boolean;
+  taa: boolean;
+  godrays: boolean;
+  anamorphic: boolean;
+  volumetric: boolean;
+  volSteps: number;
+  aurora: boolean;
+  distort: boolean;
+  cityArt: boolean;
+}
+
+const TIER_PRESETS: Record<AAATier, AAAConfig> = {
+  off: {
+    tier: 'off',
+    ibl: false,
+    gtao: false,
+    taa: false,
+    godrays: false,
+    anamorphic: false,
+    volumetric: false,
+    volSteps: 0,
+    aurora: false,
+    distort: false,
+    cityArt: false,
+  },
+  mobile: {
+    tier: 'mobile',
+    ibl: true,
+    gtao: false,
+    taa: false,
+    godrays: false,
+    anamorphic: true,
+    volumetric: true,
+    volSteps: 6,
+    aurora: true,
+    distort: true,
+    cityArt: true,
+  },
+  desktop: {
+    tier: 'desktop',
+    ibl: true,
+    gtao: true,
+    taa: true,
+    godrays: true,
+    anamorphic: true,
+    volumetric: true,
+    volSteps: 12,
+    aurora: true,
+    distort: true,
+    cityArt: true,
+  },
+  ultra: {
+    tier: 'ultra',
+    ibl: true,
+    gtao: true,
+    taa: true,
+    godrays: true,
+    anamorphic: true,
+    volumetric: true,
+    volSteps: 14,
+    aurora: true,
+    distort: true,
+    cityArt: true,
+  },
+};
+
+export const aaaCfg: AAAConfig = { ...TIER_PRESETS.off };
 
 export const aaaU = {
   /** 1 = 啟用 AAA 次世代光影；0 = 1:1 原版（可於執行期即時切換，供前後對比與分割拉桿使用） */
@@ -13,11 +88,26 @@ export const aaaU = {
   uIBL: { value: 0 },
   /** 即時分割對比位置（0 = 關閉分割；0.01~0.99 = 左側原版 / 右側 AAA） */
   uSplit: { value: 0 },
+  /** 跨模組共用行星與宇宙即時環境參數（由 spaceIBL.update() 每幀同步，零循環依賴） */
+  uAtmCol: { value: new V3(0.32, 0.58, 1.0) },
+  uSunCol: { value: new V3(1.0, 0.96, 0.9) },
+  uCityCol: { value: new V3(1.0, 0.74, 0.42) },
+  /** (uAir, uCrit, uHot, hasCity) */
+  uPlanetP: { value: new THREE.Vector4(1, 0, 0, 0) },
+  /** 行星世界旋轉反矩陣（供體積星雲與極光對齊行星座標） */
+  uWorldInv: { value: new THREE.Matrix3() },
+  /** 連續場景時間（秒） */
+  uTime: { value: 0 },
 };
 
 const forceLegacy = Q.get('legacy') === '1';
 const forceAAA = Q.get('aaa') === '1';
 const initCompare = Q.get('compare') === '1';
+
+function applyTier(t: AAATier) {
+  Object.assign(aaaCfg, TIER_PRESETS[t]);
+  aaaU.uAAA.value = t === 'off' ? 0 : 1;
+}
 
 let splitEl: HTMLDivElement | null = null;
 function syncSplitUI() {
@@ -66,12 +156,21 @@ function syncSplitUI() {
 
 export const aaa = {
   u: aaaU,
+  cfg: aaaCfg,
   isWebGPU: false,
+  baseTier: 'off' as AAATier,
+  get tier(): AAATier {
+    return aaaCfg.tier;
+  },
   get on(): boolean {
     return aaaU.uAAA.value > 0.5;
   },
   set(on: boolean) {
-    aaaU.uAAA.value = on ? 1 : 0;
+    applyTier(on ? (this.baseTier === 'off' ? 'desktop' : this.baseTier) : 'off');
+    syncSplitUI();
+  },
+  setTier(t: AAATier) {
+    applyTier(t);
     syncSplitUI();
   },
   setSplit(x: number) {
@@ -83,9 +182,16 @@ export const aaa = {
   },
   init(renderer: any) {
     this.isWebGPU = !!renderer?.backend?.isWebGPUBackend;
-    const enable = forceLegacy ? false : forceAAA ? true : this.isWebGPU;
-    aaaU.uAAA.value = enable ? 1 : 0;
-    if (initCompare && enable) aaaU.uSplit.value = 0.5;
+    let tier: AAATier = 'off';
+    if (!forceLegacy && (forceAAA || this.isWebGPU)) {
+      if (GFX === QUALITY.ultra) tier = 'ultra';
+      else if (GFX === QUALITY.high || forceAAA) tier = 'desktop';
+      else if (GFX === QUALITY.mid) tier = 'mobile';
+      else tier = 'off';
+    }
+    this.baseTier = tier;
+    applyTier(tier);
+    if (initCompare && tier !== 'off') aaaU.uSplit.value = 0.5;
     syncSplitUI();
     addEventListener('keydown', e => {
       if (e.code === 'Backslash' && !e.repeat && this.on) this.toggleSplit();

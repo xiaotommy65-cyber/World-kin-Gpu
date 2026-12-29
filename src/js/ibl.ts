@@ -6,8 +6,9 @@ import * as THREE from './three';
 import { V3 } from './core';
 import { SUN, blit, post, renderer } from './render';
 import { U, ring, ringU, world } from './planet';
+import { city } from './city';
 import { lightU } from './space';
-import { aaa, aaaU } from './aaa';
+import { aaa, aaaCfg, aaaU } from './aaa';
 import { createSpaceIBLBakeMat } from '../tsl/craft/ibl';
 
 const invW = new THREE.Matrix3();
@@ -44,7 +45,18 @@ let mat: any = null;
 
 export const spaceIBL = {
   update() {
-    if (!aaa.on) {
+    // 同步共用宇宙／行星狀態給 RenderGraph 各空間場 Pass（零循環依賴）
+    qInv.copy(world.quaternion).invert();
+    m4.makeRotationFromQuaternion(qInv);
+    invW.setFromMatrix4(m4);
+    aaaU.uWorldInv.value.copy(invW);
+    aaaU.uAtmCol.value.copy(U.uAtm.value);
+    aaaU.uSunCol.value.copy(U.uSunC.value);
+    aaaU.uCityCol.value.copy(U.uCity.value);
+    aaaU.uPlanetP.value.set(U.uAir.value, U.uCrit.value, U.uHot.value, city.mesh.visible ? 1 : 0);
+    aaaU.uTime.value = U.uTime.value;
+
+    if (!aaa.on || !aaaCfg.ibl) {
       aaaU.uIBL.value = 0;
       return;
     }
@@ -62,10 +74,7 @@ export const spaceIBL = {
       aaaU.tIBL.value = rt.texture;
     }
 
-    // 同步行星自轉反矩陣與即時爆炸閃光
-    qInv.copy(world.quaternion).invert();
-    m4.makeRotationFromQuaternion(qInv);
-    invW.setFromMatrix4(m4);
+    // 同步行星環與即時爆炸閃光
     iblU.uRing.value = ring.visible ? ringU.uFade.value : 0;
     const fl = post.comp?.uniforms?.uFlash?.value;
     if (fl) iblU.uFlash.value.copy(fl);

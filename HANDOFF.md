@@ -9,7 +9,14 @@
 - **已完成（WebGPU 遷移＋AAA 寫實演化）**：
   - Phase 1（`v1-webgpu-1to1`）：完整遷移至 Three.js r188 `WebGPURenderer` + `RenderPipeline` + 純 TSL（`src/tsl/`），保留 WebGL2 自動降級（`?backend=webgl` / `?legacy=1`）。
   - Phase 2–2C（`v2-webgpu-aaa`、`v2b-spatial-art`、`v2c-satellite-terrain`）：動態 360° HDRI/IBL、GTAO、16-tap PCSS、7 步山影、立體積雲與丁達爾光柱、體積星雲與極光、CAS 銳化、FXAA＋保守時間穩定、滿解析度鎖定（`?res=1.25` 支援超採樣）、以及 WebGPU 4K 貼圖 13 層 `mipmapsAutoUpdate` 修復。
-  - Phase 2D Stage 1（進行中／`v2d1-fft-ocean-pbr`）：WebGPU Compute Shader 即時 `128×128` 2D Stockham FFT 物理海洋（`src/tsl/cosmos/ocean-fft.ts`、`src/js/ocean-fft.ts`）＋ 5 組 **Poly Haven CC0 1.0** 實拍掃描 PBR 多生態微材質陣列（`src/assets/pbr/`：`cliff_side`、`sand_01`、`dark_rock_02`、`snow_field_aerial`、`aerial_grass_rock`，總計 `0.67 MB`，WebGL2 零下載）。
+  - Phase 2D（`v2d1-fft-ocean-pbr`、`v2d2-clouds-ssr-tiered`、`v2d3-webgpu-compute-full`）：已補齊 **D1–D7 全套 WebGPU 紅利**與**分裝置效能／資產分級**（`off / mobile / desktop / ultra`）：
+    - **D1**：Compute `128×128` 2D Stockham FFT 物理海洋（`ocean-fft.ts`，8 層 Mipmap + Jacobian 蕾絲白沫 + 平滑 `nvSky` 掠射反光）。
+    - **D2/D4**：Poly Haven CC0 1.0 實拍掃描 PBR — 5 生態地形陣列（0.67 MB，僅 `desktop`/`ultra`）＋ `metal_plate` 微法線粗糙度（58 KB，`mobile`/`desktop`/`ultra`）＋ 0.085 雙層清漆 ＋ 半解析深度 **SSR**（`src/tsl/post/ssr.ts`）。
+    - **D3**：WebGPU Compute `Storage3DTexture` 3D Worley-Perlin 體積雲密場（`64³`/`96³`/`128³`，Beer-Powder 多散射＋3 步日照步進）。
+    - **D5**：GPU Compute 20 萬級物理轟炸火雨（`StorageBuffer`，`mobile 16K` / `desktop 98K` / `ultra 197K`，行星重力＋阻力＋彈跳，靜默 5.6 秒自動休眠）。
+    - **D6**：GPU Compute 零延遲熔岩熱擴散與彈坑餘輝覆蓋層（Ping-Pong `StorageTexture`，`256`/`512`，純視覺疊加不改動 CPU 確定性傷痕）。
+    - **D7**：GPU Compute 城市視錐與地平線剔除（`desktop`/`ultra` 整城駐留顯存零 CPU 切塊重傳）＋ Three.js r188 原生 `GPUTimer`（`?prof=1` 實顯 GPU 晶片毫秒數與 Compute 狀態列）。
+    - **延遲分塊（`late.ts`）**：`post-aaa`（13 KB）、`gpu-fx`（20 KB）、`pbr-pack`（2 KB）全數移出啟動包；WebGL2 與 `off` 檔零下載、零回歸。
 - 還沒開始、做法已想好：
   - **真實星色**：改 `sim/galaxy.ts` 的 `tint()`，星空、星圖、恆星說明都讀它；恆星種類與溫度不可變。
   - **開啟更快**：開場程式 1 MB 已超過門檻，可拆出用不到的部分；`await ui.worn`（介面材質圖）擋住進場，可量量看能不能晚點換。
@@ -28,8 +35,7 @@
 ## 下一步的候選（動手前先問）
 - 使用者說先不做：聯邦戰術艦、動態星區戰爭。
 - 武器變異的取得方式；太陽系當特別地點；航行日誌；夜面閃電。
-- **Phase 2D Stage 2**：D3 真 3D 光線步進體積雲層、D4 機甲／座艙實拍金屬清漆＋螢幕空間反射（SSR）。
-- **Phase 3**：WebXR 3-DOF 自由環顧駕駛艙（`mechRoot`/`cockpitGroup`/`cameraRig`、`VRButton`、陀螺儀）＋ 4 層 MediaPipe／WebXR 空間手勢操控。
+- **Phase 3（已排程，待使用者通知啟動）**：WebXR 3-DOF 自由環顧駕駛艙（`mechRoot`/`cockpitGroup`/`cameraRig`、`VRButton`、陀螺儀）＋ 4 層 MediaPipe／WebXR 空間手勢操控。
 - 整體再快很多做不到：眼前那顆星球就佔顯示卡六到八成，要再省多半得動到畫質，動之前先問。
 
 ## 使用者與合作方式
@@ -37,7 +43,7 @@
 - 描述常是感覺而不是規格，例如「不夠舒服」「AI 味」。自己翻譯成具體做法，挑最爽快的方案直接做，不要丟一串選項回去。
 - 在意審美與原創感、武器的真實感、手機的舒適度。討厭平面純色、像 AI 做的介面。規範與說明文件要精簡。
 - 已決定：艙壁維持石墨灰；主題是星際，不要陶瓷窯燒意象；已遷移至 Three.js r188 WebGPU + TSL（保留 WebGL2 自動降級）；寫實定調為電影級《星際效應》自然質感；拖曳是景物跟著手走；內容不為了行數而刪。
-- 音檔與實拍微材質只收 CC0：音檔出處寫 `sfx/CREDITS.md`；地表微材質出處為 Poly Haven CC0 1.0（`cliff_side`、`sand_01`、`dark_rock_02`、`snow_field_aerial`、`aerial_grass_rock`）。AI 生成的配樂條款沒查清楚前不放進來。
+- 音檔與實拍微材質只收 CC0：音檔出處寫 `sfx/CREDITS.md`；實拍微材質出處為 Poly Haven CC0 1.0（地表：`cliff_side`、`sand_01`、`dark_rock_02`、`snow_field_aerial`、`aerial_grass_rock`；金屬：`metal_plate`）。AI 生成的配樂條款沒查清楚前不放進來。
 - 不強制推送、不開 PR、不改電腦的系統設定、不關掉不是自己開的程式。
 
 ## 代為決定、容易退回的事

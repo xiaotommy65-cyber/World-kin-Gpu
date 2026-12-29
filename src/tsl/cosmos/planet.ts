@@ -106,6 +106,9 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
   const tBioDiff = refTexArray(aaaU.tBioDiff);
   const tBioNorm = refTexArray(aaaU.tBioNorm);
   const uBioPBR = refU(aaaU.uBioPBR, 'float');
+  // D6 WebGPU Compute 零延遲熔岩熱擴散與彈坑餘輝層（總計 15 張 <= 16 上限）
+  const tLava = refTex2D(aaaU.tLava);
+  const uLavaGPU = refU(aaaU.uLavaGPU, 'float');
   const { vn4, vnG, fbmG } = makeGrainLib(ctx.tN);
 
   const vP = varying(vec3(0.0), 'vPlP');
@@ -921,7 +924,10 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
         const D = nh.mul(nh).mul(A.sub(1.0)).add(1.0);
         const omVH = float(1.0).sub(max(dot(V, hW), 0.0));
         const F = float(0.022).add(pow(max(omVH, 0.0), 5.0).mul(0.978));
-        const nv = max(dot(nW, V), 0.06);
+        // 柔和視角餘弦（避免陡峭掠射角浪背在 nv=0.06 硬截斷產生亮藍島狀色塊）
+        const nvRaw = max(dot(nW, V), 0.0);
+        const nv = max(nvRaw, 0.06);
+        const nvVis = smoothstep(0.0, 0.22, nvRaw);
         const specBase = sunc
           .mul(min(A.div(D.mul(D)).mul(F).mul(0.3).mul(smoothstep(-0.02, 0.12, sd)).div(nv.add(0.12)), 4.0))
           .mul(float(0.55).add(n3.mul(0.9)))
@@ -934,8 +940,9 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
           .mul(float(0.55).add(n1.mul(n3).mul(1.25)))
           .mul(sh)
           .mul(uAAA);
-        const fresPow = pow(max(float(1.0).sub(nv), 0.0), 4.2);
-        const skyRefl = skyl.mul(float(0.03).add(fresPow.mul(mix(0.5, 1.45, uAAA)))).toVar();
+        const nvSky = mix(float(0.16), float(1.0), nvVis).mul(max(nvRaw, 0.12));
+        const fresPow = pow(clamp(float(1.0).sub(mix(nv, nvSky, uAAA)), 0.0, 1.0), 4.2);
+        const skyRefl = skyl.mul(float(0.03).add(fresPow.mul(mix(0.5, 0.95, uAAA)))).toVar();
 
         // 《星際效應》克制物理液態反射＋浪尖次表面透光＋Jacobian 折疊白沫＋夜面微弱星光水映
         If(uAAA.greaterThan(0.5), () => {
@@ -943,7 +950,7 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
             const reflLocal = V.negate().sub(nW.mul(dot(V.negate(), nW).mul(2.0)));
             const reflWorld = normalize(mat3(modelWorldMatrix).mul(reflLocal));
             const iblWater = min(sampleSpaceIBL(tIBL, reflWorld, float(0.12).add(n3.mul(0.08))), vec3(2.4));
-            const fWater = float(0.022).add(pow(max(float(1.0).sub(nv), 0.0), 4.6).mul(0.76));
+            const fWater = float(0.022).add(pow(clamp(float(1.0).sub(nvSky), 0.0, 1.0), 4.6).mul(0.62)).mul(mix(float(0.35), float(1.0), nvVis));
             // 夜面亦保留微弱真實星空反光（0.18 係數，克制不發假光）
             skyRefl.addAssign(iblWater.mul(fWater).mul(float(0.18).add(smoothstep(-0.15, 0.3, sd).mul(0.82))));
           });
@@ -1088,6 +1095,18 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
         });
         If(rim.greaterThan(0.0), () => {
           e.addAssign(hot(rim.mul(0.95)).mul(rim));
+        });
+        // D6 GPU Compute 零延遲熔岩熱擴散脈紋與白熱彈坑餘輝（純視覺疊加，100% 保留原版確定性傷痕）
+        If(uAAA.greaterThan(0.5).and(uLavaGPU.greaterThan(0.5)), () => {
+          const lv = tLava.sample(vUv).level(0.0);
+          If(lv.a.greaterThan(0.01), () => {
+            const veinMask = smoothstep(0.08, 0.65, lv.g).mul(float(1.0).sub(smoothstep(0.05, 0.35, ck)));
+            const tCore = clamp(lv.r.mul(1.15), 0.0, 1.8);
+            const tRim = clamp(lv.b.mul(0.95), 0.0, 1.6);
+            e.addAssign(hot(tCore).mul(min(tCore, 1.0)).mul(0.95));
+            e.addAssign(hot(float(0.45).add(lv.g.mul(0.55))).mul(veinMask).mul(0.85));
+            e.addAssign(hot(tRim).mul(min(tRim, 1.0)).mul(0.55));
+          });
         });
         const man = smoothstep(0.62, 1.0, d.g).mul(float(1.0).sub(smoothstep(0.0, 0.3, ck.add(n1.mul(0.12))))).mul(uFrac);
         e.addAssign(hot(float(0.42).add(sin(ctx.uTime.mul(1.3).add(n2.mul(9.0))).mul(0.12))).mul(man).mul(0.9));

@@ -6,6 +6,7 @@ import * as Sim from '../sim/index';
 import { V3 } from './core';
 import { bake, mapRT, readRTTopDown } from './render';
 import { crew, patience } from './crew';
+import { late } from './late';
 import { DW, DH, HW, HH } from '../sim/index';
 export { DW, DH, HW, HH }; // 純邏輯在 src/sim，不碰畫面
 
@@ -131,6 +132,18 @@ const put=(i,x)=>postMessage([id,i,x],[x.buffer]);if(a.heat>0)put(-1,K.warm(a,A)
     this.out.set(++this.n, s);
     this.hand.postMessage([this.n, c, parts]);
     return s;
+  }
+  override clear() {
+    super.clear();
+    late.gpuFx.now?.gpuFx.lavaCompute.clear();
+    late.gpuFx.now?.gpuFx.gpuEmbers.clear();
+  }
+  override stamp(n: Sim.P3, o: Sim.Crater): Sim.Hit {
+    const res = super.stamp(n, o);
+    if ((o.heat || 0) > 0.05 || (o.depth || 0) > 0.05) {
+      late.gpuFx.now?.gpuFx.lavaCompute.inject(n, o.r || 0.04, Math.max(o.heat || 0, (o.depth || 0) * 1.4));
+    }
+    return res;
   }
   override changed(L: any) {
     L.t.needsUpdate = true;

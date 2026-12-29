@@ -43,6 +43,9 @@ export class RenderGraph {
   private hudEl: HTMLDivElement | null = null;
   private frameAcc = 0;
   readonly stats: Record<string, number> = {};
+  gpuMs = -1;
+  cpuMs = 0;
+  readonly wantProf = showProf;
 
   add(pass: RenderPass) {
     this.passes.push(pass);
@@ -79,8 +82,8 @@ export class RenderGraph {
     }
   }
 
-  /** 若網址帶 ?prof=1，於左下顯示各 Pass 即時 CPU 提交耗時與執行狀態 */
-  tickHUD(tier: string, isWebGPU: boolean) {
+  /** 若網址帶 ?prof=1，於左下顯示各 Pass 即時 GPU/CPU 耗時與 Compute 狀態 */
+  tickHUD(tier: string, isWebGPU: boolean, extraLine = '') {
     if (!showProf) return;
     if (++this.frameAcc < 10) return;
     this.frameAcc = 0;
@@ -95,7 +98,10 @@ export class RenderGraph {
       document.body.appendChild(el);
       this.hudEl = el;
     }
-    const lines = [`${isWebGPU ? 'WebGPU' : 'WebGL2'} | tier:${tier} | ${this.w}x${this.h}`];
+    const gpuStr = this.gpuMs >= 0 ? ` | GPU:${this.gpuMs.toFixed(2)}ms` : '';
+    const cpuStr = this.cpuMs > 0 ? ` | CPU:${this.cpuMs.toFixed(2)}ms` : '';
+    const lines = [`${isWebGPU ? 'WebGPU' : 'WebGL2'} | tier:${tier} | ${this.w}x${this.h}${gpuStr}${cpuStr}`];
+    if (extraLine) lines.push(extraLine);
     for (const p of this.passes) {
       const ms = this.stats[p.name] || 0;
       lines.push(`${p.stage === 'pre_overlay' ? 'W' : 'P'} ${p.name.padEnd(10)} ${ms > 0 ? ms.toFixed(2) + 'ms' : 'off'}`);

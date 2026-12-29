@@ -52,6 +52,7 @@ const {
   dFdy,
   fwidth,
   attribute,
+  storage,
   uv,
   positionLocal,
   normalLocal,
@@ -74,8 +75,11 @@ const GLOW_OPTS = {
 const mulTransposeMat3 = (m: any, v: any) =>
   vec3(dot(m.element(0), v), dot(m.element(1), v), dot(m.element(2), v));
 
-/** 1. 立體城市（city.vert + city.frag） */
-export function createCityMat(U: Record<string, any>) {
+/** 1. 立體城市（city.vert + city.frag；可選掛載 D7 GPU Compute 視錐／地平線剔除 StorageBuffer） */
+export function createCityMat(
+  U: Record<string, any>,
+  gpuHandle?: { count: number; sA: any; sB: any; sC: any; sVis: any } | null,
+) {
   const ctx = bindPlanetU(U);
   const uRise = refU(U.uRise, 'float');
   const uGrow = refU(U.uGrow, 'float');
@@ -87,9 +91,14 @@ export function createCityMat(U: Record<string, any>) {
   const uIBL = refU(aaaU.uIBL, 'float');
   const tIBL = refTex2D(aaaU.tIBL);
 
-  const iA = attribute('iA', 'vec4');
-  const iB = attribute('iB', 'vec4');
-  const iC = attribute('iC', 'vec4');
+  const sA = gpuHandle ? storage(gpuHandle.sA, 'vec4', gpuHandle.count) : null;
+  const sB = gpuHandle ? storage(gpuHandle.sB, 'vec4', gpuHandle.count) : null;
+  const sC = gpuHandle ? storage(gpuHandle.sC, 'vec4', gpuHandle.count) : null;
+  const sVis = gpuHandle ? storage(gpuHandle.sVis, 'float', gpuHandle.count) : null;
+
+  const iA = gpuHandle ? sA.element(instanceIndex) : attribute('iA', 'vec4');
+  const iB = gpuHandle ? sB.element(instanceIndex) : attribute('iB', 'vec4');
+  const iC = gpuHandle ? sC.element(instanceIndex) : attribute('iC', 'vec4');
   const aN = attribute('aN', 'vec3');
 
   const vP = varying(vec3(0.0), 'vCtP');
@@ -103,6 +112,9 @@ export function createCityMat(U: Record<string, any>) {
     vec2(fract(atan(p.z, p.x.negate()).div(6.2831853)), float(1.0).sub(acos(clamp(p.y, -1.0, 1.0)).div(3.14159265)));
 
   const vert = Fn(() => {
+    // D7 GPU Compute 剔除快徑：被視錐或地平線遮擋的建築直接秒裁，跳過全部矩陣與傷痕貼圖查詢
+    const gpuClip = vec4(2.0, 2.0, 2.0, 1.0).toVar();
+    const doVert = () => {
     const P = positionLocal;
     const sk = floor(iC.y.add(0.001));
     const sd = iC.y.sub(sk).div(0.98);
@@ -223,7 +235,14 @@ export function createCityMat(U: Record<string, any>) {
       vE.assign(vec3(ex, aN.y, max(iB.x, iB.y).mul(0.5).div(uStorey)));
     });
 
-    return cameraProjectionMatrix.mul(modelViewMatrix).mul(vec4(outP, 1.0));
+    gpuClip.assign(cameraProjectionMatrix.mul(modelViewMatrix).mul(vec4(outP, 1.0)));
+    };
+    if (gpuHandle && sVis) {
+      If(sVis.element(instanceIndex).greaterThan(0.5), doVert);
+    } else {
+      doVert();
+    }
+    return gpuClip;
   })();
 
   const h1: any = Fn(([p]: any) => {

@@ -475,7 +475,13 @@ function frame(now: number) {
     late.postAAA.load();
     if (aaa.isWebGPU) {
       late.pbr.now?.pbrPack.load();
-      late.gpuFx.now?.gpuFx.update(game.t, rd, !!univ.focus, !!univ.focus && typeOf(univ.focus).surface === 4);
+      late.gpuFx.now?.gpuFx.update(
+        game.t,
+        rd,
+        !!univ.focus,
+        !!univ.focus && typeOf(univ.focus).surface === 4,
+        !!univ.focus && typeOf(univ.focus).surface !== 4 && !ruin.t,
+      );
     }
   }
   spaceIBL.update();

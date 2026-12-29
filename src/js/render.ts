@@ -189,6 +189,9 @@ export const post = new (class {
   declare m3: M4;
   declare fresh: boolean;
   declare big: boolean;
+  gpuTimer: any = null;
+  gpuTimerBusy = false;
+  gpuTimerFailed = false;
 
   // 保留與上層（lab.ts / fx.ts / swarm.ts / verify.mjs）相容的公開屬性
   toss = true;
@@ -618,6 +621,22 @@ export const post = new (class {
 
   render(scene: any, cam: any, rd = 0) {
     this.mark('場景');
+    const cpuStart = this.graph.wantProf ? performance.now() : 0;
+    let timingThis = false;
+    if (this.graph.wantProf && !this.gpuTimerBusy && !this.gpuTimerFailed && aaa.isWebGPU) {
+      try {
+        const GPUTimerCtor = (THREE as any).GPUTimer;
+        if (GPUTimerCtor && !this.gpuTimer && (renderer as any)._initialized !== false) {
+          this.gpuTimer = new GPUTimerCtor(renderer);
+        }
+        if (this.gpuTimer) {
+          this.gpuTimer.begin();
+          timingThis = true;
+        }
+      } catch {
+        this.gpuTimerFailed = true;
+      }
+    }
     const C = this.comp.uniforms;
     const useDepth = aaa.on;
     const splitPos = aaaU.uSplit.value;
@@ -713,7 +732,11 @@ export const post = new (class {
     } else {
       this.graph.disableAll(ctx);
     }
-    this.graph.tickHUD(aaa.tier, aaa.isWebGPU);
+    if (this.graph.wantProf) {
+      const cpuMs = performance.now() - cpuStart;
+      this.graph.cpuMs = this.graph.cpuMs > 0 ? this.graph.cpuMs * 0.9 + cpuMs * 0.1 : cpuMs;
+    }
+    this.graph.tickHUD(aaa.tier, aaa.isWebGPU, late.gpuFx.now?.gpuFx.statusLine() || '');
 
     this.mark('光暈與調色');
     C.t.value = this.pic.texture;
@@ -732,6 +755,7 @@ export const post = new (class {
     if (!this.big) {
       renderer.setRenderTarget(null);
       this.pipeline.render();
+      this.endGpuTimer(timingThis);
       this.over.top();
       return this.mark();
     }
@@ -739,8 +763,30 @@ export const post = new (class {
     this.pipeline.render();
     this.upx.uniforms.t.value = this.ldr.texture;
     blit(this.upx, null);
+    this.endGpuTimer(timingThis);
     this.over.top();
     this.mark();
+  }
+
+  endGpuTimer(timingThis: boolean) {
+    if (!timingThis || !this.gpuTimer) return;
+    this.gpuTimerBusy = true;
+    try {
+      Promise.resolve(this.gpuTimer.end())
+        .then((res: any) => {
+          this.gpuTimerBusy = false;
+          if (res && typeof res.delta === 'number' && Number.isFinite(res.delta)) {
+            this.graph.gpuMs = this.graph.gpuMs >= 0 ? this.graph.gpuMs * 0.9 + res.delta * 0.1 : res.delta;
+          }
+        })
+        .catch(() => {
+          this.gpuTimerBusy = false;
+          this.gpuTimerFailed = true;
+        });
+    } catch {
+      this.gpuTimerBusy = false;
+      this.gpuTimerFailed = true;
+    }
   }
 })();
 

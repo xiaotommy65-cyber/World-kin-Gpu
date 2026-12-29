@@ -21,6 +21,7 @@ import { hud } from './hud';
 import { shutter } from './shutter';
 import { fit } from './loop';
 import { witness } from './witness';
+import { late } from './late';
 import { createEmberMat, createNovaRingMat, createRuinChunkMat } from '../tsl/combat/vfx';
 
 /* 切法在 src/sim/crack.ts。外殼每次崩解照傷勢重切，熔核共用一種 */
@@ -91,6 +92,11 @@ export function collapse() {
   job = null;
   ruin.due = true;
   shutter.warn();
+  // D5 行星崩解巨量 GPU 火雨爆發（mobile 自動依 cap 限縮，ultra 最高 65K+）
+  const gf = late.gpuFx.now?.gpuFx.gpuEmbers;
+  if (gf) {
+    gf.emit({ x: 0, y: 0, z: 0 }, 65536, [2.2, 0.85, 0.24], 0.55, 0.014, 0.35);
+  }
 }
 /* 按「重建星球」或 R：打到一半的要在兩秒半內再按一次，免得誤觸就全部復原。已經炸掉的、幾乎沒傷的直接重建 */
 let sure = 0,

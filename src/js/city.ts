@@ -9,6 +9,7 @@ import { game } from './state';
 import { U, body, globe, scars } from './planet';
 import { viewU } from './space';
 import { ahead } from './crowd';
+import { late } from './late';
 import { createCityMat } from '../tsl/cosmos/objects';
 
 const S = Sim.STRIDE,
@@ -64,7 +65,10 @@ const uni = {
   uToneA: { value: new V3() },
   uToneB: { value: new V3() },
 };
-const mesh = new THREE.Mesh(brick(), createCityMat(uni));
+const cpuMat = createCityMat(uni);
+const mesh = new THREE.Mesh(brick(), cpuMat);
+let gpuTownBound: any = null;
+let gpuMat: any = null;
 mesh.frustumCulled = false;
 mesh.visible = false;
 mesh.renderOrder = -2; // 比地面先畫：被樓擋住的地面就不必算，地面的著色器比樓貴得多
@@ -149,6 +153,28 @@ export const city = {
       B = Math.cos(Math.min(3.1, rim + 0.14 + TILE)),
       low = uni.uRise.value > 0,
       cars = d < 3.4;
+    // D7 WebGPU Compute 城市視錐與地平線剔除（desktop/ultra 全程 GPU 驅動，零 CPU 切塊重傳）
+    const cull = late.gpuFx.now?.gpuFx.gpuCull;
+    if (cull?.active && T) {
+      const h = cull.build(T);
+      if (h) {
+        if (gpuTownBound !== T) {
+          if (gpuMat?.dispose) gpuMat.dispose();
+          gpuMat = createCityMat(uni, h);
+          mesh.material = gpuMat;
+          gpuTownBound = T;
+        }
+        cull.dispatch(cam, body.matrixWorld, eye, A, B, low, cars, U.uTime.value);
+        this.count = mesh.geometry.instanceCount = h.count;
+        mesh.visible = h.count > 0;
+        return;
+      }
+    }
+    if (gpuTownBound) {
+      mesh.material = cpuMat;
+      gpuTownBound = null;
+      this.key = '';
+    }
     let key = low ? 'l' : 't';
     const a: number[] = [],
       b: number[] = [];

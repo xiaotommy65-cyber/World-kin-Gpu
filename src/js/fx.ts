@@ -5,6 +5,7 @@ import { game } from './state';
 import { NL, NW } from './glsl';
 import { SUN, fxTex, scene, setStage, post } from './render';
 import { U, world } from './planet';
+import { late } from './late';
 import { createParticleMat, createRockMat } from '../tsl/combat/vfx';
 
 export const phys = { solid: true },
@@ -455,4 +456,18 @@ export function burst(
       col[1] * 1.15,
       col[2] * 1.15,
     );
+  // D5 WebGPU Compute 物理轟炸火雨疊加（僅於 WebGPU AAA 啟用，不更動原版粒子與模擬）
+  const fxPower = sparks + fire * 2 + debris * 6;
+  if (fxPower >= 12) {
+    const loc = toLocal(p).multiplyScalar(1.006);
+    const gpuCount = Math.min(8192, Math.round(fxPower * 28));
+    late.gpuFx.now?.gpuFx.gpuEmbers.emit(
+      loc,
+      gpuCount,
+      [col[0] * 0.8, col[1] * 0.58, col[2] * 0.42],
+      0.22 + Math.min(v, 2.0) * 0.14,
+      0.0028 * Math.min(s, 1.5),
+      0.016 * Math.min(s, 2.0),
+    );
+  }
 }

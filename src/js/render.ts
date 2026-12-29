@@ -10,6 +10,7 @@ import { civOf, hubsOf } from '../sim/city';
 import { createBakeMat } from '../tsl/cosmos/bake';
 import { createGTAOBlurMat, createGTAOMat } from '../tsl/post/gtao';
 import { createGodRaysMat } from '../tsl/post/godrays';
+import { createVolumetricBlurMat, createVolumetricMat } from '../tsl/post/volumetric';
 import { HALTON_8, createTAAMat } from '../tsl/post/taa';
 import { createAnamorphicPass1Mat, createAnamorphicPass2Mat } from '../tsl/post/anamorphic';
 import {
@@ -138,6 +139,8 @@ export const post = new (class {
   declare aoRaw: RT;
   declare aoBlur: RT;
   declare raysRT: RT;
+  declare volRT: RT;
+  declare volBlurRT: RT;
   declare taaRT: RT[];
   declare taaIdx: number;
   declare jitterIdx: number;
@@ -147,6 +150,8 @@ export const post = new (class {
   declare gtaoMat: any;
   declare gtaoBlurMat: any;
   declare godraysMat: any;
+  declare volMat: any;
+  declare volBlurMat: any;
   declare taaMat: any;
   declare ana1Mat: any;
   declare ana2Mat: any;
@@ -213,6 +218,8 @@ export const post = new (class {
     this.aoRaw = new THREE.RenderTarget(4, 4, hf);
     this.aoBlur = new THREE.RenderTarget(4, 4, hf);
     this.raysRT = new THREE.RenderTarget(4, 4, hf);
+    this.volRT = new THREE.RenderTarget(4, 4, hf);
+    this.volBlurRT = new THREE.RenderTarget(4, 4, hf);
     this.taaRT = [new THREE.RenderTarget(4, 4, hf), new THREE.RenderTarget(4, 4, hf)];
     this.taaIdx = 0;
     this.jitterIdx = 0;
@@ -222,6 +229,8 @@ export const post = new (class {
     this.gtaoMat = null;
     this.gtaoBlurMat = null;
     this.godraysMat = null;
+    this.volMat = null;
+    this.volBlurMat = null;
     this.taaMat = null;
     this.ana1Mat = null;
     this.ana2Mat = null;
@@ -274,6 +283,8 @@ export const post = new (class {
       uAOOn: { value: 0 },
       tRays: { value: null as any },
       uRaysOn: { value: 0 },
+      tVol: { value: null as any },
+      uVolOn: { value: 0 },
       tAna: { value: null as any },
       uAnaOn: { value: 0 },
       tCmp: { value: null as any },
@@ -322,8 +333,47 @@ export const post = new (class {
       reprojM: this.reprojM,
     };
 
-    // Phase 2A RenderGraph：分離主世界深度階段（pre_overlay，座艙 clearDepth 前）與覆蓋後階段（post_overlay）
+    // Phase 2A/2B RenderGraph：分離主世界深度階段（pre_overlay，座艙 clearDepth 前）與覆蓋後階段（post_overlay）
     this.graph = new RenderGraph()
+      .add({
+        name: 'volumetric',
+        stage: 'pre_overlay',
+        enabled: () => aaaCfg.volumetric && aaaCfg.volSteps > 0,
+        resize: (w, h) => {
+          const qw = Math.max(4, w >> 2),
+            qh = Math.max(4, h >> 2);
+          this.volRT.setSize(qw, qh);
+          this.volBlurRT.setSize(qw, qh);
+        },
+        off: ctx => {
+          ctx.compUniforms.uVolOn.value = 0;
+        },
+        run: ctx => {
+          if (!this.volMat) {
+            this.volMat = createVolumetricMat(this.rtD.depthTexture, {
+              uInvVP: { value: this.invCurrVP },
+              uCamPos: { value: new V3() },
+              uSun: { value: SUN },
+              uSunC: aaaU.uSunCol,
+              uAtmC: aaaU.uAtmCol,
+              uCityC: aaaU.uCityCol,
+              uPlanetP: aaaU.uPlanetP,
+              uParam: { value: new THREE.Vector4(0, 12, 1, 0) },
+            });
+            this.volBlurMat = createVolumetricBlurMat({
+              tVol: { value: this.volRT.texture },
+              uPx: { value: new THREE.Vector2() },
+            });
+          }
+          this.volMat.uniforms.uCamPos.value.copy(ctx.cam.position);
+          this.volMat.uniforms.uParam.value.set(aaaU.uTime.value, aaaCfg.volSteps, aaaU.uHasPlanet.value, ctx.overK);
+          this.volBlurMat.uniforms.uPx.value.set(1 / this.volRT.width, 1 / this.volRT.height);
+          blit(this.volMat, this.volRT);
+          blit(this.volBlurMat, this.volBlurRT);
+          ctx.compUniforms.tVol.value = this.volBlurRT.texture;
+          ctx.compUniforms.uVolOn.value = 1;
+        },
+      })
       .add({
         name: 'godrays',
         stage: 'pre_overlay',
@@ -421,7 +471,8 @@ export const post = new (class {
           this.taaMat.uniforms.tCurr.value = this.rtD.texture;
           this.taaMat.uniforms.tPrev.value = this.taaRT[this.taaIdx].texture;
           this.taaMat.uniforms.uPx.value.set(1 / ctx.width, 1 / ctx.height);
-          this.taaMat.uniforms.uBlend.value = ctx.fresh || ctx.overK > 0.05 ? 0 : 0.84;
+          // 第一階段方向性邊緣抗鋸齒在所有視角（含頭盔/座艙）皆全程啟動；第二階段時間穩定以保守 0.34 權重防殘影糊化
+          this.taaMat.uniforms.uBlend.value = ctx.fresh || ctx.overK > 0.05 ? 0 : 0.34;
           blit(this.taaMat, this.taaRT[nextTaa]);
           this.taaIdx = nextTaa;
           ctx.colorRT = this.taaRT[this.taaIdx];
@@ -445,7 +496,7 @@ export const post = new (class {
             this.ana1Mat = createAnamorphicPass1Mat({
               t: { value: ctx.colorRT.texture },
               uPx: { value: new THREE.Vector2() },
-              uThresh: { value: 1.35 },
+              uThresh: { value: 2.65 },
             });
             this.ana2Mat = createAnamorphicPass2Mat({
               t: { value: this.ana1RT.texture },

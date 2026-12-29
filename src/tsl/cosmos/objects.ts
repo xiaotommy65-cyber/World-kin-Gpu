@@ -246,7 +246,9 @@ export function createCityMat(U: Record<string, any>) {
     const out = vec3(0.0).toVar();
 
     If(k.greaterThan(6.5), () => {
-      out.assign(vE.mul(float(1.0).sub(at.a)).add(at.rgb));
+      // B4 AAA 飛車光軌提亮：暖金車頭燈與熾紅尾燈在都市峽谷中更清晰流動
+      const carBoost = mix(float(1.0), float(1.55), uAAA);
+      out.assign(vE.mul(carBoost).mul(float(1.0).sub(at.a)).add(at.rgb));
     }).Else(() => {
       const N = normalize(vN);
       const V = normalize(ctx.uCam.sub(vP));
@@ -300,9 +302,14 @@ export function createCityMat(U: Record<string, any>) {
         const cool = step(0.62, fract(sd.mul(17.3)));
         const lc = mix(ctx.uCity, vec3(0.8, 0.9, 1.0), cool.mul(0.6)).mul(float(0.55).add(h1(c.add(s0)).mul(0.9).mul(near)).add(float(1.0).sub(near).mul(0.45)));
         const a = a0.mul(mix(0.1, 1.7, pow(fract(sd.mul(29.3)), 2.2))).mul(mix(0.75, 1.5, vF.z.mul(vF.z)));
-        e.addAssign(lc.mul(a).mul(float(1.0).sub(band.mul(0.8))).mul(live).mul(night.mul(1.5).add(0.05)));
-        const rim = smoothstep(0.42, 0.14, vE.z.sub(abs(vF.x))).mul(step(0.72, fract(sd.mul(23.7)))).mul(gls);
-        e.addAssign(vec3(0.7, 0.86, 1.0).mul(rim).mul(live).mul(night).mul(0.9));
+        // B4 AAA 強化白晝／暮色摩天樓室內與全息燈光對比，避免白晝高樓一片死黑
+        const winDay = mix(float(0.05), float(0.24), uAAA);
+        e.addAssign(lc.mul(a).mul(float(1.0).sub(band.mul(0.8))).mul(live).mul(night.mul(1.55).add(winDay)));
+        // B4 建築垂直發光脊線（電青／琥珀雙色邊角導引光條，拉出超巨構建築尺度與科技層次）
+        const rim = smoothstep(0.42, 0.14, vE.z.sub(abs(vF.x))).mul(step(mix(0.72, 0.56, uAAA), fract(sd.mul(23.7)))).mul(gls);
+        const spineCol = mix(vec3(0.22, 0.86, 1.35), vec3(1.45, 0.72, 0.25), step(0.68, fract(sd.mul(41.3))));
+        const spineVis = mix(night.mul(0.9), night.mul(1.35).add(day.mul(0.42)), uAAA);
+        e.addAssign(mix(vec3(0.7, 0.86, 1.0), spineCol, uAAA).mul(rim).mul(live).mul(spineVis));
       }).ElseIf(top.greaterThan(0.5).and(k.lessThan(3.0)), () => {
         const r = vF.xy;
         al.mulAssign(float(0.8).add(h1(floor(r.mul(1.1)).add(floor(sd.mul(97.0)))).mul(0.35)));
@@ -311,10 +318,13 @@ export function createCityMat(U: Record<string, any>) {
 
       If(k.greaterThan(4.5).and(k.lessThan(5.5)).and(top.greaterThan(0.5)), () => {
         const q = fract(length(vF.xy).mul(0.42));
-        e.addAssign(ctx.uCity.mul(smoothstep(0.1, 0.0, abs(q.sub(0.5)))).mul(float(0.12).add(night.mul(1.1))).mul(live));
+        e.addAssign(ctx.uCity.mul(smoothstep(0.1, 0.0, abs(q.sub(0.5)))).mul(float(0.18).add(uAAA.mul(0.22)).add(night.mul(1.2))).mul(live));
       });
-      If(k.greaterThan(1.5).and(k.lessThan(2.5)).and(vF.z.greaterThan(0.9)).and(vE.z.lessThan(0.7)).and(sd.greaterThan(0.35)), () => {
-        e.addAssign(vec3(1.0, 0.1, 0.05).mul(float(0.25).add(step(0.78, fract(ctx.uTime.mul(0.45).add(sd.mul(9.0)))).mul(2.0))).mul(live));
+      // B4 高塔頂部脈衝赤紅航空警戒燈海（HDR 峰值觸發細銳變形紅光，極具《銀翼殺手》天際線標誌感）
+      If(k.greaterThan(1.5).and(k.lessThan(2.5)).and(vF.z.greaterThan(mix(0.9, 0.86, uAAA))).and(vE.z.lessThan(0.75)).and(sd.greaterThan(mix(0.35, 0.22, uAAA))), () => {
+        const pulse = step(0.72, fract(ctx.uTime.mul(0.55).add(sd.mul(9.0))));
+        const beaconPow = mix(float(0.25).add(pulse.mul(2.0)), float(0.65).add(pulse.mul(3.4)), uAAA);
+        e.addAssign(vec3(1.0, 0.12, 0.06).mul(beaconPow).mul(live));
       });
 
       al.assign(mix(al, vec3(0.02, 0.017, 0.016).mul(float(0.6).add(sd)), vK.w.mul(0.85)));
@@ -363,15 +373,15 @@ export function createCityMat(U: Record<string, any>) {
               ),
           ),
       );
-      // AAA 街谷暖色與冷青霓虹地底泛光（從摩天樓底層縫隙升起，拉出《銀翼殺手》立體層次）
-      const canyonGlow = mix(vec3(1.0, 0.56, 0.24), vec3(0.22, 0.65, 1.0), step(0.55, fract(sd.mul(17.3))))
-        .mul(exp(max(vF.w, 0.0).mul(-0.26)))
-        .mul(float(0.08).add(night.mul(0.22)))
+      // B4 AAA 街谷暖橘與冷電青霓虹地底上衝泛光（從摩天樓底層縫隙升起，拉出強烈的《銀翼殺手》空間縱深）
+      const canyonGlow = mix(vec3(1.15, 0.52, 0.18), vec3(0.16, 0.72, 1.15), step(0.52, fract(sd.mul(17.3))))
+        .mul(exp(max(vF.w, 0.0).mul(-0.22)))
+        .mul(float(0.16).add(night.mul(0.34)))
         .mul(live)
         .mul(uAAA);
       c.addAssign(canyonGlow);
       // 強化都市燈火立體對比
-      e.mulAssign(mix(1.0, 1.48, uAAA));
+      e.mulAssign(mix(1.0, 1.55, uAAA));
       c.addAssign(
         al
           .mul(ctx.uCity)
@@ -394,12 +404,12 @@ export function createCityMat(U: Record<string, any>) {
         });
       });
       c.addAssign(e.add(hot(vE.x.mul(1.1)).mul(exp(max(vF.w, 0.0).negate().mul(0.45))).mul(step(0.02, vE.x))));
-      // A3 低軌大氣距離景深霧（Aerial Perspective）：將遠景天際線摩天樓自然融進藍紫/琥珀大氣散射光中，拉出巨幅城市尺度感
+      // A3/B4 低軌大氣距離景深霧（克制深邃鈷藍景深，保持遠景摩天樓銳利與高反差不泛白）
       const camDist = length(ctx.uCam.sub(vP));
-      const aerial = float(1.0).sub(exp(max(camDist.sub(0.11), 0.0).negate().mul(3.1))).mul(uAAA);
-      const sunFwd = pow(max(dot(V.negate(), ctx.uSun), 0.0), 4.0);
-      const hazeCol = mix(skyl.mul(0.52).add(vec3(0.02, 0.032, 0.055)), sunc.mul(0.45).add(skyl.mul(0.4)), sunFwd.mul(day));
-      const cHazed = mix(c, hazeCol, clamp(aerial.mul(0.68), 0.0, 0.72));
+      const aerial = float(1.0).sub(exp(max(camDist.sub(0.14), 0.0).negate().mul(2.4))).mul(uAAA);
+      const sunFwd = pow(max(dot(V.negate(), ctx.uSun), 0.0), 5.0);
+      const hazeCol = mix(skyl.mul(0.22).add(vec3(0.012, 0.028, 0.072)), sunc.mul(0.38).add(vec3(0.12, 0.06, 0.02)), sunFwd.mul(day));
+      const cHazed = mix(c, hazeCol, clamp(aerial.mul(0.42), 0.0, 0.45));
       out.assign(cHazed.mul(float(1.0).sub(at.a)).add(at.rgb));
     });
     return vec4(out, 1.0);

@@ -41,10 +41,13 @@ const uOne: any = uniform(1.0, 'float');
 
 /** 原版光暈高通函式：smoothstep(th*0.55, th*1.6, maxRGB) + 限幅 14（與 render.ts 原始 down 一致） */
 export const worldkilnBloomHighPass: any = /*@__PURE__*/ Fn(({ input, threshold }: any) => {
+  /** 1 = 啟用原版高通；在 AAA 模式下對超大面積強發光採柔膝壓縮防止夜面艦體與光環泛白過曝 */
   const c = max(input.rgb, vec3(0.0));
   const l = max(c.r, max(c.g, c.b));
   const m = smoothstep(threshold.mul(0.55), threshold.mul(1.6), l);
-  return vec4(min(c.mul(m), vec3(14.0)), 1.0);
+  const raw = min(c.mul(m), vec3(14.0));
+  const soft = raw.div(vec3(1.0).add(raw.mul(0.16)));
+  return vec4(mix(raw, soft, refU(aaaU.uAAA, 'float')), 1.0);
 });
 
 /** 原版 AgX 色調映射（Troy Sobotka / Benjamin Wrensch 多項式近似，輸出已含顯示 gamma） */
@@ -143,6 +146,8 @@ export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<
   const uAOOn = refU(U.uAOOn, 'float');
   const tRays = refTex2D(U.tRays);
   const uRaysOn = refU(U.uRaysOn, 'float');
+  const tVol = refTex2D(U.tVol);
+  const uVolOn = refU(U.uVolOn, 'float');
   const tAna = refTex2D(U.tAna);
   const uAnaOn = refU(U.uAnaOn, 'float');
   const tCmp = refTex2D(U.tCmp);
@@ -226,12 +231,15 @@ export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<
       uv.addAssign(mv.div(A));
     });
 
-    // 3 格黑洞引力透鏡扭曲
+    // 3 格黑洞引力透鏡扭曲（B3 AAA 升級：非對稱多普勒愛因斯坦光子環 ＋ 引力透鏡光學色散）
+    const lensGlow = vec3(0.0).toVar();
+    const lensCA = vec2(0.0).toVar();
     for (let i = 0; i < 3; i++) {
       const L = uLens.element(i);
       If(L.w.greaterThan(0.0), () => {
         const d = uv.sub(L.xy).mul(A);
-        const r = length(d).div(L.z);
+        const rLen = length(d);
+        const r = rLen.div(L.z);
         core.mulAssign(mix(1.0, smoothstep(0.7, 1.5, r), L.w));
         const k = smoothstep(0.9, 1.7, r).mul(exp(r.mul(-0.42))).mul(L.w);
         const a = k.mul(1.1);
@@ -241,23 +249,56 @@ export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<
         // GLSL mat2(cos(a), -sin(a), sin(a), cos(a)) * q = vec2(ca*q.x + sa*q.y, -sa*q.x + ca*q.y)
         const qr = vec2(q.x.mul(ca).add(q.y.mul(sa)), q.x.negate().mul(sa).add(q.y.mul(ca)));
         uv.assign(L.xy.add(qr.div(A)));
+        // B3 愛因斯坦光子環與引力色散
+        If(uAAA.greaterThan(0.5), () => {
+          const dirN = d.div(max(rLen, 1e-4));
+          const ringSharp = exp(pow(r.sub(1.06).mul(8.5), 2.0).negate());
+          const haloSoft = exp(pow(r.sub(1.18).mul(2.4), 2.0).negate()).mul(smoothstep(0.75, 1.05, r));
+          // 非對稱相對論多普勒增亮（旋轉吸積方向一側偏藍白、另一側偏暖金橘）
+          const dop = clamp(dirN.x.mul(0.55).add(dirN.y.mul(0.35)).add(0.5), 0.0, 1.0);
+          const ringCol = mix(vec3(1.4, 0.72, 0.28), vec3(1.25, 1.4, 1.75), dop);
+          lensGlow.addAssign(ringCol.mul(ringSharp.mul(1.35).add(haloSoft.mul(0.32))).mul(L.w));
+          lensCA.addAssign(dirN.div(A).mul(k.mul(0.0042)));
+        });
       });
     }
 
-    // 衝擊捏縮
+    // 衝擊捏縮（B3 AAA 升級：雙環超音速折射震波與稜鏡邊緣色散）
     If(uPinch.w.notEqual(0.0), () => {
       const d = uv.sub(uPinch.xy).mul(A);
-      const r = length(d).div(uPinch.z);
-      uv.addAssign(d.div(A).mul(uPinch.w).mul(exp(r.mul(r).negate())));
+      const rLen = length(d);
+      const r = rLen.div(uPinch.z);
+      const baseWave = exp(r.mul(r).negate());
+      uv.addAssign(d.div(A).mul(uPinch.w).mul(baseWave));
+      If(uAAA.greaterThan(0.5), () => {
+        const ringCrest = exp(pow(r.sub(1.05).mul(4.5), 2.0).negate());
+        const dirN = d.div(max(rLen, 1e-4));
+        uv.addAssign(dirN.div(A).mul(uPinch.w).mul(ringCrest).mul(0.014));
+        lensCA.addAssign(dirN.div(A).mul(abs(uPinch.w)).mul(ringCrest).mul(0.0035));
+        lensGlow.addAssign(vec3(0.42, 0.78, 1.15).mul(ringCrest).mul(min(abs(uPinch.w).mul(1.8), 0.35)));
+      });
     });
 
-    // 色散取樣
-    const o = uv.sub(0.5).mul(uCA).add(vec2(cos(uCut.z), sin(uCut.z)).mul(frg));
+    // B3 高能光束／爆發熱浪微折射（複用已算好的 tAna 超高能區域，0 額外 RenderTarget）
+    If(uAAA.greaterThan(0.5).and(uAnaOn.greaterThan(0.5)), () => {
+      const eHere = tAna.sample(toRT(uv)).level(0.0).rgb;
+      const eLum = max(eHere.r, max(eHere.g, eHere.b));
+      const heatMask = smoothstep(0.08, 0.65, eLum);
+      If(heatMask.greaterThan(0.01), () => {
+        const wx = sin(uv.y.mul(130.0).add(uTime.mul(19.0))).mul(cos(uv.x.mul(75.0).sub(uTime.mul(13.0))));
+        const wy = cos(uv.x.mul(120.0).add(uTime.mul(17.0))).mul(sin(uv.y.mul(82.0).add(uTime.mul(11.0))));
+        uv.addAssign(vec2(wx, wy).mul(heatMask).mul(0.0018));
+      });
+    });
+
+    // 色散取樣（融合原版色散 + B3 引力透鏡與震波光學色散）
+    const o = uv.sub(0.5).mul(uCA).add(vec2(cos(uCut.z), sin(uCut.z)).mul(frg)).add(lensCA);
     const c = vec3(
       sceneTexNode.sample(toRT(uv.add(o))).level(0.0).r,
       sceneTexNode.sample(toRT(uv)).level(0.0).g,
       sceneTexNode.sample(toRT(uv.sub(o))).level(0.0).b,
     ).toVar();
+    c.addAssign(lensGlow);
 
     // 動態模糊（鏡頭旋轉 + 衝刺放射模糊）
     const bl = float(0.0).toVar();
@@ -309,20 +350,28 @@ export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<
       c.mulAssign(mix(float(1.0), aoVal, emissiveGuard));
     });
 
-    // 疊加 BloomNode 光暈 + 碎玻璃邊光 + A3 體積丁達爾光柱 + A4 電影級水平變形耀斑
-    const bloomSample = bloomNode.getTextureNode().sample(toRT(uv)).level(0.0).rgb;
-    c.addAssign(bloomSample.mul(uBloom).mul(core).add(vec3(0.55, 0.8, 1.15).mul(rim)));
-    If(uRaysOn.greaterThan(0.5), () => {
-      c.addAssign(tRays.sample(toRT(uv)).level(0.0).rgb.mul(core));
-    });
-    If(uAnaOn.greaterThan(0.5), () => {
-      c.addAssign(tAna.sample(toRT(uv)).level(0.0).rgb.mul(uBloom.mul(0.85).add(0.28)).mul(core));
-    });
-
-    // 自動曝光適應
+    // 自動曝光讀值提前：避免夜面自動增亮（最高 1.45×）把寬銀幕變形光暈與聖光放大成過曝白霧
     const meterVal = tE.sample(vec2(0.5, 0.5)).level(0.0).r;
     const safeMeter = select(meterVal.greaterThan(0.1).and(meterVal.lessThan(4.0)), meterVal, float(1.0));
-    c.mulAssign(uExpo.mul(uDim).mul(mix(1.0, safeMeter, uAd)));
+    const expoMul = uExpo.mul(uDim).mul(mix(1.0, safeMeter, uAd));
+    const flareGuard = float(1.0).div(max(expoMul, float(1.0)));
+
+    // 疊加 BloomNode 光暈 + 碎玻璃邊光 + B1 3D 體積星雲與霧海 + A3 體積丁達爾光柱 + A4 電影級水平變形耀斑
+    const bloomSample = bloomNode.getTextureNode().sample(toRT(uv)).level(0.0).rgb;
+    const bloomK = uBloom.mul(mix(float(1.0), min(flareGuard.mul(0.85).add(0.15), float(0.88)), uAAA));
+    c.addAssign(bloomSample.mul(bloomK).mul(core).add(vec3(0.55, 0.8, 1.15).mul(rim)));
+    If(uVolOn.greaterThan(0.5), () => {
+      c.addAssign(tVol.sample(toRT(uv)).level(0.0).rgb.mul(flareGuard).mul(core));
+    });
+    If(uRaysOn.greaterThan(0.5), () => {
+      c.addAssign(tRays.sample(toRT(uv)).level(0.0).rgb.mul(0.75).mul(flareGuard).mul(core));
+    });
+    If(uAnaOn.greaterThan(0.5), () => {
+      c.addAssign(tAna.sample(toRT(uv)).level(0.0).rgb.mul(uBloom.mul(0.28).add(0.14)).mul(flareGuard).mul(core));
+    });
+
+    // 套用自動曝光適應
+    c.mulAssign(expoMul);
 
     // 蓄力暗角壓暗
     If(uHush.z.greaterThan(0.0), () => {

@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { GFX } from '../../js/core';
+import { aaaU } from '../../js/aaa';
 import * as Sim from '../../sim/index';
 import { makeNodeMat, makePassMat, passUV, refArr, refTex2D, refTexArray, refTexCube, refU } from '../helpers';
 import { makeHeavenLib } from '../lib/heaven';
@@ -865,6 +866,9 @@ export function createExoMat(kind: 'hole' | 'pulsar' | 'dwarf' | 'magnetar', U: 
         col.addAssign(T.mul(heaven(n, t0, t1, uMix)).mul(ed).mul(smoothstep(2.6, 2.95, imp)));
         al.assign(float(1.0).sub(T.mul(float(1.0).sub(ed))));
       });
+      // B3 銀河黑洞臨界愛因斯坦光子環銳化（AAA 模式下增強 2.61Rs 處白金多普勒細環）
+      const photonRing = exp(pow(imp.sub(2.62).mul(13.0), 2.0).negate()).mul(refU(aaaU.uAAA, 'float'));
+      col.addAssign(vec3(1.55, 1.32, 0.96).mul(photonRing).mul(0.85));
       If(dot(col, col).lessThan(1e6).not(), () => {
         col.assign(vec3(0.0));
       });

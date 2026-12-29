@@ -362,9 +362,10 @@ export function advance(rd: number) {
     reticle.material.uniforms.uA.value = laser.on ? 0.25 : 1;
   }
 }
-// 第一幀（改用 renderer.setAnimationLoop，同時原生相容 Phase 3 WebXR 頭顯呈現迴圈）
+// 第一幀（同步畫完首幀確保烘焙與測試時序一致，再交由 renderer.setAnimationLoop 驅動，原生相容 Phase 3 WebXR）
 export function begin(t: number) {
   last = t;
+  frame(t);
   renderer.setAnimationLoop(now => frame(now || performance.now()));
 }
 function frame(now: number) {

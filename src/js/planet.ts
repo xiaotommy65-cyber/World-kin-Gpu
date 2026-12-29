@@ -9,7 +9,9 @@ import { createDetailMat, createPuffMat } from '../tsl/cosmos/detail';
 import { createAirBakeMat, createAtmoViewMat, createBlowMat, createHaloMat, createLimbMat } from '../tsl/cosmos/air';
 import { createPlanetMat } from '../tsl/cosmos/planet';
 import { createCloudMat } from '../tsl/cosmos/clouds';
+import { createAuroraMat } from '../tsl/cosmos/aurora';
 import { createRingMat } from '../tsl/cosmos/ring';
+import { aaa, aaaCfg } from './aaa';
 
 // 低空立體雲只給精緻以上的畫質：VOL 是沿視線分幾段
 const VOL = GFX === QUALITY.high ? 6 : GFX.real ? 8 : 0;
@@ -271,6 +273,7 @@ export const skins = {
 };
 const cloudMat = createCloudMat(U, VOL);
 const atmoMat = createLimbMat(U);
+const auroraMat = createAuroraMat(U);
 
 export const world = new THREE.Group(),
   body = new THREE.Group();
@@ -315,6 +318,7 @@ globe.onBeforeRender = () => {
     w = (v: any) => v.w > 0;
   U.uHurt.value = scars.used ? 1 : 0;
   clouds.geometry.drawRange.count = U.uCloud.value > 0 || scars.used ? Infinity : 0; // 沒有雲也沒有落塵：整層透明，不必畫
+  aurora.visible = aaa.on && aaaCfg.aurora && U.uAir.value > 0.12 && U.uLook.value.w !== 4 && U.uCrit.value < 0.95;
   U.uPit.value = scars.used && U.uLook.value.w !== 4 ? GFX.pit : 0; // 沒被炸過的星球與沒有地面的氣態星整段跳過
   U.uAny.value.set(
     top(U.uBore.value, w),
@@ -347,7 +351,12 @@ if (VOL)
 export const atmo = new THREE.Mesh(new THREE.PlaneGeometry(1, PI * 2, 6, 192).translate(0.5, PI, 0), atmoMat);
 atmo.frustumCulled = false;
 atmo.renderOrder = 1.5;
-body.add(globe, clouds, atmo);
+// B2 行星兩極體積極光帷幕（浮在雲層上方的高空電離層，僅於 WebGPU AAA 且行星具大氣時啟用）
+export const aurora = new THREE.Mesh(new THREE.SphereGeometry(1.074, 64, 40), auroraMat);
+aurora.frustumCulled = false;
+aurora.renderOrder = 2.2;
+aurora.visible = false;
+body.add(globe, clouds, atmo, aurora);
 interface RingUShape {
   uFade: any;
   tA: any;

@@ -44,7 +44,7 @@ const TIER_PRESETS: Record<AAATier, AAAConfig> = {
     godrays: false,
     anamorphic: true,
     volumetric: true,
-    volSteps: 6,
+    volSteps: 5,
     aurora: true,
     distort: true,
     cityArt: true,
@@ -57,7 +57,7 @@ const TIER_PRESETS: Record<AAATier, AAAConfig> = {
     godrays: true,
     anamorphic: true,
     volumetric: true,
-    volSteps: 12,
+    volSteps: 8,
     aurora: true,
     distort: true,
     cityArt: true,
@@ -70,7 +70,7 @@ const TIER_PRESETS: Record<AAATier, AAAConfig> = {
     godrays: true,
     anamorphic: true,
     volumetric: true,
-    volSteps: 14,
+    volSteps: 10,
     aurora: true,
     distort: true,
     cityArt: true,
@@ -94,6 +94,8 @@ export const aaaU = {
   uCityCol: { value: new V3(1.0, 0.74, 0.42) },
   /** (uAir, uCrit, uHot, hasCity) */
   uPlanetP: { value: new THREE.Vector4(1, 0, 0, 0) },
+  /** 1 = 鏡頭聚焦於行星附近；0 = 深空恆星／黑洞視角 */
+  uHasPlanet: { value: 1 },
   /** 行星世界旋轉反矩陣（供體積星雲與極光對齊行星座標） */
   uWorldInv: { value: new THREE.Matrix3() },
   /** 連續場景時間（秒） */

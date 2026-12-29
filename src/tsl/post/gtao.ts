@@ -80,7 +80,7 @@ export function createGTAOMat(depthTexture: any, U: Record<string, any>) {
       const maxWorldR = max(zC.mul(0.085), 0.012);
 
       const occ = float(0.0).toVar();
-      const DIRS = 6;
+      const DIRS = 4;
       const STEPS = 2;
 
       for (let d = 0; d < DIRS; d++) {

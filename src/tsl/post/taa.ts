@@ -1,6 +1,10 @@
-/* ───────────── 時間抗鋸齒 TAA（8 點 Halton 亞像素抖動＋深度動態向量重投影＋YCoCg 3×3 變異鉗制, A4） ─────────────
-   徹底消除都市星 20 萬棟摩天樓窗格、46 骨機甲金屬細邊與行星環細紋的閃爍鋸齒，
-   以單取樣主緩衝取代高頻寬 MSAA，將 GPU 預算釋放給 GTAO、體積光柱與變形耀斑。 */
+/* ───────────── 銳利方向邊緣抗鋸齒（FXAA 3.11 風格）＋ 保守型深度時間穩定器（Sharp AA + TAA） ─────────────
+   解決兩大實戰畫質問題：
+   1) 第一人稱頭盔／座艙視角（over.k > 0.05）原先同時關掉 MSAA 與 TAA 導致行星環與艦體鋸齒 →
+      改為「所有視角一律執行方向性亞像素邊緣抗鋸齒」，徹底撫平斜線鋸齒同時保留 100% 紋理銳度。
+   2) 原先 84% 高歷史權重 TAA 在星艦晃動／行星自轉時會造成拖影糊化 →
+      改為極保守時間穩定（最高 0.34 權重 ＋ 嚴格亮度差異排斥 ＋ 緊緻 YCoCg 變異鉗制），
+      遠景高樓窗格不閃爍，動態飛船與地表保持刀鋒級清晰度。 */
 import * as TSL from 'three/tsl';
 import { makePassMat, passUV, refTex2D, refU } from '../helpers';
 
@@ -24,16 +28,16 @@ const {
   texture,
 } = TSL as any;
 
-/** 8 點低差異 Halton(2, 3) 亞像素抖動序列（[-0.5, +0.5] 像素偏移） */
+/** 8 點低差異 Halton(2, 3) 亞像素抖動序列（縮小幅度 0.65× 以兼顧單幀銳度與時間收斂） */
 export const HALTON_8: [number, number][] = [
-  [0.0, -0.166667],
-  [-0.25, 0.166667],
-  [0.25, -0.388889],
-  [-0.375, -0.055556],
-  [0.125, 0.277778],
-  [-0.125, -0.277778],
-  [0.375, 0.055556],
-  [-0.4375, 0.388889],
+  [0.0, -0.108],
+  [-0.162, 0.108],
+  [0.162, -0.252],
+  [-0.244, -0.036],
+  [0.081, 0.18],
+  [-0.081, -0.18],
+  [0.244, 0.036],
+  [-0.284, 0.252],
 ];
 
 const rgb2ycocg = (c: any) =>
@@ -46,25 +50,85 @@ const rgb2ycocg = (c: any) =>
 const ycocg2rgb = (y: any) =>
   max(vec3(y.x.add(y.y).sub(y.z), y.x.add(y.z), y.x.sub(y.y).sub(y.z)), vec3(0.0));
 
-/** Karis 亮度壓縮／還原：避免高能爆炸火球與恆星在時間混合時產生螢火蟲噪點 */
 const karisTone = (c: any) => c.div(float(1.0).add(max(c.r, max(c.g, c.b))));
 const karisUntone = (c: any) => c.div(max(float(1.0).sub(max(c.r, max(c.g, c.b))), 1e-4));
+const luma = (c: any) => dot(c, vec3(0.299, 0.587, 0.114));
 
 export function createTAAMat(depthTexture: any, U: Record<string, any>) {
   const tDepth = texture(depthTexture);
   const tCurr = refTex2D(U.tCurr);
   const tPrev = refTex2D(U.tPrev);
   const uPx = refU(U.uPx, 'vec2');
-  const uReproj = refU(U.uReproj, 'mat4'); // prevProjView * invCurrProjView
-  const uBlend = refU(U.uBlend, 'float'); // 0 = 重置歷史（首幀／換幕）；~0.88 = 穩定時間累積
+  const uReproj = refU(U.uReproj, 'mat4');
+  const uBlend = refU(U.uBlend, 'float');
+
+  const sampleC = (u: any) => max(tCurr.sample(clamp(u, vec2(0.001), vec2(0.999))).level(0.0).rgb, vec3(0.0));
 
   const frag = Fn(() => {
-    const uv = passUV(); // 頂起 RT UV (y=0 頂, y=1 底)
-    const curr = max(tCurr.sample(uv).level(0.0).rgb, vec3(0.0));
-    const out = curr.toVar();
+    const uv = passUV();
+    const cM = sampleC(uv);
 
+    // ── 第一階段：全視角通用方向性亞像素邊緣抗鋸齒（頭盔／座艙／機甲／行星環均吃得到，0 糊化）──
+    const cN = sampleC(uv.sub(vec2(0.0, uPx.y)));
+    const cS = sampleC(uv.add(vec2(0.0, uPx.y)));
+    const cW = sampleC(uv.sub(vec2(uPx.x, 0.0)));
+    const cE = sampleC(uv.add(vec2(uPx.x, 0.0)));
+    const cNW = sampleC(uv.add(vec2(uPx.x.negate(), uPx.y.negate())));
+    const cNE = sampleC(uv.add(vec2(uPx.x, uPx.y.negate())));
+    const cSW = sampleC(uv.add(vec2(uPx.x.negate(), uPx.y)));
+    const cSE = sampleC(uv.add(vec2(uPx.x, uPx.y)));
+
+    const lM = luma(karisTone(cM));
+    const lN = luma(karisTone(cN));
+    const lS = luma(karisTone(cS));
+    const lW = luma(karisTone(cW));
+    const lE = luma(karisTone(cE));
+    const lNW = luma(karisTone(cNW));
+    const lNE = luma(karisTone(cNE));
+    const lSW = luma(karisTone(cSW));
+    const lSE = luma(karisTone(cSE));
+
+    const lMin = min(lM, min(min(lN, lS), min(lW, lE)));
+    const lMax = max(lM, max(max(lN, lS), max(lW, lE)));
+    const lRange = lMax.sub(lMin);
+
+    const aa = cM.toVar();
+    // 僅對高對比幾何邊緣（行星環、船殼輪廓、高樓邊線）做方向性反鋸齒，不碰平滑雲海與地表細節
+    If(lRange.greaterThan(max(float(0.032), lMax.mul(0.1))), () => {
+      const edgeH = abs(lNW.add(lNE).sub(lN.mul(2.0)))
+        .add(abs(lW.add(lE).sub(lM.mul(2.0))).mul(2.0))
+        .add(abs(lSW.add(lSE).sub(lS.mul(2.0))));
+      const edgeV = abs(lNW.add(lSW).sub(lW.mul(2.0)))
+        .add(abs(lN.add(lS).sub(lM.mul(2.0))).mul(2.0))
+        .add(abs(lNE.add(lSE).sub(lE.mul(2.0))));
+      const isHoriz = edgeH.greaterThanEqual(edgeV);
+
+      const lPos = select(isHoriz, lS, lE);
+      const lNeg = select(isHoriz, lN, lW);
+      const gradPos = abs(lPos.sub(lM));
+      const gradNeg = abs(lNeg.sub(lM));
+      const stepSign = select(gradNeg.greaterThanEqual(gradPos), float(-1.0), float(1.0));
+
+      const dirN = select(isHoriz, vec2(0.0, uPx.y), vec2(uPx.x, 0.0)).mul(stepSign);
+      const dirT = select(isHoriz, vec2(uPx.x, 0.0), vec2(0.0, uPx.y));
+
+      // 亞像素權重（基於局部均值對比）＋沿切線兩側延伸採樣撫平細長斜線鋸齒
+      const lAvg = lN.add(lS).add(lW).add(lE).mul(0.25);
+      const subPix = clamp(abs(lAvg.sub(lM)).div(max(lRange, 1e-4)), 0.0, 1.0);
+      const subBlend = smoothstep(0.0, 1.0, subPix);
+      const subK = subBlend.mul(subBlend).mul(0.55);
+
+      const cHalf = sampleC(uv.add(dirN.mul(0.5)));
+      const cSpanA = sampleC(uv.add(dirN.mul(0.5)).add(dirT.mul(1.25)));
+      const cSpanB = sampleC(uv.add(dirN.mul(0.5)).sub(dirT.mul(1.25)));
+      const cEdge = cHalf.mul(0.52).add(cSpanA.add(cSpanB).mul(0.24));
+      aa.assign(mix(cM, cEdge, max(subK, float(0.28))));
+    });
+
+    const out = aa.toVar();
+
+    // ── 第二階段：保守型時間穩定（防止移動星艦／自轉星球拖影模糊，同時穩住遠方高樓微閃）──
     If(uBlend.greaterThan(0.01), () => {
-      // 1. 讀主場景深度，還原 WebGPU NDC（x,y ∈ [-1,1], z ∈ [0,1]）並重投影至上一幀螢幕座標
       const d = tDepth.sample(uv).level(0.0).r;
       const ndc = vec4(uv.x.mul(2.0).sub(1.0), float(1.0).sub(uv.y.mul(2.0)), d, 1.0);
       const prevClip = uReproj.mul(ndc);
@@ -79,52 +143,47 @@ export function createTAAMat(depthTexture: any, U: Record<string, any>) {
         .and(prevClip.w.greaterThan(0.0));
 
       If(inBounds, () => {
-        // 2. 在 YCoCg（經 Karis 亮度壓縮）計算 3×3 鄰域均值與標準差盒（Variance Clipping）
-        const m1 = vec3(0.0).toVar();
-        const m2 = vec3(0.0).toVar();
-        for (let y = -1; y <= 1; y++) {
-          for (let x = -1; x <= 1; x++) {
-            const s = max(tCurr.sample(clamp(uv.add(vec2(x, y).mul(uPx)), vec2(0.001), vec2(0.999))).level(0.0).rgb, vec3(0.0));
-            const yc = rgb2ycocg(karisTone(s));
-            m1.addAssign(yc);
-            m2.addAssign(yc.mul(yc));
-          }
-        }
+        // 用已讀好的 3×3 鄰域（0 額外貼圖讀取！）建立緊緻 YCoCg 變異盒
+        const s0 = rgb2ycocg(karisTone(cM));
+        const s1 = rgb2ycocg(karisTone(cN));
+        const s2 = rgb2ycocg(karisTone(cS));
+        const s3 = rgb2ycocg(karisTone(cW));
+        const s4 = rgb2ycocg(karisTone(cE));
+        const s5 = rgb2ycocg(karisTone(cNW));
+        const s6 = rgb2ycocg(karisTone(cNE));
+        const s7 = rgb2ycocg(karisTone(cSW));
+        const s8 = rgb2ycocg(karisTone(cSE));
+
+        const m1 = s0.add(s1).add(s2).add(s3).add(s4).add(s5).add(s6).add(s7).add(s8);
+        const m2 = s0
+          .mul(s0)
+          .add(s1.mul(s1))
+          .add(s2.mul(s2))
+          .add(s3.mul(s3))
+          .add(s4.mul(s4))
+          .add(s5.mul(s5))
+          .add(s6.mul(s6))
+          .add(s7.mul(s7))
+          .add(s8.mul(s8));
         const mean = m1.div(9.0);
         const std = sqrt(max(m2.div(9.0).sub(mean.mul(mean)), vec3(0.0)));
-        const gamma = float(1.18);
+        const gamma = float(0.75);
         const boxMin = mean.sub(std.mul(gamma));
         const boxMax = mean.add(std.mul(gamma));
 
-        // 3. 將上一幀歷史像素鉗制在鄰域變異盒內，完全杜絕移動物體與爆炸殘影
         const histRaw = max(tPrev.sample(prevUv).level(0.0).rgb, vec3(0.0));
-        const histYC = clamp(rgb2ycocg(karisTone(histRaw)), boxMin, boxMax);
-        const currYC = rgb2ycocg(karisTone(curr));
+        const histTone = karisTone(histRaw);
+        const currTone = karisTone(aa);
+        const histYC = clamp(rgb2ycocg(histTone), boxMin, boxMax);
+        const currYC = rgb2ycocg(currTone);
 
-        // 快速鏡頭旋轉時自動微降歷史權重保持畫面俐落
+        // 雙重反殘影排斥：只要鏡頭移動快或動態物件（飛船/機甲/自轉地形）亮度變化 > 10%，立刻大幅降權保銳利
         const vel = length(prevUv.sub(uv));
-        const alpha = uBlend.mul(smoothstep(0.06, 0.002, vel));
-        const resolvedYC = mix(currYC, histYC, alpha);
-        out.assign(karisUntone(ycocg2rgb(resolvedYC)));
+        const lumDiff = abs(luma(histTone).sub(luma(currTone)));
+        const motionGuard = smoothstep(0.032, 0.001, vel).mul(smoothstep(0.18, 0.025, lumDiff));
+        const alpha = uBlend.mul(motionGuard);
+        out.assign(karisUntone(ycocg2rgb(mix(currYC, histYC, alpha))));
       });
-    }).Else(() => {
-      // 首幀或換幕瞬間（無歷史幀）：套用輕量亮度導向亞像素抗鋸齒，消除單幀無 MSAA 的細線鋸齒
-      const lC = dot(curr, vec3(0.299, 0.587, 0.114));
-      const cN = max(tCurr.sample(clamp(uv.sub(vec2(0.0, uPx.y)), vec2(0.001), vec2(0.999))).level(0.0).rgb, vec3(0.0));
-      const cS = max(tCurr.sample(clamp(uv.add(vec2(0.0, uPx.y)), vec2(0.001), vec2(0.999))).level(0.0).rgb, vec3(0.0));
-      const cW = max(tCurr.sample(clamp(uv.sub(vec2(uPx.x, 0.0)), vec2(0.001), vec2(0.999))).level(0.0).rgb, vec3(0.0));
-      const cE = max(tCurr.sample(clamp(uv.add(vec2(uPx.x, 0.0)), vec2(0.001), vec2(0.999))).level(0.0).rgb, vec3(0.0));
-      const lN = dot(cN, vec3(0.299, 0.587, 0.114));
-      const lS = dot(cS, vec3(0.299, 0.587, 0.114));
-      const lW = dot(cW, vec3(0.299, 0.587, 0.114));
-      const lE = dot(cE, vec3(0.299, 0.587, 0.114));
-      const lMin = min(lC, min(min(lN, lS), min(lW, lE)));
-      const lMax = max(lC, max(max(lN, lS), max(lW, lE)));
-      const contrast = lMax.sub(lMin);
-      const isHoriz = abs(lN.add(lS).sub(lC.mul(2.0))).greaterThanEqual(abs(lW.add(lE).sub(lC.mul(2.0))));
-      const blendCol = select(isHoriz, cN.add(cS).mul(0.5), cW.add(cE).mul(0.5));
-      const edgeW = smoothstep(0.08, 0.35, contrast.div(lMax.add(0.15))).mul(0.32);
-      out.assign(mix(curr, blendCol, edgeW));
     });
 
     return vec4(out, 1.0);

@@ -166,6 +166,11 @@ export function createSpaceIBLBakeMat(U: Record<string, any>) {
         const rimPow = pow(clamp(rimView, 0.0, 1.0), 3.6);
         pCol.addAssign(uAirC.mul(uSunC).mul(rimPow).mul(float(0.05).add(day.mul(1.45))));
 
+        // B2 極區磁層極光微弱環境回照（飛越兩極上空時，機甲與星艦裝甲邊緣映出翠青／紫羅蘭極光）
+        const poleBand = exp(pow(abs(pL.y).sub(0.865).mul(14.0), 2.0).negate());
+        const aurCol = mix(vec3(0.12, 0.95, 0.58), vec3(0.55, 0.22, 0.95), smoothstep(0.83, 0.92, abs(pL.y)));
+        pCol.addAssign(aurCol.mul(poleBand).mul(night.mul(0.85).add(0.15)).mul(0.45));
+
         // 若行星環在星球後方則被遮擋，在星球前方則疊加
         const frontRing = step(ringT, hitT).mul(ringA);
         c.assign(mix(pCol, ringCol, frontRing));

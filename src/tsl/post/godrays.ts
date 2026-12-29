@@ -45,7 +45,7 @@ export function createGodRaysMat(depthTexture: any, U: Record<string, any>) {
       const span = min(distAsp, maxSpan);
       const dir = select(distAsp.greaterThan(1e-4), toSun.mul(span.div(distAsp)), vec2(0.0));
 
-      const STEPS = 20;
+      const STEPS = 14;
       const stepVec = dir.div(float(STEPS));
       // 交錯梯度噪點抖動起點，徹底消除放射條紋帶紋
       const jitter = fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715)))));

@@ -54,6 +54,7 @@ export const spaceIBL = {
     aaaU.uSunCol.value.copy(U.uSunC.value);
     aaaU.uCityCol.value.copy(U.uCity.value);
     aaaU.uPlanetP.value.set(U.uAir.value, U.uCrit.value, U.uHot.value, city.mesh.visible ? 1 : 0);
+    aaaU.uHasPlanet.value = lightU.uC0.value.w;
     aaaU.uTime.value = U.uTime.value;
 
     if (!aaa.on || !aaaCfg.ibl) {

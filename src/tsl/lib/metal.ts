@@ -1,6 +1,8 @@
 /* ───────────── 機體金屬與環境反射庫（由 src/shaders/lib-metal.glsl 轉譯） ───────────── */
 import * as TSL from 'three/tsl';
+import { aaaU } from '../../js/aaa';
 import { refTex2D, refU } from '../helpers';
+import { sampleSpaceIBL, sampleSpaceIrradiance } from '../craft/ibl';
 import { makeWorldLight } from './worldlight';
 
 const {
@@ -157,6 +159,9 @@ export function makeMetalLib(U: Record<string, any>) {
   const uE = refU(U.uE, 'mat3');
   const uSunW = refU(U.uSunW, 'vec3');
   const uSunC = refU(U.uSunC, 'vec3');
+  const uAAA = refU(aaaU.uAAA, 'float');
+  const uIBL = refU(aaaU.uIBL, 'float');
+  const tIBL = refTex2D(aaaU.tIBL);
 
   const starSky = Fn(([d]: any) => {
     const u = vec2(atan(d.z, d.x.negate()).div(6.2831853), float(1.0).sub(acos(clamp(d.y, -1.0, 1.0)).div(3.14159265)));
@@ -188,7 +193,9 @@ export function makeMetalLib(U: Record<string, any>) {
         ),
       );
     });
-    return c;
+    const useIBL = uAAA.mul(uIBL);
+    const iblCol = sampleSpaceIBL(tIBL, r, ro).mul(0.92);
+    return mix(c, iblCol, useIBL);
   });
 
   /** 自陰影 3×3 雙線性加權 PCF（tSh 為 RenderTarget，TextureNode 取樣需翻轉 Y：0.5 - v.y * 0.5） */
@@ -220,8 +227,12 @@ export function makeMetalLib(U: Record<string, any>) {
 
   const envRough = Fn(([R, E, ro]: any) => {
     const s = smoothstep(0.46, 0.24, ro);
-    return select(s.lessThan(1.0), mix(worldSpec(uE.mul(R), ro), E, s), E);
+    const legacy = select(s.lessThan(1.0), mix(worldSpec(uE.mul(R), ro), E, s), E);
+    // AAA 動態太空 HDRI 已內建多階 Mipmap 粗糙度預過濾，全粗糙度區間保留真實星球與日冕反射
+    return mix(legacy, E, uAAA.mul(uIBL));
   });
 
-  return { starSky, envLight, selfSh, envRough, worldDiffuse, worldSpec, uE, uSunW, uSunC };
+  const iblIrradiance = Fn(([N]: any) => sampleSpaceIrradiance(tIBL, uE.mul(N)).mul(uAAA).mul(uIBL));
+
+  return { starSky, envLight, selfSh, envRough, iblIrradiance, worldDiffuse, worldSpec, uE, uSunW, uSunC, uAAA, uIBL };
 }

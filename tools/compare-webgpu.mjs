@@ -40,6 +40,10 @@ export const MILESTONE_SCENES = {
   M2: ['orbit', 'night', 'low', 'pitlow', 'gas', 'ocean', 'crystal', 'city', 'belt', 'cloud', 'sun', 'hole'],
   M3: ['ship', 'mech', 'cockpit', 'helm'],
   M4: ['orbit', 'night', 'low', 'gas', 'crystal', 'city', 'ship', 'mech', 'cockpit', 'helm', 'battle', 'foes', 'fort', 'lance'],
+  A1: ['ship', 'mech', 'cockpit', 'helm', 'orbit', 'ocean', 'crystal', 'night'],
+  A2: ['city', 'mech', 'ship', 'orbit', 'low', 'cockpit'],
+  A3: ['orbit', 'night', 'low', 'fort', 'city', 'gas', 'sun'],
+  A4: ['orbit', 'night', 'low', 'gas', 'crystal', 'city', 'ship', 'mech', 'cockpit', 'helm', 'battle', 'foes', 'fort', 'lance'],
 };
 
 function findBrowser() {
@@ -345,6 +349,8 @@ async function captureRun({ distDir, backend, scenes, width = 640, height = 360,
         W.city?.gather?.(W.shakeCam);
       }
       W.hud?.tick?.(0);
+      W.ship?.light?.();
+      W.spaceIBL?.update?.();
       W.post.fresh = true;
       await W.post.render(W.world.parent, W.shakeCam, 0);
       await W.post.render(W.world.parent, W.shakeCam, 0);

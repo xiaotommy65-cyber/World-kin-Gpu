@@ -17,6 +17,7 @@ import { FOV, rig, univ } from './universe';
 import { soon } from './moves';
 import { entities } from './range';
 import { laser, ship } from './ship';
+import { spaceIBL } from './ibl';
 import { cockpit } from './cockpit';
 import { helm } from './helm';
 import { flight } from './flight';
@@ -449,6 +450,7 @@ function frame(now: number) {
   if (univ.focus) air.update();
   U.uRing.value = ring.visible ? ringU.uFade.value : 0;
   ship.light();
+  spaceIBL.update();
   gpu.mark('影子');
   ship.shade();
   ink.draw(shakeCam, rd);

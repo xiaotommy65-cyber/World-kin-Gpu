@@ -1,8 +1,9 @@
 /* ───────────── 行星地表 3D 位移與著色（planet.vert + planet.frag 原味 TSL 轉譯） ───────────── */
 import * as TSL from 'three/tsl';
+import { aaaU } from '../../js/aaa';
 import { GFX } from '../../js/core';
 import { NL, NW } from '../../js/glsl';
-import { makeNodeMat } from '../helpers';
+import { makeNodeMat, refU } from '../helpers';
 import { makeGrainLib } from '../lib/grain';
 import { h33 } from '../lib/noise';
 import { film, hot } from '../lib/ramp';
@@ -94,6 +95,7 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
   const REAL = !!GFX.real;
 
   const ctx = bindPlanetU(U);
+  const uAAA = refU(aaaU.uAAA, 'float');
   const { vn4, vnG, fbmG } = makeGrainLib(ctx.tN);
 
   const vP = varying(vec3(0.0), 'vPlP');
@@ -486,7 +488,10 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
         });
       }
 
-      const N = normalize(p.sub(E.mul(g.x).mul(1.25)).sub(No.mul(g.y).mul(1.25)).sub(bump));
+      // AAA 強化地形與撞擊坑微法線立體感，使山脊與斜射陽光更具雕刻層次
+      const gScale = mix(1.25, 1.68, uAAA);
+      const bumpScale = mix(1.0, 1.38, uAAA);
+      const N = normalize(p.sub(E.mul(g.x).mul(gScale)).sub(No.mul(g.y).mul(gScale)).sub(bump.mul(bumpScale)));
       const V = normalize(ctx.uCam.sub(vP));
       const ck = b.a;
       const water = b.g.mul(float(1.0).sub(ctx.uLava)).mul(float(1.0).sub(smoothstep(0.1, 0.5, d.r))).toVar();
@@ -596,7 +601,7 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
 
       const sh = (REAL
         ? pit.mul(float(1.0).sub(smoothstep(0.05, 0.75, cloudShadowTex).mul(0.86).mul(ctx.uCloud).mul(gone)))
-        : float(1.0).sub(cloudShadowTex.mul(0.72).mul(ctx.uCloud).mul(gone)).mul(pit)
+        : float(1.0).sub(cloudShadowTex.mul(mix(0.72, 0.88, uAAA)).mul(ctx.uCloud).mul(gone)).mul(pit)
       ).toVar();
 
       // 山影
@@ -634,25 +639,40 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
         );
       });
 
-      const sunc = REAL
+      const suncLegacy = REAL
         ? vec3(1.62, 1.52, 1.42).mul(ctx.uSunC).mul(select(ctx.uAir.greaterThan(0.1), ctx.sunT(float(1.0), sd), vec3(1.0)))
         : mix(vec3(1.5, 0.55, 0.2), vec3(1.55, 1.45, 1.32), smoothstep(-0.02, 0.35, sd)).mul(ctx.uSunC);
-      const skyl = airTex.rgb.mul(ctx.airB()).mul(AIR_H * 3.2).mul(ctx.uSunC);
-      const amb = REAL ? float(0.35) : float(1.0).add(nr.mul(1.6));
+      // AAA 寫實衛星攝影光影：嚴格控制亮部不爆白（避免 AgX 去飽和發粉），加深暗面與晨昏線琥珀紅橘散射
+      const termWarm = mix(vec3(1.55, 0.58, 0.22), vec3(1.0), smoothstep(-0.03, 0.24, sd));
+      const suncAAA = vec3(1.48, 1.42, 1.34)
+        .mul(ctx.uSunC)
+        .mul(select(ctx.uAir.greaterThan(0.1), ctx.sunT(float(1.0), sd).mul(termWarm), termWarm));
+      const sunc = mix(suncLegacy, suncAAA, uAAA);
+      const skyl = airTex.rgb.mul(ctx.airB()).mul(AIR_H * 3.2).mul(ctx.uSunC).mul(mix(1.0, 0.62, uAAA));
+      const ambLegacy = REAL ? float(0.35) : float(1.0).add(nr.mul(1.6));
+      const amb = mix(ambLegacy, float(0.14), uAAA);
 
-      const c = al
+      // AAA 深邃衛星反照率：深鈷藍海洋＋濃郁翠綠/赭石陸地，徹底消除原版粉白過曝感
+      const alRich = pow(max(al, vec3(0.0)), vec3(1.22)).mul(0.88);
+      const alEff = mix(
+        al,
+        mix(alRich, alRich.mul(vec3(0.42, 0.68, 1.08)), water.mul(0.75)),
+        uAAA.mul(float(1.0).sub(ctx.uLava)).mul(float(1.0).sub(gas)),
+      );
+
+      const c = alEff
         .mul(
           sunc
-            .mul(nd.mul(sh).mul(1.9).add(nr.mul(0.07).mul(smoothstep(-0.05, 0.6, sd)).mul(open)))
+            .mul(nd.mul(sh).mul(mix(1.9, 1.78, uAAA)).add(nr.mul(0.07).mul(smoothstep(-0.05, 0.6, sd)).mul(open)))
             .add(vec3(0.013, 0.017, 0.026).mul(amb).mul(open))
             .add(skyl.mul(float(0.62).add(dot(N, p).mul(0.38))).mul(open)),
         )
         .mul(float(1.0).sub(uPit.mul(0.3).mul(smoothstep(0.1, 0.9, d.g))))
         .toVar();
 
-      // 海面反光
+      // 海面反光（AAA 雙瓣 GGX 太陽耀斑：銳利鑽石碎浪反光＋廣域海面波光＋深藍菲涅耳反射）
       If(water.greaterThan(0.0), () => {
-        const nW = normalize(p.add(N.sub(p).mul(0.55)));
+        const nW = normalize(p.add(N.sub(p).mul(mix(0.55, 0.78, uAAA))));
         const hW = normalize(ctx.uSun.add(V));
         const nh = max(dot(nW, hW), 0.0);
         const A = float(0.021).add(n1.mul(n1).mul(0.03));
@@ -660,12 +680,21 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
         const omVH = float(1.0).sub(max(dot(V, hW), 0.0));
         const F = float(0.022).add(pow(max(omVH, 0.0), 5.0).mul(0.978));
         const nv = max(dot(nW, V), 0.06);
-        const spec = sunc
+        const specBase = sunc
           .mul(min(A.div(D.mul(D)).mul(F).mul(0.3).mul(smoothstep(-0.02, 0.12, sd)).div(nv.add(0.12)), 4.0))
           .mul(float(0.55).add(n3.mul(0.9)))
           .mul(sh);
-        const skyRefl = skyl.mul(float(0.03).add(pow(max(float(1.0).sub(nv), 0.0), 5.0).mul(0.5)));
-        c.addAssign(spec.add(skyRefl).mul(water));
+        // 銳利鑽石碎浪太陽反光瓣（在深藍海面上形成一眼可見的 NASA 衛星耀斑！）
+        const aSharp = float(0.0038).add(n3.mul(0.0045));
+        const dSharp = nh.mul(nh).mul(aSharp.sub(1.0)).add(1.0);
+        const specGlint = sunc
+          .mul(min(aSharp.div(dSharp.mul(dSharp)).mul(F).mul(0.38).mul(smoothstep(-0.02, 0.14, sd)).div(nv.add(0.06)), 12.0))
+          .mul(float(0.5).add(n1.mul(n3).mul(2.2)))
+          .mul(sh)
+          .mul(uAAA);
+        const fresPow = pow(max(float(1.0).sub(nv), 0.0), 4.2);
+        const skyRefl = skyl.mul(float(0.03).add(fresPow.mul(mix(0.5, 1.85, uAAA))));
+        c.addAssign(specBase.add(specGlint).add(skyRefl).mul(water));
       });
 
       const H = normalize(ctx.uSun.add(V));
@@ -684,7 +713,8 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
             .mul(mix(sunc, ctx.uSunC.mul(1.3), 0.6))
             .mul(vec3(0.57, 1.18, 1.82))
             .mul(max(w.sub(nd), 0.0))
-            .mul(mix(0.5, 1.0, sh)),
+            .mul(mix(0.5, 1.0, sh))
+            .mul(mix(1.0, 1.55, uAAA)),
         );
       });
 
@@ -707,7 +737,7 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
             .mul(float(1.0).sub(d.r))
             .mul(float(1.0).sub(fz))
             .mul(f)
-            .mul(sunc.mul(nd).mul(sh).mul(nh16).mul(0.42).add(skyl.mul(q).mul(q).mul(0.9))),
+            .mul(sunc.mul(nd).mul(sh).mul(nh16).mul(mix(0.42, 0.85, uAAA)).add(skyl.mul(q).mul(q).mul(mix(0.9, 1.45, uAAA)))),
         );
       });
 

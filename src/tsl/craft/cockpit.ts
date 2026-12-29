@@ -1,11 +1,13 @@
 /* ───────────── 第一人稱駕駛艙與機甲頭盔外殼（M3 TSL 轉譯：cockpit.frag + uPm[6]） ───────────── */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import { aaaU } from '../../js/aaa';
 import { makeNodeMat, refArr, refFlatVec3, refTex2D, refU } from '../helpers';
 import { vn } from '../lib/noise';
 import { makeWorldLight } from '../lib/worldlight';
 import { film } from '../lib/film';
 import { plasma } from '../lib/plasma';
+import { sampleSpaceIBL, sampleSpaceIrradiance } from './ibl';
 
 const {
   Fn,
@@ -17,6 +19,7 @@ const {
   vec4,
   floor,
   abs,
+  sqrt,
   pow,
   exp,
   sin,
@@ -86,6 +89,9 @@ export function createCockpitMat(U: Record<string, any>, opts: { pike?: boolean 
   const t2 = refTex2D(U.t2);
   const uV = refArr(U.uV, 'float');
   const uPl = pike ? refU(U.uPl, 'vec2') : null;
+  const uAAA = refU(aaaU.uAAA, 'float');
+  const uIBL = refU(aaaU.uIBL, 'float');
+  const tIBL = refTex2D(aaaU.tIBL);
 
   const dial = Fn(([k, q]: any) => {
     const p = q.mul(2.0).sub(1.0);
@@ -102,7 +108,16 @@ export function createCockpitMat(U: Record<string, any>, opts: { pike?: boolean 
     const g = smoothstep(0.02, 0.0, abs(p.y.sub(p.x.mul(0.5)).sub(0.42)).sub(0.1))
       .mul(0.035)
       .mul(step(r, 0.95));
-    return c.mul(1.02).add(g);
+    // AAA 儀錶藍寶石弧面玻璃微反光＋加深錶面黑底對比（讓橘紅發光刻度與指針更銳利立體）
+    const domeN = normalize(vec3(p.x.mul(0.45), p.y.mul(0.45), sqrt(max(float(1.0).sub(r.mul(r).mul(0.25)), 0.1))));
+    const domeR = uE.mul(reflect(vec3(0.0, 0.0, -1.0), domeN));
+    const glassRefl = min(sampleSpaceIBL(tIBL, domeR, float(0.15)), vec3(1.2))
+      .mul(float(0.025).add(pow(clamp(r, 0.0, 1.0), 3.5).mul(0.08)))
+      .mul(step(r, 0.96))
+      .mul(uAAA)
+      .mul(uIBL);
+    const dialBase = mix(c.mul(1.02), pow(max(c, vec3(0.0)), vec3(1.25)).mul(1.28), uAAA);
+    return dialBase.add(g).add(glassRefl);
   });
 
   const frag = Fn(() => {
@@ -139,13 +154,20 @@ export function createCockpitMat(U: Record<string, any>, opts: { pike?: boolean 
     const out = vec4(0.0, 0.0, 0.0, 1.0).toVar();
 
     If(id.greaterThan(11.5), () => {
-      // 頭盔面罩玻璃防眩鍍膜
+      // 頭盔面罩玻璃防眩鍍膜 + AAA 邊緣冷藍微折射反光（保持視野中央絕對通透，絕不泛白）
       const k = vQ.x;
       const s0 = max(dot(normalize(vV.xy), uSunV.xy), 0.0);
       const g = smoothstep(0.0, 1.0, k);
       const s = s0.mul(s0).mul(smoothstep(-0.35, 0.25, uSunV.z.negate()));
       const col = mix(film(475.0, 1.0), film(600.0, 1.0).mul(vec3(1.0, 0.8, 0.65)), smoothstep(0.75, 1.0, k).mul(0.7)).mul(uSunC);
-      out.assign(vec4(col, g.mul(g).mul(0.34).mul(s).mul(s)));
+      const rimMask = pow(g, 3.2);
+      const visorRefl = min(sampleSpaceIBL(tIBL, uE.mul(reflect(V.negate(), n)), float(0.1)), vec3(1.4))
+        .mul(vec3(0.55, 0.82, 1.15))
+        .mul(rimMask.mul(0.22))
+        .mul(uAAA)
+        .mul(uIBL);
+      const aBase = g.mul(g).mul(0.34).mul(s).mul(s);
+      out.assign(vec4(col.add(visorRefl), clamp(aBase.add(rimMask.mul(0.08).mul(uAAA).mul(uIBL)), 0.0, 0.45)));
     })
       .ElseIf(id.greaterThan(10.5), () => {
         const k = vQ.x;
@@ -233,17 +255,39 @@ export function createCockpitMat(U: Record<string, any>, opts: { pike?: boolean 
         const f1 = float(1.0).sub(nv);
         const f5 = f1.mul(f1).mul(f1).mul(f1).mul(f1);
 
-        const c = al
-          .mul(uSunC.mul(d).mul(1.9).mul(sh).add(worldDiffuse(uE.mul(n)).mul(2.0).add(uWL_In).mul(ao)))
+        const useIBL = uAAA.mul(uIBL);
+        const aoCockpit = pow(max(ao, 0.01), mix(1.0, 1.65, uAAA));
+        // 深沉陽極黑鋼座艙內裝：壓暗環境底色，讓窗外星球與發光儀表、支架邊緣高光產生電影級反差
+        const alCab = mix(al, al.mul(0.68), uAAA);
+        const roCab = mix(ro, clamp(ro.mul(0.78), 0.14, 0.85), uAAA);
+        const irr = sampleSpaceIrradiance(tIBL, uE.mul(n)).mul(useIBL);
+        const c = alCab
+          .mul(
+            uSunC
+              .mul(d)
+              .mul(mix(1.9, 1.55, uAAA))
+              .mul(sh)
+              .add(worldDiffuse(uE.mul(n)).mul(mix(2.0, 0.42, uAAA)).add(irr.mul(0.32)).add(uWL_In.mul(mix(1.0, 0.4, uAAA))).mul(aoCockpit)),
+          )
           .toVar();
         const h = normalize(uSunV.add(V));
-        const A = ro.mul(ro);
+        const A = roCab.mul(roCab);
         const A2 = A.mul(A);
         const nh = max(dot(n, h), 0.0);
         const qSpec = nh.mul(nh).mul(A2.sub(1.0)).add(1.0);
-        c.addAssign(uSunC.mul(min(A2.div(qSpec.mul(qSpec)).mul(F0).mul(0.5), 2.5)).mul(d).mul(sh));
-        c.addAssign(worldSpec(uE.mul(reflect(V.negate(), n)), ro).mul(F0.add(float(1.0).sub(F0).mul(f5).mul(float(1.0).sub(ro)))).mul(ao));
-        c.addAssign(al.mul(vec3(3.4, 1.5, 0.5)).mul(uCh).mul(max(dot(n, normalize(vec3(0.0, -0.25, -1.0).sub(vO.mul(0.3)))), 0.0)).mul(1.6));
+        c.addAssign(uSunC.mul(min(A2.div(qSpec.mul(qSpec)).mul(F0).mul(mix(0.5, 0.72, uAAA)), 2.2)).mul(d).mul(sh));
+        const wRefl = uE.mul(reflect(V.negate(), n));
+        const iblSpec = min(sampleSpaceIBL(tIBL, wRefl, roCab), vec3(2.4)).mul(0.58);
+        const specIbl = mix(worldSpec(wRefl, ro), iblSpec, useIBL);
+        c.addAssign(specIbl.mul(F0.add(float(1.0).sub(F0).mul(f5).mul(float(1.0).sub(roCab)))).mul(aoCockpit));
+        // 座艙前方儀表板暖橘微光照映在相鄰支架邊緣（克制提亮金屬倒角）
+        const dashBounce = vec3(0.42, 0.14, 0.04)
+          .mul(smoothstep(0.05, -0.55, vO.y))
+          .mul(max(dot(n, normalize(vec3(0.0, -0.4, 0.9))), 0.0))
+          .mul(aoCockpit)
+          .mul(uAAA);
+        c.addAssign(alCab.mul(dashBounce));
+        c.addAssign(alCab.mul(vec3(3.4, 1.5, 0.5)).mul(uCh).mul(max(dot(n, normalize(vec3(0.0, -0.25, -1.0).sub(vO.mul(0.3)))), 0.0)).mul(1.6));
 
         If(m.greaterThan(0.5).and(m.lessThan(1.5)), () => {
           c.assign(

@@ -100,9 +100,12 @@ import { scree } from './scree';
 import { tracks } from './tracks';
 import { wear } from './wear';
 import { gyro } from './gyro';
+import { aaa } from './aaa';
+import { spaceIBL } from './ibl';
 
 BOOT.to(0.62, '正在準備畫面…');
 await renderer.init();
+aaa.init(renderer);
 BOOT.to(0.64, '正在讀取存檔…');
 ship.init();
 cockpit.init();
@@ -226,6 +229,8 @@ window.WORLDKILN = {
   U,
   post,
   renderer,
+  aaa,
+  spaceIBL,
   sfx,
   missiles,
   ruin,

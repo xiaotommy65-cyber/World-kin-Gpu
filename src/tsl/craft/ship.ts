@@ -144,7 +144,7 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
     return clipOut;
   });
 
-  const { envLight, selfSh, envRough, worldDiffuse, uE, uSunW, uSunC } = makeMetalLib(U);
+  const { envLight, selfSh, envRough, iblIrradiance, worldDiffuse, uE, uSunW, uSunC, uAAA } = makeMetalLib(U);
   const uCh = refU(U.uCh, 'float');
   const uTh = refU(U.uTh, 'float');
   const uTime = refU(U.uTime, 'float');
@@ -384,42 +384,60 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
     If(mech, () => {
       al.mulAssign(mix(0.5, 1.0, vA));
     });
+    // AAA 硬派科幻金屬接觸深邃度：加深裝甲溝槽與 46 骨關節內凹遮蔽，壓深漆面色階凸顯機體厚重質感
+    const aoEff = pow(max(ao, 0.01), mix(1.0, 1.85, uAAA));
+    const alEff = mix(al, pow(max(al, vec3(0.0)), vec3(1.14)).mul(0.84), uAAA);
+    const roEff = mix(ro, clamp(ro.mul(0.78), 0.1, 0.85), uAAA.mul(met));
 
     const nl = max(dot(n, uSunW), 0.0);
     const nv = max(dot(n, V), 0.02);
     const sh = selfSh(vS, nl);
     const h = normalize(uSunW.add(V));
     const R = reflect(V.negate(), n);
-    const tint = mix(vec3(1.0), al.mul(2.2).add(0.24).mul(burn), met);
+    const tint = mix(vec3(1.0), alEff.mul(2.2).add(0.24).mul(burn), met);
     const f0 = tint.mul(F0);
-    const E = envLight(R, ro);
+    const E = envLight(R, roEff);
     const nh = max(dot(n, h), 0.0);
     const f1 = float(1.0).sub(nv);
     const f5 = f1.mul(f1).mul(f1).mul(f1).mul(f1);
     const fc = float(0.04).add(f5.mul(0.9)).mul(cc);
 
-    const e2 = ggxDirAlbedo(nv, ro);
-    const spA = specA(n, ro);
-    const spACc = specA(n, 0.2);
-    const gs = glint(f0, worldGain(f0, e2.x), nh, nl, nv, max(dot(V, h), 0.0), spA).mul(0.76 * KEY).mul(sh);
+    const e2 = ggxDirAlbedo(nv, roEff);
+    const spA = specA(n, roEff);
+    const spACc = specA(n, mix(0.2, 0.12, uAAA));
+    const keyEff = float(KEY).mul(mix(1.0, 1.24, uAAA));
+    const glintEff = float(GLINT).mul(mix(1.0, 1.85, uAAA));
+    const fillEff = float(FILL).mul(mix(1.0, 0.28, uAAA));
+    const eyeEff = float(EYE).mul(mix(1.0, 0.06, uAAA));
+    const gs = glint(f0, worldGain(f0, e2.x), nh, nl, nv, max(dot(V, h), 0.0), spA).mul(0.76).mul(keyEff).mul(sh);
     const fe = worldEnv(f0, e2);
 
-    const c = al
+    // 結合克制的動態太空 HDRI 漫反射（星球反光色＋深黑太空陰影）取代灰白平面補光
+    const diffEnv = worldDiffuse(uE.mul(n))
+      .mul(fillEff)
+      .add(iblIrradiance(n).mul(0.42))
+      .add(vec3(0.15, 0.155, 0.16).mul(eyeEff).mul(nv));
+    const specEnv = envRough(R, E, roEff)
+      .mul(mix(1.0, 1.15, uAAA))
+      .add(eyeLight(R, V).mul(met).mul(mix(1.6, 0.35, uAAA)));
+
+    const c = alEff
       .mul(float(1.0).sub(met))
-      .mul(uSunC.mul(nl).mul(sh).mul(KEY).add(worldDiffuse(uE.mul(n)).mul(FILL).add(vec3(0.15, 0.155, 0.16).mul(EYE).mul(nv)).mul(ao)))
-      .add(uSunC.mul(min(gs, vec3(float(0.1).add(smoothstep(0.0, 0.35, nv).mul(3.1))))).mul(GLINT))
-      .add(envRough(R, E, ro).add(eyeLight(R, V).mul(met).mul(1.6)).mul(fe).mul(mix(0.35, 1.0, ao)))
+      .mul(uSunC.mul(nl).mul(sh).mul(keyEff).add(diffEnv.mul(aoEff)))
+      .add(uSunC.mul(min(gs, vec3(float(0.1).add(smoothstep(0.0, 0.35, nv).mul(mix(3.1, 5.2, uAAA)))))).mul(glintEff))
+      .add(specEnv.mul(fe).mul(mix(0.35, 1.0, aoEff)))
       .toVar();
 
-    // 透明保護漆
+    // 透明保護漆（AAA 模式以深邃烤漆底＋銳利清漆與掠角 IBL 金屬輪廓光呈現 3A 機甲質感）
+    const EClear = envLight(R, mix(ro, 0.1, uAAA));
     c.assign(
       c
         .mul(float(1.0).sub(fc.mul(0.6)))
         .add(
           uSunC
-            .mul(min(ggx(nh, spACc).mul(nl).mul(sh).mul(0.42), 9.0))
-            .mul(GLINT)
-            .add(E.add(eyeLight(R, V)).mul(ao))
+            .mul(min(ggx(nh, spACc).mul(nl).mul(sh).mul(mix(0.42, 0.72, uAAA)), 12.0))
+            .mul(glintEff)
+            .add(mix(E, EClear.mul(1.05), uAAA).add(eyeLight(R, V).mul(mix(1.0, 0.15, uAAA))).mul(aoEff))
             .mul(fc),
         ),
     );

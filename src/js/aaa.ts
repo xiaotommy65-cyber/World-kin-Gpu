@@ -20,6 +20,21 @@ export interface AAAConfig {
   aurora: boolean;
   distort: boolean;
   cityArt: boolean;
+  /** D3 3D Volumetric Cloud Storage3DTexture resolution (0 / 64 / 96 / 128) */
+  cloud3dSize: number;
+  /** D3 3D Cloud raymarch step count */
+  cloudSteps: number;
+  /** D4 Half-res depth Screen-Space Reflections */
+  ssr: boolean;
+  ssrSteps: number;
+  /** D5 GPU Compute fire-rain particle cap */
+  emberMax: number;
+  /** D6 GPU Compute thermal lava diffusion texture width (0 / 256 / 512) */
+  lavaRes: number;
+  /** D2/D4 CC0 PBR asset budget: none / metal / full */
+  pbrAssets: 'none' | 'metal' | 'full';
+  /** D7 GPU Compute city frustum/horizon culling */
+  gpuCull: boolean;
 }
 
 const TIER_PRESETS: Record<AAATier, AAAConfig> = {
@@ -35,6 +50,14 @@ const TIER_PRESETS: Record<AAATier, AAAConfig> = {
     aurora: false,
     distort: false,
     cityArt: false,
+    cloud3dSize: 0,
+    cloudSteps: 0,
+    ssr: false,
+    ssrSteps: 0,
+    emberMax: 0,
+    lavaRes: 0,
+    pbrAssets: 'none',
+    gpuCull: false,
   },
   mobile: {
     tier: 'mobile',
@@ -48,6 +71,14 @@ const TIER_PRESETS: Record<AAATier, AAAConfig> = {
     aurora: true,
     distort: true,
     cityArt: true,
+    cloud3dSize: 64,
+    cloudSteps: 6,
+    ssr: false,
+    ssrSteps: 0,
+    emberMax: 16384,
+    lavaRes: 256,
+    pbrAssets: 'metal',
+    gpuCull: false,
   },
   desktop: {
     tier: 'desktop',
@@ -61,6 +92,14 @@ const TIER_PRESETS: Record<AAATier, AAAConfig> = {
     aurora: true,
     distort: true,
     cityArt: true,
+    cloud3dSize: 96,
+    cloudSteps: 12,
+    ssr: true,
+    ssrSteps: 16,
+    emberMax: 98304,
+    lavaRes: 512,
+    pbrAssets: 'full',
+    gpuCull: true,
   },
   ultra: {
     tier: 'ultra',
@@ -74,6 +113,14 @@ const TIER_PRESETS: Record<AAATier, AAAConfig> = {
     aurora: true,
     distort: true,
     cityArt: true,
+    cloud3dSize: 128,
+    cloudSteps: 16,
+    ssr: true,
+    ssrSteps: 24,
+    emberMax: 196608,
+    lavaRes: 512,
+    pbrAssets: 'full',
+    gpuCull: true,
   },
 };
 
@@ -107,6 +154,15 @@ export const aaaU = {
   tBioDiff: { value: null as THREE.Texture | null },
   tBioNorm: { value: null as THREE.Texture | null },
   uBioPBR: { value: 0 },
+  /** D3 WebGPU Compute 3D 體積雲密場（64³/96³/128³ RGBA16Float Storage3DTexture） */
+  tCloud3D: { value: null as THREE.Texture | null },
+  uCloud3D: { value: 0 },
+  /** D4 Poly Haven CC0 實拍金屬微法線與粗糙度貼圖（512×512 RG=nor_gl XY / B=rough） */
+  tMetalNrm: { value: null as THREE.Texture | null },
+  uMetalPBR: { value: 0 },
+  /** D6 WebGPU Compute 零延遲熔岩熱擴散與彈坑餘輝覆蓋層（RGBA16Float StorageTexture） */
+  tLava: { value: null as THREE.Texture | null },
+  uLavaGPU: { value: 0 },
 };
 
 const forceLegacy = Q.get('legacy') === '1';

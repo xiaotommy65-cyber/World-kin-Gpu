@@ -46,7 +46,8 @@ export const worldkilnBloomHighPass: any = /*@__PURE__*/ Fn(({ input, threshold 
   const l = max(c.r, max(c.g, c.b));
   const m = smoothstep(threshold.mul(0.55), threshold.mul(1.6), l);
   const raw = min(c.mul(m), vec3(14.0));
-  const soft = raw.div(vec3(1.0).add(raw.mul(0.16)));
+  // 略收緊柔膝壓縮（0.16 → 0.22），避免近距行星切割環高光過曝成死白
+  const soft = raw.div(vec3(1.0).add(raw.mul(0.22)));
   return vec4(mix(raw, soft, refU(aaaU.uAAA, 'float')), 1.0);
 });
 
@@ -150,6 +151,8 @@ export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<
   const uVolOn = refU(U.uVolOn, 'float');
   const tAna = refTex2D(U.tAna);
   const uAnaOn = refU(U.uAnaOn, 'float');
+  const tSSR = refTex2D(U.tSSR);
+  const uSSROn = refU(U.uSSROn, 'float');
   const tCmp = refTex2D(U.tCmp);
   const uAAA = refU(aaaU.uAAA, 'float');
   const uSplit = refU(aaaU.uSplit, 'float');
@@ -392,6 +395,10 @@ export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<
     });
     If(uAnaOn.greaterThan(0.5), () => {
       c.addAssign(tAna.sample(toRT(uv)).level(0.0).rgb.mul(uBloom.mul(0.28).add(0.14)).mul(flareGuard).mul(core));
+    });
+    // D4 半解析螢幕空間反射合成（火光／雷射／切割環／日光倒映於海面、機甲與座艙）
+    If(uSSROn.greaterThan(0.5), () => {
+      c.addAssign(tSSR.sample(toRT(uv)).level(0.0).rgb.mul(0.42).mul(flareGuard).mul(core));
     });
 
     // 套用自動曝光適應

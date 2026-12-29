@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { GFX } from '../../js/core';
+import { aaaU } from '../../js/aaa';
 import { makeNodeMat, refArr, refTex2D, refU } from '../helpers';
 import { vn } from '../lib/noise';
 import { ggxDirAlbedo, worldEnv, worldGain } from '../lib/worldlight';
@@ -153,6 +154,8 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
   const uFk = refU(U.uFk, 'vec2');
   const uPl = pike ? refU(U.uPl, 'vec2') : null;
   const tMap = own ? refTex2D(U.tMap) : null;
+  const tMetalNrm = refTex2D(aaaU.tMetalNrm);
+  const uMetalPBR = refU(aaaU.uMetalPBR, 'float');
 
   const KEY = GFX.real ? 2.8 : 2.15;
   const GLINT = GFX.real ? 1.7 : 1.0;
@@ -384,10 +387,18 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
     If(mech, () => {
       al.mulAssign(mix(0.5, 1.0, vA));
     });
-    // AAA 硬派科幻金屬接觸深邃度：加深裝甲溝槽與 46 骨關節內凹遮蔽，壓深漆面色階凸顯機體厚重質感
+    // AAA 硬派科幻金屬接觸深邃度 + D4 CC0 實拍 metal_plate 拉絲刮痕微法線與粗糙度
+    const mSample = vec3(0.5, 0.5, 0.5).toVar();
+    If(uAAA.greaterThan(0.5).and(uMetalPBR.greaterThan(0.5)), () => {
+      const mUV = vO.xz.add(vec2(vO.y.mul(0.73), vO.y.mul(0.37))).mul(26.0);
+      mSample.assign(tMetalNrm.sample(mUV).level(0.0).rgb);
+      const mBump = vec3(mSample.x.sub(0.5), mSample.y.sub(0.5), float(0.0)).mul(mix(float(0.08), float(0.18), met));
+      n.assign(normalize(n.add(mBump)));
+    });
     const aoEff = pow(max(ao, 0.01), mix(1.0, 1.85, uAAA));
     const alEff = mix(al, pow(max(al, vec3(0.0)), vec3(1.14)).mul(0.84), uAAA);
-    const roEff = mix(ro, clamp(ro.mul(0.78), 0.1, 0.85), uAAA.mul(met));
+    const mRoughDelta = mSample.b.sub(0.5).mul(0.2).mul(uMetalPBR).mul(uAAA);
+    const roEff = mix(ro, clamp(ro.mul(0.78).add(mRoughDelta), 0.1, 0.85), uAAA.mul(met.add(0.45)));
 
     const nl = max(dot(n, uSunW), 0.0);
     const nv = max(dot(n, V), 0.02);
@@ -404,7 +415,7 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
 
     const e2 = ggxDirAlbedo(nv, roEff);
     const spA = specA(n, roEff);
-    const spACc = specA(n, mix(0.2, 0.12, uAAA));
+    const spACc = specA(n, mix(0.2, 0.085, uAAA));
     const keyEff = float(KEY).mul(mix(1.0, 1.24, uAAA));
     const glintEff = float(GLINT).mul(mix(1.0, 1.85, uAAA));
     const fillEff = float(FILL).mul(mix(1.0, 0.28, uAAA));
@@ -428,16 +439,16 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
       .add(specEnv.mul(fe).mul(mix(0.35, 1.0, aoEff)))
       .toVar();
 
-    // 透明保護漆（AAA 模式以深邃烤漆底＋銳利清漆與掠角 IBL 金屬輪廓光呈現 3A 機甲質感）
-    const EClear = envLight(R, mix(ro, 0.1, uAAA));
+    // 透明保護漆（D4 雙層清漆：深邃烤漆底＋銳利 0.085 清漆高光與掠角 IBL 金屬輪廓光）
+    const EClear = envLight(R, mix(ro, 0.08, uAAA));
     c.assign(
       c
         .mul(float(1.0).sub(fc.mul(0.6)))
         .add(
           uSunC
-            .mul(min(ggx(nh, spACc).mul(nl).mul(sh).mul(mix(0.42, 0.72, uAAA)), 12.0))
+            .mul(min(ggx(nh, spACc).mul(nl).mul(sh).mul(mix(0.42, 0.88, uAAA)), 12.0))
             .mul(glintEff)
-            .add(mix(E, EClear.mul(1.05), uAAA).add(eyeLight(R, V).mul(mix(1.0, 0.15, uAAA))).mul(aoEff))
+            .add(mix(E, EClear.mul(1.12), uAAA).add(eyeLight(R, V).mul(mix(1.0, 0.15, uAAA))).mul(aoEff))
             .mul(fc),
         ),
     );

@@ -92,6 +92,8 @@ export function createCockpitMat(U: Record<string, any>, opts: { pike?: boolean 
   const uAAA = refU(aaaU.uAAA, 'float');
   const uIBL = refU(aaaU.uIBL, 'float');
   const tIBL = refTex2D(aaaU.tIBL);
+  const tMetalNrm = refTex2D(aaaU.tMetalNrm);
+  const uMetalPBR = refU(aaaU.uMetalPBR, 'float');
 
   const dial = Fn(([k, q]: any) => {
     const p = q.mul(2.0).sub(1.0);
@@ -257,9 +259,14 @@ export function createCockpitMat(U: Record<string, any>, opts: { pike?: boolean 
 
         const useIBL = uAAA.mul(uIBL);
         const aoCockpit = pow(max(ao, 0.01), mix(1.0, 1.65, uAAA));
-        // 深沉陽極黑鋼座艙內裝：壓暗環境底色，讓窗外星球與發光儀表、支架邊緣高光產生電影級反差
+        // D4 CC0 metal_plate 微拉絲刮痕粗糙度＋深沉陽極黑鋼座艙內裝
+        const mCab = vec3(0.5, 0.5, 0.5).toVar();
+        If(uAAA.greaterThan(0.5).and(uMetalPBR.greaterThan(0.5)), () => {
+          mCab.assign(tMetalNrm.sample(vO.xy.add(vec2(vO.z.mul(0.65), vO.z.mul(0.31))).mul(16.0)).level(0.0).rgb);
+          n.assign(normalize(n.add(vec3(mCab.x.sub(0.5), mCab.y.sub(0.5), float(0.0)).mul(0.1))));
+        });
         const alCab = mix(al, al.mul(0.68), uAAA);
-        const roCab = mix(ro, clamp(ro.mul(0.78), 0.14, 0.85), uAAA);
+        const roCab = mix(ro, clamp(ro.mul(0.78).add(mCab.b.sub(0.5).mul(0.18).mul(uMetalPBR)), 0.12, 0.85), uAAA);
         const irr = sampleSpaceIrradiance(tIBL, uE.mul(n)).mul(useIBL);
         const c = alCab
           .mul(

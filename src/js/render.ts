@@ -4,21 +4,28 @@ import * as TSL from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { $, CALM, GFX, PI, Q, TUNE, V3, typeOf } from './core';
 import { aaa, aaaCfg, aaaU } from './aaa';
+import { late } from './late';
 import { RenderGraph, RenderPassContext } from './render-graph';
 import { HUBS } from './glsl';
 import { civOf, hubsOf } from '../sim/city';
 import { createBakeMat } from '../tsl/cosmos/bake';
-import { createGTAOBlurMat, createGTAOMat } from '../tsl/post/gtao';
-import { createGodRaysMat } from '../tsl/post/godrays';
-import { createVolumetricBlurMat, createVolumetricMat } from '../tsl/post/volumetric';
-import { HALTON_8, createTAAMat } from '../tsl/post/taa';
-import { createAnamorphicPass1Mat, createAnamorphicPass2Mat } from '../tsl/post/anamorphic';
 import {
   buildPostFinalNode,
   createMeterMat,
   createUpscaleMat,
   worldkilnBloomHighPass,
 } from '../tsl/post/pipeline';
+
+const HALTON_8: [number, number][] = [
+  [0.0, -0.1667],
+  [-0.25, 0.1667],
+  [0.25, -0.3889],
+  [-0.375, -0.0556],
+  [0.125, 0.2778],
+  [-0.125, -0.2778],
+  [0.375, 0.0556],
+  [-0.4375, 0.3889],
+];
 
 const { texture } = TSL as any;
 
@@ -143,6 +150,7 @@ export const post = new (class {
   declare raysRT: RT;
   declare volRT: RT;
   declare volBlurRT: RT;
+  declare ssrRT: RT;
   declare taaRT: RT[];
   declare taaIdx: number;
   declare jitterIdx: number;
@@ -154,6 +162,7 @@ export const post = new (class {
   declare godraysMat: any;
   declare volMat: any;
   declare volBlurMat: any;
+  declare ssrMat: any;
   declare taaMat: any;
   declare ana1Mat: any;
   declare ana2Mat: any;
@@ -222,6 +231,7 @@ export const post = new (class {
     this.raysRT = new THREE.RenderTarget(4, 4, hf);
     this.volRT = new THREE.RenderTarget(4, 4, hf);
     this.volBlurRT = new THREE.RenderTarget(4, 4, hf);
+    this.ssrRT = new THREE.RenderTarget(4, 4, hf);
     this.taaRT = [new THREE.RenderTarget(4, 4, hf), new THREE.RenderTarget(4, 4, hf)];
     this.taaIdx = 0;
     this.jitterIdx = 0;
@@ -233,6 +243,7 @@ export const post = new (class {
     this.godraysMat = null;
     this.volMat = null;
     this.volBlurMat = null;
+    this.ssrMat = null;
     this.taaMat = null;
     this.ana1Mat = null;
     this.ana2Mat = null;
@@ -289,6 +300,8 @@ export const post = new (class {
       uVolOn: { value: 0 },
       tAna: { value: null as any },
       uAnaOn: { value: 0 },
+      tSSR: { value: null as any },
+      uSSROn: { value: 0 },
       tCmp: { value: null as any },
     };
 
@@ -351,8 +364,13 @@ export const post = new (class {
           ctx.compUniforms.uVolOn.value = 0;
         },
         run: ctx => {
+          const M = late.postAAA.now;
+          if (!M) {
+            ctx.compUniforms.uVolOn.value = 0;
+            return;
+          }
           if (!this.volMat) {
-            this.volMat = createVolumetricMat(this.rtD.depthTexture, {
+            this.volMat = M.createVolumetricMat(this.rtD.depthTexture, {
               uInvVP: { value: this.invCurrVP },
               uCamPos: { value: new V3() },
               uSun: { value: SUN },
@@ -362,7 +380,7 @@ export const post = new (class {
               uPlanetP: aaaU.uPlanetP,
               uParam: { value: new THREE.Vector4(0, 12, 1, 0) },
             });
-            this.volBlurMat = createVolumetricBlurMat({
+            this.volBlurMat = M.createVolumetricBlurMat({
               tVol: { value: this.volRT.texture },
               uPx: { value: new THREE.Vector2() },
             });
@@ -385,8 +403,13 @@ export const post = new (class {
           ctx.compUniforms.uRaysOn.value = 0;
         },
         run: ctx => {
+          const M = late.postAAA.now;
+          if (!M) {
+            ctx.compUniforms.uRaysOn.value = 0;
+            return;
+          }
           if (!this.godraysMat) {
-            this.godraysMat = createGodRaysMat(this.rtD.depthTexture, {
+            this.godraysMat = M.createGodRaysMat(this.rtD.depthTexture, {
               tScene: { value: this.rtD.texture },
               uSunScr: { value: new THREE.Vector4(0.5, 0.5, 0, 0.52) },
               uSunC: aaaU.uSunCol,
@@ -428,13 +451,18 @@ export const post = new (class {
           ctx.compUniforms.uAOOn.value = 0;
         },
         run: ctx => {
+          const M = late.postAAA.now;
+          if (!M) {
+            ctx.compUniforms.uAOOn.value = 0;
+            return;
+          }
           if (!this.gtaoMat) {
-            this.gtaoMat = createGTAOMat(this.rtD.depthTexture, {
+            this.gtaoMat = M.createGTAOMat(this.rtD.depthTexture, {
               uPx: { value: new THREE.Vector2() },
               uProj: { value: new THREE.Vector4() },
               uStrength: { value: 1.55 },
             });
-            this.gtaoBlurMat = createGTAOBlurMat({
+            this.gtaoBlurMat = M.createGTAOBlurMat({
               tAO: { value: this.aoRaw.texture },
               uPx: { value: new THREE.Vector2() },
             });
@@ -452,6 +480,41 @@ export const post = new (class {
         },
       })
       .add({
+        name: 'ssr',
+        stage: 'post_overlay',
+        enabled: () => aaaCfg.ssr && aaaCfg.ssrSteps > 0,
+        resize: (w, h) => this.ssrRT.setSize(Math.max(4, w >> 1), Math.max(4, h >> 1)),
+        off: ctx => {
+          ctx.compUniforms.uSSROn.value = 0;
+        },
+        run: ctx => {
+          const M = late.postAAA.now;
+          if (!M) {
+            ctx.compUniforms.uSSROn.value = 0;
+            return;
+          }
+          if (!this.ssrMat) {
+            this.ssrMat = M.createSSRMat(this.rtD.depthTexture, {
+              tColor: { value: this.rtD.texture },
+              uPx: { value: new THREE.Vector2() },
+              uProj: { value: new THREE.Vector4() },
+              uSteps: { value: 16 },
+              uStrength: { value: 0.72 },
+            });
+          }
+          const activeCam = ctx.activeCam;
+          const tanY = Math.tan(((activeCam.fov || 38) * PI) / 360);
+          const tanX = tanY * (activeCam.aspect || ctx.compUniforms.uAsp.value || 1);
+          this.ssrMat.uniforms.tColor.value = this.rtD.texture;
+          this.ssrMat.uniforms.uPx.value.set(1 / ctx.width, 1 / ctx.height);
+          this.ssrMat.uniforms.uProj.value.set(tanX, tanY, activeCam.near || 0.05, activeCam.far || 300);
+          this.ssrMat.uniforms.uSteps.value = aaaCfg.ssrSteps;
+          blit(this.ssrMat, this.ssrRT);
+          ctx.compUniforms.tSSR.value = this.ssrRT.texture;
+          ctx.compUniforms.uSSROn.value = 1;
+        },
+      })
+      .add({
         name: 'taa',
         stage: 'post_overlay',
         enabled: () => aaaCfg.taa,
@@ -460,8 +523,10 @@ export const post = new (class {
           this.taaRT[1].setSize(w, h);
         },
         run: ctx => {
+          const M = late.postAAA.now;
+          if (!M) return;
           if (!this.taaMat) {
-            this.taaMat = createTAAMat(this.rtD.depthTexture, {
+            this.taaMat = M.createTAAMat(this.rtD.depthTexture, {
               tCurr: { value: this.rtD.texture },
               tPrev: { value: this.taaRT[0].texture },
               uPx: { value: new THREE.Vector2() },
@@ -494,13 +559,18 @@ export const post = new (class {
           ctx.compUniforms.uAnaOn.value = 0;
         },
         run: ctx => {
+          const M = late.postAAA.now;
+          if (!M) {
+            ctx.compUniforms.uAnaOn.value = 0;
+            return;
+          }
           if (!this.ana1Mat) {
-            this.ana1Mat = createAnamorphicPass1Mat({
+            this.ana1Mat = M.createAnamorphicPass1Mat({
               t: { value: ctx.colorRT.texture },
               uPx: { value: new THREE.Vector2() },
               uThresh: { value: 2.65 },
             });
-            this.ana2Mat = createAnamorphicPass2Mat({
+            this.ana2Mat = M.createAnamorphicPass2Mat({
               t: { value: this.ana1RT.texture },
               uPx: { value: new THREE.Vector2() },
             });

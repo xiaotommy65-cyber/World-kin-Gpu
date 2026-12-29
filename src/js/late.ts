@@ -48,6 +48,12 @@ export const late = {
   drone: part(() => import('./drone')),
   /** 毀滅重播 */
   replay: part(() => import('./replay')),
+  /** WebGPU AAA 後製著色器（GTAO / GodRays / Volumetric / TAA / Anamorphic / SSR） */
+  postAAA: part(() => import('./post-aaa')),
+  /** WebGPU Compute 特效管線（FFT 海洋 / 3D 體積雲 / GPU 粒子 / 熔岩 / 剔除） */
+  gpuFx: part(() => import('./gpu-fx')),
+  /** Poly Haven CC0 實拍掃描 PBR 材質（依裝置分級載入金屬或全生態陣列） */
+  pbr: part(() => import('./pbr-pack')),
 };
 /** 效能測試正在跑 */
 export const benching = () => !!late.tuner.now?.bench.on;

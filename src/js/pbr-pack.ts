@@ -1,15 +1,12 @@
-/* ───────────── D2：Poly Haven CC0 1.0 實拍掃描 PBR 多生態微材質陣列載入器 ─────────────
-   僅於 WebGPU AAA 模式背景非同步載入 5 組無縫 512×512 實拍材質（總計 0.67 MB，A=255 不透明）：
-   Layer 0: cliff_side        (沉積岩崖)
-   Layer 1: sand_01           (風蝕砂地)
-   Layer 2: dark_rock_02      (火山玄武岩 / 撞擊坑焦岩)
-   Layer 3: snow_field_aerial (極地冰原雪紋)
-   Layer 4: aerial_grass_rock (溫帶植被苔原)
-   打包為兩張 2D DataArrayTexture（tBioDiff RGB, tBioNorm RG=nor_gl XY / B=rough），
-   確保 WebGPU 片元著色器總 Sampler 數 <= 13（嚴格低於 16 上限），且 WebGL2/?legacy=1 零下載。 */
+/* ───────────── D2/D4：Poly Haven CC0 1.0 實拍掃描 PBR 材質延遲載入器（依裝置分級） ─────────────
+   - metal_nrm.webp (58 KB, metal_plate): mobile / desktop / ultra 皆載入（供星艦／機甲／座艙微拉絲與刮痕粗糙度）
+   - 5 生態地形陣列 (0.67 MB, 512×512×5): 僅 desktop / ultra 載入（mobile 省頻寬跳過）
+   - WebGL2 / ?legacy=1 / off: 零下載！
+   所有 WebP 皆保持 A=255 不透明，避免 HTML5 Canvas Premultiplied Alpha 污染粗糙度。 */
 import * as THREE from './three';
 import { GFX } from './core';
-import { aaa, aaaU } from './aaa';
+import { aaa, aaaCfg, aaaU } from './aaa';
+import metalNrmUrl from '../assets/pbr/metal_nrm.webp';
 import cliffDiff from '../assets/pbr/cliff_diff.webp';
 import cliffNrm from '../assets/pbr/cliff_nrm.webp';
 import sandDiff from '../assets/pbr/sand_diff.webp';
@@ -54,14 +51,28 @@ function makeArrayTex(data: Uint8Array): THREE.DataArrayTexture {
   return t;
 }
 
+function makeMetalTex(data: Uint8Array): THREE.DataTexture {
+  const t = new THREE.DataTexture(data, SIZE, SIZE, THREE.RGBAFormat, THREE.UnsignedByteType);
+  t.wrapS = THREE.RepeatWrapping;
+  t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = Math.min(GFX.aniso || 4, 8);
+  t.needsUpdate = true;
+  return t;
+}
+
 export const pbrPack = {
   started: false,
+  metalReady: false,
   ready: false,
+  metalTex: null as THREE.DataTexture | null,
   diffTex: null as THREE.DataArrayTexture | null,
   normTex: null as THREE.DataArrayTexture | null,
 
   load(): Promise<void> {
-    if (this.started || !aaa.isWebGPU || !aaa.on) return Promise.resolve();
+    if (this.started || !aaa.isWebGPU || !aaa.on || aaaCfg.pbrAssets === 'none') return Promise.resolve();
     this.started = true;
     return this.run().catch(err => {
       console.warn('PBR pack load skipped:', err);
@@ -76,10 +87,18 @@ export const pbrPack = {
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
 
+    // 1. 金屬微法線與粗糙度（mobile / desktop / ultra 皆載入，僅 58 KB）
+    const mPx = await decodePixels(metalNrmUrl, ctx);
+    this.metalTex = makeMetalTex(new Uint8Array(mPx));
+    aaaU.tMetalNrm.value = this.metalTex;
+    aaaU.uMetalPBR.value = 1;
+    this.metalReady = true;
+
+    // 2. 五大生態地形陣列（0.67 MB，僅 desktop / ultra 載入）
+    if (aaaCfg.pbrAssets !== 'full') return;
     const stride = SIZE * SIZE * 4;
     const diffBuf = new Uint8Array(stride * LAYERS);
     const normBuf = new Uint8Array(stride * LAYERS);
-
     for (let i = 0; i < LAYERS; i++) {
       const [dPx, nPx] = await Promise.all([decodePixels(DIFF_URLS[i], ctx), decodePixels(NRM_URLS[i], ctx)]);
       diffBuf.set(dPx, i * stride);

@@ -104,12 +104,16 @@ import { aaa } from './aaa';
 import { gpuCompute } from './compute';
 import { spaceIBL } from './ibl';
 import { aaaU } from './aaa';
-import { oceanFFT } from './ocean-fft';
-import { pbrPack } from './pbr-pack';
 
 BOOT.to(0.62, '正在準備畫面…');
 await renderer.init();
 aaa.init(renderer);
+if (aaa.on && aaa.isWebGPU) {
+  // 延遲載入 WebGPU 專屬後製／Compute／CC0 PBR 塊（WebGL2 與省電檔零下載）
+  late.postAAA.load().catch(() => {});
+  late.gpuFx.load().catch(() => {});
+  late.pbr.load().then(m => m.pbrPack.load()).catch(() => {});
+}
 BOOT.to(0.64, '正在讀取存檔…');
 ship.init();
 cockpit.init();
@@ -325,8 +329,15 @@ window.WORLDKILN = {
   neb: Sim.nebulaeNear,
   compute: gpuCompute,
   aaaU,
-  oceanFFT,
-  pbrPack,
+  get oceanFFT() {
+    return late.gpuFx.now?.gpuFx.oceanFFT;
+  },
+  get pbrPack() {
+    return late.pbr.now?.pbrPack;
+  },
+  get gpuFx() {
+    return late.gpuFx.now?.gpuFx;
+  },
 }; // 除錯與自動驗證用
 requestAnimationFrame(t => {
   begin(t);

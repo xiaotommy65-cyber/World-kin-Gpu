@@ -3,7 +3,7 @@ import * as TSL from 'three/tsl';
 import { aaaU } from '../../js/aaa';
 import { GFX } from '../../js/core';
 import { NL, NW } from '../../js/glsl';
-import { makeNodeMat, refU } from '../helpers';
+import { makeNodeMat, refTex3D, refU } from '../helpers';
 import { makeGrainLib } from '../lib/grain';
 import { seep } from '../lib/ramp';
 import { AIR_H, bindPlanetU } from './air';
@@ -54,6 +54,8 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
   const REAL = !!GFX.real;
   const ctx = bindPlanetU(U);
   const uAAA = refU(aaaU.uAAA, 'float');
+  const tCloud3D = refTex3D(aaaU.tCloud3D);
+  const uCloud3D = refU(aaaU.uCloud3D, 'float');
   const { vn4, vnG } = makeGrainLib(ctx.tN);
 
   const vUv = varying(vec2(0.0), 'vClUv');
@@ -139,8 +141,16 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
           const c = t.r.mul(float(0.62).add(t.g.mul(0.6)));
           const k = float(0.0).toVar();
           If(c.greaterThan(0.012), () => {
-            const x = puff(qn.add(h0.mul(0.003)), 7.0).r;
-            k.assign(smoothstep(0.3, 1.05, c.mul(0.85).add(x.mul(min(float(0.52), c.mul(9.0).sub(0.108))))).mul(float(0.3).add(x.mul(0.8))));
+            const x = puff(qn.add(h0.mul(0.003)), 7.0).r.toVar();
+            // D3 WebGPU Compute 3D 體積雲密場：花椰菜狀積雲塔＋平底凝結層＋頂層高空捲雲纖維
+            If(uAAA.greaterThan(0.5).and(uCloud3D.greaterThan(0.5)), () => {
+              const drift3 = vec3(ctx.uTime.mul(0.0022), float(0.0), ctx.uTime.mul(0.0013));
+              const c3 = tCloud3D.sample(qn.mul(5.4).add(drift3).add(vec3(0.0, h0.mul(0.32), 0.0))).level(0.0);
+              const anvil = smoothstep(float(0.06), float(0.24), h0).mul(smoothstep(float(0.98), float(0.45), h0));
+              const eroded = c3.r.sub(float(1.0).sub(c3.g).mul(float(0.38).add(h0.mul(0.28))));
+              x.assign(mix(x, clamp(eroded.mul(1.35).mul(anvil).add(c3.b.mul(smoothstep(0.6, 0.9, h0)).mul(0.35)), float(0.0), float(1.0)), float(0.82)));
+            });
+            k.assign(smoothstep(0.28, 1.02, c.mul(0.86).add(x.mul(min(float(0.56), c.mul(9.0).sub(0.108))))).mul(float(0.32).add(x.mul(0.82))));
           });
           const h = h0.sub(0.2);
           return k.mul(0.85).sub(select(h.greaterThan(0.0), h, h.negate().mul(3.0))).sub(0.04);
@@ -191,7 +201,14 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
         vh.assign(clamp(R.sub(Rb).div(Rt.sub(Rb)), 0.0, 1.0));
         p.assign(P.div(R));
         If(w.greaterThan(0.01), () => {
-          vl.assign(exp(max(deepVol(P.add(ctx.uSun.mul(0.005))), 0.0).mul(-4.0).sub(max(deepVol(P.add(ctx.uSun.mul(0.014))), 0.0).mul(3.0))));
+          const tau1 = max(deepVol(P.add(ctx.uSun.mul(0.005))), 0.0);
+          const tau2 = max(deepVol(P.add(ctx.uSun.mul(0.014))), 0.0);
+          const tau3 = select(uAAA.greaterThan(0.5).and(uCloud3D.greaterThan(0.5)), max(deepVol(P.add(ctx.uSun.mul(0.026))), 0.0), float(0.0));
+          const tau = tau1.mul(4.0).add(tau2.mul(3.0)).add(tau3.mul(2.0));
+          // Beer-Powder 多散射讓雲頂層次更澎鬆明亮，背光雲底深邃立體
+          const beerV = exp(tau.negate());
+          const powderV = float(1.0).sub(exp(tau.mul(-2.0))).mul(0.65).add(0.35);
+          vl.assign(mix(beerV, beerV.mul(powderV).mul(1.38), uAAA.mul(uCloud3D)));
         });
         vu.assign(ctx.uvAt(p).add(dr));
       });
@@ -331,7 +348,12 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
         If(uAAA.greaterThan(0.5), () => {
           const kCloud = vec2(float(0.15915494).div(s), 0.31830989);
           const so = vec2(dot(ctx.uSun, E), dot(ctx.uSun, No)).mul(kCloud);
-          const topH = cov.mul(float(0.55).add(t.g.mul(0.75)));
+          const c3Orb = select(
+            uCloud3D.greaterThan(0.5),
+            tCloud3D.sample(p.mul(6.8).add(vec3(ctx.uTime.mul(0.002), 0.0, ctx.uTime.mul(0.0012)))).level(0.0).r,
+            float(0.5),
+          );
+          const topH = cov.mul(float(0.55).add(t.g.mul(0.75))).add(c3Orb.sub(0.5).mul(0.26).mul(uCloud3D));
           const occ = float(0.0).toVar();
           const slopeG = float(0.0).toVar();
           const slC = max(sd, 0.04).mul(38.0);

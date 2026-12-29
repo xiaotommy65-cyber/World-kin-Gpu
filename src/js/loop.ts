@@ -18,8 +18,6 @@ import { soon } from './moves';
 import { entities } from './range';
 import { laser, ship } from './ship';
 import { spaceIBL } from './ibl';
-import { oceanFFT } from './ocean-fft';
-import { pbrPack } from './pbr-pack';
 import { aaa } from './aaa';
 import { cockpit } from './cockpit';
 import { helm } from './helm';
@@ -474,8 +472,11 @@ function frame(now: number) {
   U.uRing.value = ring.visible ? ringU.uFade.value : 0;
   ship.light();
   if (aaa.on) {
-    pbrPack.load();
-    oceanFFT.update(game.t, rd, !!univ.focus && typeOf(univ.focus).surface !== 4);
+    late.postAAA.load();
+    if (aaa.isWebGPU) {
+      late.pbr.now?.pbrPack.load();
+      late.gpuFx.now?.gpuFx.update(game.t, rd, !!univ.focus, !!univ.focus && typeOf(univ.focus).surface === 4);
+    }
   }
   spaceIBL.update();
   gpu.mark('影子');

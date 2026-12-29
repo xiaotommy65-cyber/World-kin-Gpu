@@ -957,15 +957,18 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
             .mul(sh)
             .mul(smoothstep(-0.04, 0.22, sd))
             .mul(smoothstep(2.2, 1.1, camLen));
-          // Jacobian 真折疊白沫（僅於低空浪峰折疊處出現極細緻自然白沫，不蓋滿整片海）
+          // Jacobian 真折疊白沫＋高頻蕾絲侵蝕（柔和羽化邊緣，杜絕平面亮藍斑塊）
           const closeFoam = smoothstep(1.9, 1.04, camLen);
+          const foamBreak = vnG(p.mul(320.0).add(vec3(ctx.uTime.mul(0.006), 0.0, ctx.uTime.mul(-0.004)))).mul(0.55).add(n3.mul(0.45));
+          const foamRaw = smoothstep(float(0.32), float(0.95), fftFoam.mul(0.75).add(foamBreak.sub(0.45).mul(0.55)));
+          const foamLace = foamRaw.mul(foamRaw).mul(smoothstep(0.22, 0.78, foamBreak));
           const foamMask = select(
             fftActive.greaterThan(0.5),
-            smoothstep(float(0.24), float(0.78), fftFoam).mul(closeFoam).mul(float(0.55).add(n3.mul(0.55))),
+            foamLace.mul(closeFoam),
             smoothstep(0.68, 0.96, waveCrest).mul(smoothstep(2.2, 1.12, camLen)).mul(n1),
           );
-          const foamCol = vec3(0.76, 0.85, 0.9).mul(sunc.mul(nd.mul(sh).mul(0.9)).add(skyl.mul(0.45)));
-          c.addAssign(oceanSSS.add(foamCol.mul(foamMask.mul(mix(0.24, 0.56, fftActive)))).mul(water));
+          const foamCol = vec3(0.84, 0.87, 0.9).mul(sunc.mul(nd.mul(sh).mul(0.85)).add(skyl.mul(0.28)));
+          c.addAssign(oceanSSS.add(foamCol.mul(foamMask.mul(mix(0.24, 0.48, fftActive)))).mul(water));
         });
 
         c.addAssign(specBase.add(specGlint).add(skyRefl).mul(water));

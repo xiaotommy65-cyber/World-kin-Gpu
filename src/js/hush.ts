@@ -57,8 +57,9 @@ export const hush = {
   },
   /** 第一次抵達看日出時像電影一樣：介面先退場，提示等停好再說。玩家按了東西（快轉）就立刻回來 */
   film: false,
+  live: () => rig.mode === 'dock' && !!rig.dawn && rig.dawn.haste === 1 && guide.i < 0,
   tick(rd: number) {
-    const film = rig.mode === 'dock' && !!rig.dawn && rig.dawn.haste === 1 && guide.i < 0;
+    const film = this.live();
     if (film !== this.film) {
       this.film = film;
       this.put('dawn', film && !!store.s.hush && Q.get('hush') !== '0');

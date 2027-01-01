@@ -667,6 +667,7 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
         // 海岸淺灘碎浪白線＋動態拍岸海浪波紋（近看不再是靜止貼圖，海浪會沿海岸線呼吸拍打）
         const shoreBand = smoothstep(0.06, 0.48, water)
           .mul(smoothstep(0.94, 0.36, water))
+          .mul(smoothstep(0.352, 0.338, a.a)) // 只有海岸：河道比海面高，鑲上白邊會像畫了框
           .mul(float(1.0).sub(ctx.uLava))
           .mul(float(1.0).sub(cty));
         const surfWave = float(0.5).add(sin(water.mul(22.0).sub(ctx.uTime.mul(2.1)).add(n1.mul(6.0))).mul(0.5));

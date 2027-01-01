@@ -94,7 +94,7 @@ export const QUALITY = {
     aniso: 4,
     swarm: 0,
     map: 4096,
-    wear: 256,
+    wear: 512, // 河谷要和精緻一樣細：只有一半細的話河會變寬、山脊會糊，從軌道就看得出來。背景算一次，不佔每張畫面的時間
     town: 0.6,
     cars: 6,
     real: 0,

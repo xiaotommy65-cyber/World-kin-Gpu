@@ -284,8 +284,8 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
       const cu = smoothstep(0.47, 0.66, fbr(c.mul(3.1).add(uSeed).add(40.0), int(3)));
       const y = x.add(f0.sub(0.5).mul(0.62)).add(f1.sub(0.5).mul(0.34));
       const denom = GFX.real ? 0.42 : 0.46;
-      // T3 AAA 衛星雲態：略微收窄過厚棉團門檻（0.44 → 0.485）讓底下褶皺山脈與藍綠礁棚清楚透出
-      const covCut = mix(float(0.44), float(0.488), uAAA);
+      // 門檻和原版相同：調高的話薄雲整片消失，只剩一塊塊死白的厚雲
+      const covCut = 0.44;
       const t = pow(max(y.add(f2.sub(0.5).mul(0.2)).sub(covCut), 0.0).div(denom), 1.7);
       const th = t.div(float(1.0).add(t.mul(0.8))).mul(1.45);
       const bl = puffs3(p.mul(24.0).add(f1.sub(0.5).mul(5.0))).mul(0.5).add(puffs3(p.mul(61.0).add(f2.sub(0.5).mul(4.0))).mul(0.5));
@@ -519,7 +519,7 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
 
       const l = mix(g, desCol, dry).toVar();
       l.assign(mix(l, vec3(0.16, 0.125, 0.1), smoothstep(0.32, 0.68, mt.mul(e).mul(1.7).add(foldRidge.mul(0.55)))));
-      l.assign(mix(l, vec3(0.82, 0.87, 0.92), smoothstep(0.72, 0.93, mt.mul(e.add(0.5)).add(foldRidge.mul(0.45)).add(lat.mul(0.35)))));
+      l.assign(mix(l, vec3(0.82, 0.87, 0.92), smoothstep(0.72, 0.93, mt.mul(e.add(0.5)).add(foldRidge.mul(0.12)).add(lat.mul(0.35)))));
       l.mulAssign(float(0.72).add(fbm(p.mul(50.0), int(4)).mul(0.5)));
       If(wr, () => {
         const n4 = fbm(p.mul(50.0), int(4));

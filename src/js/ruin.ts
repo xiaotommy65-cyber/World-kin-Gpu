@@ -4,7 +4,7 @@
 import { emit } from './bus';
 import * as THREE from './three';
 import * as Sim from '../sim/index';
-import { $, CALM, V3, lerp, rnd, rvec, sstep, typeOf } from './core';
+import { $, CALM, lerp, rnd, rvec, sstep, typeOf } from './core';
 import { game } from './state';
 import { camera, orbit, scene } from './render';
 import { U, atmo, body, clouds, globe, ring, ringU, scars, surf } from './planet';
@@ -12,7 +12,7 @@ import { K, fx, parts, phys, rocks } from './fx';
 import { swarm } from './swarm';
 import { store } from './store';
 import { rig, univ } from './universe';
-import { missiles, shell } from './weapons';
+import { missiles, wave } from './weapons';
 import { fort } from './fort';
 import { moon } from './moon';
 import { sfx } from './sound';
@@ -257,9 +257,7 @@ export const ruin = new (class extends Sim.Ruin {
     fx.punch(1.7, 0.16, 2, [1, 0.96, 0.9]);
     fx.nova = 1;
     swarm.nova();
-    const O = new V3();
-    shell(O, 3.4, 2.6, [1.1, 0.7, 0.4], [1.1, 0.42, 0.55]);
-    shell(O, 2.2, 1.7, [1.5, 1.1, 0.7], [1.1, 0.6, 0.3]);
+    wave(4.2, 2.4);
     for (let i = 0; i < 1500; i++) {
       const w = rvec(rnd(0.55, 1.05)),
         s = w.length(),

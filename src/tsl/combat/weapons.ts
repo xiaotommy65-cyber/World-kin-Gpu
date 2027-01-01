@@ -243,6 +243,21 @@ export function createBlastShellMat(U: Record<string, any>) {
           .mul(vA);
         out.assign(vec4(col, 1.0));
       })
+      .ElseIf(vK.equal(int(3)), () => {
+        // 星球炸開的衝擊波：只有迎著視線看過去最厚的那一圈看得見，外緣一道白、往內很快退成湛藍，中間是空的，才看得到裡面的碎塊
+        const f = max(float(1.0).sub(d), 0.0).toVar();
+        const n = fbmG(vO.mul(3.2).add(7.0), int(4)).toVar();
+        const m = smoothstep(0.46, 0.84, n.add(fbmG(vO.mul(vec3(11.0, 5.0, 11.0)).add(n.mul(3.0)), int(3)).mul(0.3))).toVar();
+        const m2 = m.mul(m);
+        const rim = pow(f, 18.0).mul(min(1.0, d.div(e.mul(1.5).add(1e-5))));
+        const col = vec3(1.2, 1.5, 2.0)
+          .mul(rim)
+          .mul(float(0.03).add(m2.mul(1.5)))
+          .add(vec3(0.03, 0.17, 0.62).mul(pow(f, 7.0)).mul(float(0.05).add(m2.mul(0.95))))
+          .mul(pow(max(float(1.0).sub(vA), 0.0), 1.8))
+          .mul(1.5);
+        out.assign(vec4(col, 1.0));
+      })
       .Else(() => {
         const k = int(vB.add(0.5));
         const uT = vA;

@@ -2,6 +2,7 @@
    兩件事，都只改淡入淡出，不改位置：
    hush  停在軌道上或自動航行時，一陣子沒碰就把整套介面收掉，只剩太空；碰一下、按一鍵、動滑鼠就全部回來。
          收起時上方的鍵不收點擊：第一下只是叫醒，不會誤按到躍遷；兩手的戰鬥鍵照樣按得到。
+   film  第一次抵達看日出的那幾秒。
    glide 推著搖桿飛的時候，用不到的導航與時間鍵先退到後面（和開火時的 body.fight 同一組樣式）。
    頭盔裡平常就收得很乾淨（suit.ts），它自己的線條不歸這裡管。設定可以關；測試預設 hush=0。 */
 import { Q } from './core';
@@ -10,6 +11,7 @@ import { rig } from './universe';
 import { foes } from './foes';
 import { flight } from './flight';
 import { guide } from './guide';
+import { hud } from './hud';
 import { input } from './input';
 import { map } from './map';
 import { store } from './store';
@@ -53,7 +55,16 @@ export const hush = {
   put(k: string, v: boolean) {
     if (document.body.classList.contains(k) !== v) document.body.classList.toggle(k, v);
   },
+  /** 第一次抵達看日出時像電影一樣：介面先退場，提示等停好再說。玩家按了東西（快轉）就立刻回來 */
+  film: false,
+  live: () => rig.mode === 'dock' && !!rig.dawn && rig.dawn.haste === 1 && guide.i < 0,
   tick(rd: number) {
+    const film = this.live();
+    if (film !== this.film) {
+      this.film = film;
+      this.put('dawn', film && !!store.s.hush && Q.get('hush') !== '0');
+      if (!film) hud.told?.();
+    }
     const go = flight.mv.lengthSq() > 0 || Object.values(input.keys).some(Boolean),
       free = game.mode === 'play' && ['orbit', 'flight'].includes(rig.mode) && !ui.on && !ui.title && guide.i < 0,
       busy =

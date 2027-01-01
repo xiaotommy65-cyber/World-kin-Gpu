@@ -6,7 +6,7 @@ import { aaaU } from '../../js/aaa';
 import * as Sim from '../../sim/index';
 import { makeNodeMat, makePassMat, modelWorldMatrix, passUV, positionLocal, refArr, refTex2D, refTexArray, refTexCube, refU } from '../helpers';
 import { makeHeavenLib } from '../lib/heaven';
-import { makeNebulaLib } from '../lib/nebula';
+import { makeNebulaLib, vn3 } from '../lib/nebula';
 import { fbm, glMat3, h31, h33, rdg, vn } from '../lib/noise';
 import { hot } from '../lib/ramp';
 
@@ -267,6 +267,62 @@ export function createSkyDetailMat(U: Record<string, any>) {
   return makePassMat(frag, U, { defines: { BAKE: 1 } });
 }
 
+/** 2b. 最近的一座超新星殘骸，單獨烤一張：天空底圖一格三分之一度，細絲畫不出來，會糊成紅藍棉花。
+    從飛船看過去是一顆空心的殼：迎著視線的邊緣最厚所以最亮；絲是被往外扯長的氣體，近的一面與遠的一面各一層 */
+export function createSkyHuskMat(U: Record<string, any>) {
+  const uX = refU(U.uX, 'vec3');
+  const uY = refU(U.uY, 'vec3');
+  const uD = refU(U.uD, 'vec3');
+  const uS = refU(U.uS, 'vec3');
+  const uCa = refU(U.uCa, 'vec3');
+  const uCb = refU(U.uCb, 'vec3');
+  const uF = refU(U.uF, 'float');
+
+  const line = (q: any, w: number, k: number) => pow(max(float(1.0).sub(abs(fbm(q, int(6)).sub(0.5)).mul(w)), 0.0), k).toVar();
+  const face = (h: any, rim: any) => {
+    const q = h.mul(uF).add(uS).toVar();
+    const w = vn3(q.mul(0.8)).toVar();
+    const v = vn3(q.mul(2.1).add(w.mul(2.2))).toVar();
+    const u = vn3(q.mul(6.5).add(v.mul(3.0))).toVar();
+    const pat = smoothstep(-0.2, 0.24, w.z.add(v.x.mul(0.35)));
+    const gap = smoothstep(-0.06, 0.26, w.x.add(v.y.mul(0.55))).toVar();
+    const gp = smoothstep(0.0, 0.24, w.y.add(v.z.mul(0.5))).toVar();
+    const a = line(q.mul(2.2).add(w.mul(2.6)).add(v.mul(1.1)).add(u.mul(0.3)), 30.0, 1.6);
+    const b = line(q.mul(3.1).add(v.mul(2.1)).add(w).add(u.mul(0.36)).add(30.0), 26.0, 1.6);
+    const c = line(q.mul(6.2).add(v.mul(3.2)).add(u.mul(0.9)).add(60.0), 16.0, 2.0);
+    return mix(uCb, vec3(0.8, 0.92, 1.0), 0.55)
+      .mul(a)
+      .mul(gap)
+      .mul(1.5)
+      .add(uCa.mul(vec3(0.72, 1.05, 1.15)).mul(b).mul(gp).mul(0.95))
+      .add(mix(uCa.mul(vec3(0.5, 0.8, 0.9)), uCb, pat).mul(c).mul(gap.add(gp)).mul(0.35))
+      .mul(float(0.1).add(rim.mul(1.25)))
+      .add(uCb.mul(vec3(0.5, 0.62, 0.9)).mul(float(0.006).add(rim.mul(0.05))).mul(float(0.2).add(gap)));
+  };
+
+  const frag = Fn(() => {
+    const p = passUV().mul(2.0).sub(1.0).mul(1.06).toVar();
+    const r0 = length(p);
+    // 外緣被吹得不圓、參差不齊
+    const s = vec3(p.div(max(r0, 0.01)), 0.0).mul(1.9).add(uS);
+    const t = vec3(p, 0.0).mul(7.0).add(uS);
+    const r = r0
+      .mul(float(1.02).add(fbm(s, int(3)).sub(0.5).mul(0.34)).add(fbm(t, int(4)).sub(0.5).mul(0.14)))
+      .toVar();
+    const c = vec3(0.0).toVar();
+    If(r.lessThan(1.0), () => {
+      const z = uD.mul(sqrt(max(float(1.0).sub(r.mul(r)), 0.0))).toVar();
+      const rim = smoothstep(0.42, 0.9, r).mul(float(1.0).sub(smoothstep(0.86, 1.0, r))).toVar();
+      const a = uX.mul(p.x).add(uY.mul(p.y)).toVar();
+      c.assign(face(a.sub(z), rim).add(face(a.add(z), rim).mul(0.5)));
+      c.mulAssign(float(1.0).sub(smoothstep(0.9, 1.0, r)));
+    });
+    return vec4(sqrt(max(c, 0.0).div(c.mul(0.5).add(1.0))), 1.0);
+  })();
+
+  return makePassMat(frag, U, { defines: { BAKE: 1 } });
+}
+
 /** 3. sky.frag（球形背景天空，深度鎖在最遠處） */
 export function createSkyMat(U: Record<string, any>) {
   const tK = refTexCube(U.tK);
@@ -277,7 +333,7 @@ export function createSkyMat(U: Record<string, any>) {
   const uB = refU(U.uB, 'float');
   const uV = refU(U.uV, 'vec3');
   const uAAA = refU(aaaU.uAAA, 'float');
-  const { heaven } = makeHeavenLib(tK, uDeep);
+  const { heaven } = makeHeavenLib(tK, uDeep, U);
 
   const vD = varying(vec3(0.0), 'vSkyD');
 
@@ -348,11 +404,13 @@ export function createStarsMat(U: Record<string, any>) {
   const aC = attribute('aC', 'vec4');
   const vQ = varying(vec2(0.0), 'vStQ');
   const vC = varying(vec3(0.0), 'vStC');
+  const vL = varying(float(0.0), 'vStL'); // 拉成光絲的程度
 
   const vert = Fn(() => {
     const out = vec4(2.0, 2.0, 2.0, 1.0).toVar();
     vQ.assign(positionLocal.xy);
     vC.assign(vec3(0.0));
+    vL.assign(0.0);
     const an = uAn.element(int(aC.w.add(0.5)));
     const r = aA.xyz.add(an.xyz);
     const D = dot(r, r);
@@ -373,6 +431,7 @@ export function createStarsMat(U: Record<string, any>) {
         const q = positionLocal.xy;
         const s = mix(b, a, q.x.mul(0.5).add(0.5)).add(e.mul(q.x).mul(sz)).add(vec2(e.y.negate(), e.x).mul(q.y).mul(sz));
         out.assign(vec4(s.div(uRes), 0.99999, 1.0));
+        vL.assign(smoothstep(6.0, 90.0, L.div(uPx)));
         vC.assign(
           aC.rgb
             .mul(min(br.mul(float(0.35).add(min(br, 2.0).mul(0.5))), 9.0))
@@ -390,7 +449,18 @@ export function createStarsMat(U: Record<string, any>) {
     If(r.greaterThan(1.0), () => {
       Discard();
     });
-    return vec4(vC.mul(exp(r.negate().mul(4.0)).sub(0.018)), 1.0);
+    const c = vC.mul(exp(r.negate().mul(4.0)).sub(0.018)).toVar();
+    If(vL.greaterThan(0.0), () => {
+      // 高速時是一根光絲：頭端冷白、往尾巴變細變藍
+      const h = vQ.x.mul(0.5).add(0.5).toVar();
+      const h2 = h.mul(h).toVar();
+      const y = vQ.y.div(mix(0.1, 0.42, h2)).toVar();
+      const l = dot(vC, vec3(0.3, 0.5, 0.2)).toVar();
+      const tint = mix(mix(vec3(l), vC, 0.25).mul(vec3(0.55, 0.85, 1.45)), vec3(l).mul(1.25), h2.mul(h));
+      const line = tint.mul(exp(y.mul(y).negate())).mul(h2).mul(float(1.0).sub(pow(h, 14.0))).mul(1.15);
+      c.assign(mix(c, line, vL));
+    });
+    return vec4(c, 1.0);
   })();
 
   return makeNodeMat({ vertexNode: vert, fragmentNode: frag, uniforms: U, ...GLOW_OPTS });
@@ -743,7 +813,7 @@ export function createExoMat(kind: 'hole' | 'pulsar' | 'dwarf' | 'magnetar', U: 
     const uMix = refU(U.uMix, 'float');
     const uPath = refTex2D(U.uPath);
     const uTurn = refTex2D(U.uTurn);
-    const { heaven } = makeHeavenLib(tK, uDeep);
+    const { heaven } = makeHeavenLib(tK, uDeep, U);
 
     const FAR = 15.0;
     const EDGE = 2.5980762;

@@ -291,6 +291,7 @@ const SHELLS = 12,
       new THREE.SphereGeometry(1, 64, 40),
       new THREE.TorusGeometry(1, 0.011, 10, 180),
       new THREE.SphereGeometry(1, 32, 40),
+      new THREE.SphereGeometry(1, 96, 64),
     ],
     createBlastShellMat(shellU),
     SHELLS * 2,
@@ -322,6 +323,26 @@ export function shell(w: any, size: number, d: number, c1: number[], c2: number[
     const x = t / d;
     m.a = x;
     m.scale.setScalar(size * (1 - Math.pow(1 - x, 3)) + 0.01);
+  });
+}
+/** 星球炸開的那一道衝擊波：衝得比鏡頭還遠，從玩家身上掃過去 */
+export const waves = new Pool(() => {
+  const m = blasts.part(3);
+  scene.add(m);
+  return m;
+});
+export function wave(size: number, d: number) {
+  const m = waves.get();
+  let t = 0;
+  m.position.set(0, 0, 0);
+  m.scale.setScalar(0.9);
+  entities.push((dt: number) => {
+    if ((t += dt) >= d) {
+      waves.put(m);
+      return false;
+    }
+    m.a = t / d;
+    m.scale.setScalar(0.9 + size * (1 - Math.pow(1 - m.a, 2)));
   });
 }
 export const pinch = {

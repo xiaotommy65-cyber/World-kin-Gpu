@@ -131,11 +131,27 @@ export function makeNebulaLib(U: Record<string, any>) {
           );
           T.assign(mix(T.mul(sqrt(max(T, 0.0))), T, c));
         }).Else(() => {
-          const q0 = o.add(d.mul(a)).mul(s.w).mul(2.6).add(s.zxy);
-          const w = vn3(q0.mul(0.8));
-          const v = vn3(q0.mul(2.3).add(w.mul(2.0)));
-          const z = rdg(q0.add(w.mul(1.6)).add(v.mul(0.8)), int(6));
-          e.mulAssign(float(0.22).add(z.mul(z).mul(2.3)));
+          // 殘骸：一層被吹薄的殼，迎著視線的邊緣最厚所以最亮；上面是扯長的細絲，不是一團團棉花。整體壓暗，它是遠景，不能搶過星球
+          const q = o.add(d.mul(a)).mul(s.w).mul(1.15).add(s.zxy).toVar();
+          const w = vn3(q.mul(0.9)).toVar();
+          const v = vn3(q.mul(2.4).add(w.mul(2.0))).toVar();
+          const L = b.sub(a);
+          const y = sqrt(clamp(float(1.0).sub(L.mul(L).mul(0.25)), 0.0, 1.0)).toVar();
+          const rim = smoothstep(0.45, 0.86, y.add(w.x.mul(0.16)))
+            .mul(float(1.0).sub(smoothstep(0.9, 1.0, y.add(max(v.y, 0.0).mul(0.12)))))
+            .toVar();
+          const line = (p: any) => max(float(1.0).sub(abs(fbm(p, int(5)).sub(0.5)).mul(8.0)), 0.0).toVar();
+          const k1 = line(q.mul(1.3).add(w.mul(1.9)).add(v.mul(0.5)));
+          const k2 = line(q.mul(2.1).add(v.mul(1.3)).add(w.mul(0.8)).add(30.0));
+          const pat = smoothstep(-0.22, 0.22, w.z.add(v.x.mul(0.3))).toVar();
+          const haze = nb.mul(float(0.05).add(rim.mul(0.3))).mul(float(0.45).add(pat.mul(0.9))).mul(0.34);
+          const cold = mix(nb, vec3(0.75, 0.9, 1.0), 0.35).mul(k1.mul(k1)).mul(float(0.25).add(rim.mul(0.9)));
+          const warm = na
+            .mul(vec3(0.8, 0.9, 0.9))
+            .mul(k2.mul(k2))
+            .mul(float(0.15).add(rim.mul(0.9)))
+            .mul(float(1.0).sub(pat.mul(0.5)));
+          e.assign(haze.add(cold.add(warm).mul(float(0.25).add(pat.mul(0.75))).mul(0.62)).mul(float(1.0).sub(smoothstep(0.93, 1.0, y))));
         });
         out.assign(vec4(e.mul(noW), mix(1.0, T, noW)));
       });

@@ -4,7 +4,7 @@
 //   --vs   資料夾裡要有舊版的 dist/（git worktree add /tmp/old origin/main，再到那裡 npm run build:raw），舊的排在上面、新的在下面
 //   --mech 用機甲形態拍
 //   --ui   連介面一起拍（預設收起來，只看構圖）
-// 每張在 .shots/film/，每段一張總覽：.shots/film/段落.jpg。要兩次拍到一樣的畫面時加 WK_SEED=7。
+// 每張在 .shots/film/，每段一張總覽：.shots/film/段落.jpg。要兩次拍到一樣的畫面時加 WK_SEED=7；給使用者看的加 DPR=2。
 import { photo, start, ROOT, DIST } from '../tests/harness.mjs';
 import { VIEW } from './scenes.mjs';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
@@ -70,7 +70,7 @@ const REELS = {
 const want = av.length ? av : Object.keys(REELS); for (const n of want) if (!REELS[n]) { console.error(`沒有「${n}」，可用：${Object.keys(REELS).join(' ')}`); process.exit(1); }
 
 async function shoot(reel, size, root, tag) {
-  const g = await start({ query: `?q=${process.env.Q || 'mid'}${['dawn', 'yard', 'sunside'].includes(reel) ? '&dawn=1' : ''}`, ...SIZE[size], root, blind: true }), p = g.page, out = [];
+  const g = await start({ query: `?q=${process.env.Q || 'mid'}${['dawn', 'yard', 'sunside'].includes(reel) ? '&dawn=1&hush=1' : ''}`, ...SIZE[size], deviceScaleFactor: +process.env.DPR || 1, root, blind: true }), p = g.page, out = [];
   const s = { page: p, run: (f, a) => p.evaluate(f, a), go: t => p.evaluate(t => { for (let i = 0; i < t - 1e-6; i += 1 / 60) WORLDKILN.advance(1 / 60); }, t),
     till: (js, max) => p.evaluate(([js, max]) => { const f = new Function('W', 'return ' + js); let t = 0; while (!f(WORLDKILN) && t < max) { WORLDKILN.advance(1 / 60); t += 1 / 60; } return t; }, [js, max]),
     snap: async n => { const f = path.join(DIR, `${reel}_${size}_${tag}_${out.length}.jpg`); await photo(p, f); out.push([f, n]); } };

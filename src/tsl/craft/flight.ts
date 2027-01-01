@@ -17,7 +17,9 @@ const {
   length,
   normalize,
   mix,
-  step,
+  max,
+  pow,
+  sqrt,
   smoothstep,
   select,
   attribute,
@@ -89,6 +91,7 @@ export function createLaneMat(U: Record<string, any>) {
   const uO = refU(U.uO, 'vec2');
   const uT = refU(U.uT, 'float');
   const uLen = refU(U.uLen, 'float');
+  const uRes = refU(U.uRes, 'vec2');
   const uA = refU(U.uA, 'float');
 
   const q = varying(vec2(0.0), 'q');
@@ -114,25 +117,30 @@ export function createLaneMat(U: Record<string, any>) {
       const c = mix(A, B, positionLocal.x.mul(0.5).add(0.5)).toVar();
       const t0 = B.xy.div(B.z.negate()).sub(A.xy.div(A.z.negate()));
       const t = select(length(t0).greaterThan(1e-5), normalize(t0), vec2(1.0, 0.0));
-      c.xy.addAssign(
-        vec2(t.y.negate(), t.x)
-          .mul(positionLocal.y)
-          .mul(float(0.0035).add(c.z.negate().mul(0.0016)))
-          .mul(float(0.5).add(aA.w)),
-      );
+      const w2 = aA.w.mul(aA.w).toVar();
+      const w = float(0.0026).add(c.z.negate().mul(0.0011)).mul(float(0.35).add(w2.mul(aA.w).mul(1.1))).toVar();
+      // 比兩個像素細的畫成兩個像素、變暗，才不會斷成虛線
+      const m = max(w, c.z.negate().mul(3.2).div(cameraProjectionMatrix.element(1).y.mul(uRes.y))).toVar();
+      c.xy.addAssign(vec2(t.y.negate(), t.x).mul(positionLocal.y).mul(m));
       const f = smoothstep(22.0, 9.0, c.z.negate()).mul(smoothstep(0.1, 1.2, c.z.negate()));
-      const hiCol = select(aA.w.greaterThan(0.8), vec3(1.5, 0.62, 0.2), vec3(1.0, 0.95, 0.86));
-      vC.assign(mix(vec3(0.62, 0.85, 0.9), hiCol, step(0.45, aA.w)).mul(uA).mul(f).mul(float(0.4).add(aA.w)));
+      vC.assign(
+        mix(vec3(0.1, 0.34, 0.95), vec3(0.72, 0.95, 1.25), w2)
+          .mul(sqrt(w.div(m)))
+          .mul(uA)
+          .mul(f)
+          .mul(float(0.28).add(w2.mul(aA.w).mul(1.9))),
+      );
       clipOut.assign(cameraProjectionMatrix.mul(vec4(c, 1.0)));
     });
     return clipOut;
   });
 
   const frag = Fn(() => {
-    const x = q.x.mul(q.x);
-    const y = q.y.mul(q.y);
-    const oy = float(1.0).sub(y);
-    return vec4(vC.mul(float(1.0).sub(x)).mul(oy).mul(oy), 1.0);
+    // 頭亮尾細的光絲：中心一道白、外緣是本色，頭端收圓
+    const h = float(0.5).sub(q.x.mul(0.5)).toVar();
+    const c = max(float(1.0).sub(q.y.mul(q.y).div(float(0.15).add(h.mul(0.85)))), 0.0).toVar();
+    const core = vec3(0.9, 1.0, 1.1).mul(dot(vC, vec3(0.3))).mul(c.mul(c).mul(c)).mul(h);
+    return vec4(vC.add(core).mul(c.mul(c)).mul(h.mul(h)).mul(float(1.0).sub(pow(max(h, 0.0), 18.0))), 1.0);
   });
 
   return makeNodeMat({

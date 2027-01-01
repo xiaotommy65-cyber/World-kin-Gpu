@@ -18,12 +18,7 @@ const base = git('merge-base', 'HEAD', 'origin/main')[0];
 // 改名的檔案新舊兩個名字都算；-z 之外的寫法會把中文檔名轉成代碼，所以關掉
 const files = [...new Set([...git('-c', 'core.quotepath=off', 'diff', '--name-only', '--no-renames', base), ...git('-c', 'core.quotepath=off', 'ls-files', '--others', '--exclude-standard')])];
 
-// 說明文件每次都會被讀進去，過時或太長都會拖累後面的工作。只提醒，不擋；`xxx` 裡的檔名要真的存在
-const names = new Set(git('-c', 'core.quotepath=off', 'ls-files', '--cached', '--others', '--exclude-standard').map(f => path.basename(f))), PLAN = ['files.json', 'kit.mjs']; // PLAN：產生出來的，或還沒做的
-for (const f of git('ls-files', '*.md').filter(f => !f.includes('/'))) {
-  const s = fs.readFileSync(path.join(ROOT, f), 'utf8'), gone = [...new Set([...s.matchAll(/`[^`\n]*?([\w-]+\.(?:ts|mjs|js|frag|vert|glsl|css|py|json|yml|md))`/g)].map(m => m[1]))].filter(n => !names.has(n) && !PLAN.includes(n));
-  if (gone.length) console.log(`！${f} 提到不存在的檔案：${gone.join('、')}`);
-}
+// 說明文件每次都會被讀進去，太長會拖累後面的工作。只提醒，不擋（指到不存在的檔案則由 tests/sim.mjs 擋下）
 if (fs.readFileSync(path.join(ROOT, 'CLAUDE.md'), 'utf8').split('\n').length > 200) console.log('！CLAUDE.md 超過 200 行，先刪過時的再加新的');
 if (fs.readFileSync(path.join(ROOT, 'HANDOFF.md'), 'utf8').split('\n## 各功能的坑')[0].length > 6000) console.log('！HANDOFF.md 開頭（每個新對話都會讀）超過 6000 字，做完的事請縮到「各功能的坑」');
 

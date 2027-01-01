@@ -20,20 +20,8 @@ export interface Ride {
   pitch: number;
 }
 export const RIDES: Ride[] = [
-  { name: '現在', size: 1, tall: 1, hold: 0, lean: 1, swing: 1, tilt: 1, heavy: 1, kick: 1, roar: 0, pitch: 1 },
-  {
-    name: '大一點',
-    size: 1.3,
-    tall: 1.2,
-    hold: 0.7,
-    lean: 1.15,
-    swing: 1.3,
-    tilt: 1.3,
-    heavy: 1,
-    kick: 1.5,
-    roar: 0.7,
-    pitch: 1.2,
-  },
+  // 第 0 筆是原本的樣子，只留著用 ?ride=0 對照；預設是第 1 筆（使用者選的）
+  { name: '原本', size: 1, tall: 1, hold: 0, lean: 1, swing: 1, tilt: 1, heavy: 1, kick: 1, roar: 0, pitch: 1 },
   {
     name: '重型艦',
     size: 1.65,
@@ -46,18 +34,5 @@ export const RIDES: Ride[] = [
     kick: 2.2,
     roar: 1,
     pitch: 1,
-  },
-  {
-    name: '巨艦',
-    size: 2.1,
-    tall: 1.65,
-    hold: 1,
-    lean: 1.1,
-    swing: 2,
-    tilt: 1.5,
-    heavy: 2.4,
-    kick: 2.6,
-    roar: 1.25,
-    pitch: 0.72,
   },
 ];

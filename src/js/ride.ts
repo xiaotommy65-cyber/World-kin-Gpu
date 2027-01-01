@@ -1,6 +1,6 @@
 /* ───────────── 星艦的駕駛感 ─────────────
    目前用 src/data/ride.ts 的哪一種，以及引擎的聲音。大小、甩尾在 ship.ts，轉向在 flight.ts 讀 ride.now。
-   網址 ?ride=0～3 指定。引擎聲是當場合成的：兩個低音加一層氣流聲，跟著推力變大變高。 */
+   網址 ?ride=0 換回原本的樣子。引擎聲是當場合成的：兩個低音加一層氣流聲，跟著推力變大變高。 */
 import { RIDES } from '../data/ride';
 import { clamp } from './core';
 import { rig } from './universe';
@@ -44,7 +44,7 @@ function start() {
   return { tone, low, air, out };
 }
 export const ride = {
-  i: pick(+(new URLSearchParams(location.search).get('ride') || 0)),
+  i: pick(+(new URLSearchParams(location.search).get('ride') ?? 1)),
   list: RIDES,
   get now() {
     return RIDES[this.i];

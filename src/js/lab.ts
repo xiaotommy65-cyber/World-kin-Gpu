@@ -8,6 +8,7 @@ import { post, renderer, scene, shakeCam } from './render';
 import { aaa, aaaCfg } from './aaa';
 import { air, atmo, clouds, globe, skins } from './planet';
 import { ship } from './ship';
+import { stars } from './universe';
 import { resize, scale } from './loop';
 
 let full = false; // 連遊戲中每一格另外要準備的（機體影子、大氣表）一起量
@@ -83,6 +84,7 @@ const CASES: Case[] = [
   ['不畫雲', hide(clouds)],
   ['不畫天邊大氣', hide(atmo)],
   ['不畫機體', hide(ship.g)],
+  ['不畫星星', hide(stars.mesh)], // 一萬八千個小四方形，軟體渲染時佔掉一張畫面的三分之二
   ['不抗鋸齒', msaa(0)],
   ['通用地表', plain],
   ['不做時間抗鋸齒', layer('taa')],

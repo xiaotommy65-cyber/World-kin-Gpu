@@ -529,7 +529,7 @@ export const ship = new (class {
               u * 0.1 * (1 - e) +
               st * Math.sin(t * 2.3) * 0.5,
             lerp(sx * 1.9 - nx * 0.2, 0.34 * c + mx * 0.9 - nx * 0.08, e) -
-              y * 0.24 * lean -
+              y * 0.24 -
               wx * 0.3 +
               st * Math.sin(t * 1.7 + 1) * 0.6,
             rol,

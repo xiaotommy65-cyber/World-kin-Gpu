@@ -32,11 +32,13 @@ const READ = blind => {
   Object.defineProperty(window, 'WORLDKILN', { configurable: true, set(W) { Object.defineProperty(window, 'WORLDKILN', { value: W, writable: true, configurable: true }); on(W); } });
 };
 const BLIND = () => {
+  // 只清畫布，不用 R.clear()：在 WebGL 2 備援上它清的是「上一張畫過的貼圖」，剛烤好的那一條地表會被擦掉（時有時無，看兩件事誰先）
+  const wipe = gl => { const fb = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), sc = gl.isEnabled(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.disable(gl.SCISSOR_TEST); gl.clear(gl.COLOR_BUFFER_BIT); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb); if (sc) gl.enable(gl.SCISSOR_TEST); };
   Object.defineProperty(window, 'WORLDKILN', { configurable: true, set(W) {
     Object.defineProperty(window, 'WORLDKILN', { value: W, writable: true, configurable: true });
     window.READS?.(W); const P = W.post, R = W.renderer, gl = R.getContext(), draw = P.render, rt = R.readRenderTargetPixels, px = gl.readPixels, bad = () => window.DRAW || console.error('關掉繪圖時讀了畫面，這項測試要先開 DRAW');
     // 畫布還是清一次，讓瀏覽器照常更新畫面；完全不更新時，手指放開後的下一個點擊有時會消失
-    P.render = function (...a) { if (window.DRAW === 'still') return; if (window.DRAW) return draw.apply(this, a); R.setRenderTarget(null); R.clear(); };
+    P.render = function (...a) { if (window.DRAW === 'still') return; if (window.DRAW) return draw.apply(this, a); R.setRenderTarget(null); wipe(gl); };
     R.readRenderTargetPixels = function (t, ...a) { if (t === P.rt || t === P.ldr || P.mips.includes(t) || P.eye.includes(t)) bad(); return rt.call(this, t, ...a); };
     gl.readPixels = function (...a) { if (!gl.getParameter(gl.READ_FRAMEBUFFER_BINDING)) bad(); return px.apply(this, a); };
     const D = CanvasRenderingContext2D.prototype, di = D.drawImage, C = HTMLCanvasElement.prototype;

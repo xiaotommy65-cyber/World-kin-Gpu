@@ -370,8 +370,12 @@ export const deck = {
 };
 if (VOL)
   clouds.onBeforeRender = () => {
+    // 氣態星整顆就是雲，地平線上再長一排白雲牆反而假
     const d = U.uCam.value.length();
-    U.uVol.value = U.uCloud.value > 0.01 ? deck.k * sstep(1.7, 1.3, d) * sstep(1.035, 1.08, d) : 0;
+    U.uVol.value =
+      U.uCloud.value > 0.01 && Math.abs(U.uLook.value.w - 4) > 0.5
+        ? deck.k * sstep(1.7, 1.3, d) * sstep(1.035, 1.08, d)
+        : 0;
   };
 // 位置在 limb.vert 裡算；網格切得密，環的內外緣才夠圓。排在雲之前：雲自己已經套過大氣
 export const atmo = new THREE.Mesh(new THREE.PlaneGeometry(1, PI * 2, 6, 192).translate(0.5, PI, 0), atmoMat);

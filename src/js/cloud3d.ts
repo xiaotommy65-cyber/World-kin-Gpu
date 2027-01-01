@@ -20,9 +20,8 @@ export const cloud3d = {
       return false;
     }
     try {
-      // 必須使用 HalfFloatType (rgba16float) 才支援 WebGPU 硬體三線性過濾
       const tex = new Storage3D(size, size, size);
-      tex.type = THREE.HalfFloatType;
+      tex.type = THREE.UnsignedByteType; // 四個值都在 0–1，八位元就夠；比半浮點少一半資料要讀
       tex.format = THREE.RGBAFormat;
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;

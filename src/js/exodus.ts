@@ -160,7 +160,8 @@ export const exodus = new (class {
   }
   update(dt: number) {
     const p = univ.focus,
-      on = p && baked === p && (game.mode === 'play' || game.mode === 'critical');
+      // 人口分布晚一點才從顯示卡讀回來；沒到齊就挑城市會一座都沒有，整顆星就沒有航班與撤離船
+      on = p && baked === p && (this.p === p || !scars.owed) && (game.mode === 'play' || game.mode === 'critical');
     this.mesh.visible = !!on && this.busy > this.t;
     if (!on) {
       if (this.p) {

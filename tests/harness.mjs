@@ -9,7 +9,7 @@ import { BAKES, URL_AT, store } from './bakes.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 export { ROOT };
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4', '.png': 'image/png', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json' };
 
 // 測的一定是最新的 src/：每次執行都重新組裝到暫存資料夾。verify.mjs 一次開很多個行程，由它組裝一次，其餘共用（WK_DIST）
 export const DIST = process.env.WK_DIST || path.join(ROOT, '.cache', 'run', String(process.pid));

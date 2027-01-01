@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { ROOT, single } from './build.mjs';
+import { ROOT, assist, single } from './build.mjs';
 
 const OUT = path.join(ROOT, '.cache', 'trial'), git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' }).trim();
 const args = process.argv.slice(2), panel = args.includes('--panel');
@@ -24,7 +24,39 @@ const html = (await single()).replace(/<title>.*?<\/title>/, () => `<title>${tit
 fs.writeFileSync(path.join(OUT, 'index.html'), panel ? html.replace('<script>', () => `<script>try{const u=new URL(location.href);for(const k in {q:1,start:1,foes:1})u.searchParams.set(k,k==='q'?'high':'0');history.replaceState(null,'',u)}catch{}</script><script>`) + `<script>${fs.readFileSync(path.join(ROOT, 'tools', 'trial-panel.js'), 'utf8')}</script>` : html);
 for (const f of have) fs.copyFileSync(path.join(src, f), path.join(OUT, 'sfx', f));
 
-const files = ['index.html', ...have.map(f => 'sfx/' + f)].map(f => ({ as: f, path: path.join(OUT, f) })), size = files.reduce((n, f) => n + fs.statSync(f.path).size, 0);
+// 手勢與語音要的檔案：單檔版裡用沒有雜湊的名字
+const aid = new Map([...(await assist())].filter(([f]) => !f.endsWith('.m4a')));
+fs.mkdirSync(path.join(OUT, 'assist/vesper'), { recursive: true });
+// 試玩頁的主機只送得出網頁常見的格式，.task（兩個模型裝在一起）會被退回：拆開成兩個模型、用文字存，看手的程式讀的時候再裝回去
+{
+  const t = aid.get('assist/hand.task').b, M = [];
+  for (let i = t.readUInt32LE(t.lastIndexOf(Buffer.from([0x50, 0x4b, 5, 6])) + 16); t.readUInt32LE(i) === 0x02014b50;) {
+    const n = t.readUInt32LE(i + 20), w = t.readUInt16LE(i + 28), o = t.readUInt32LE(i + 42), at = o + 30 + t.readUInt16LE(o + 26) + t.readUInt16LE(o + 28);
+    if (t.readUInt16LE(i + 10)) die('hand.task 壓縮過，拆不開');
+    M.push({ name: t.toString('latin1', i + 46, i + 46 + w), crc: t.readUInt32LE(i + 16), b64: t.subarray(at, at + n).toString('base64') });
+    i += 46 + w + t.readUInt16LE(i + 30) + t.readUInt16LE(i + 32);
+  }
+  if (M.length !== 2) die('hand.task 裡不是兩個模型');
+  const join = () => {
+    const get = self.fetch, pack = L => {
+      const out = [], dir = []; let at = 0;
+      for (const m of L) {
+        const b = Uint8Array.from(atob(m.b64), c => c.charCodeAt(0)), name = new TextEncoder().encode(m.name), h = new DataView(new ArrayBuffer(30)), d = new DataView(new ArrayBuffer(46));
+        for (const [v, o] of [[h, 0], [d, 2]]) { v.setUint32(0, o ? 0x02014b50 : 0x04034b50, true); if (o) v.setUint16(4, 20, true); v.setUint16(4 + o, 20, true); v.setUint32(14 + o, m.crc, true); v.setUint32(18 + o, b.length, true); v.setUint32(22 + o, b.length, true); v.setUint16(26 + o, name.length, true); }
+        d.setUint32(42, at, true); dir.push(d, name); out.push(h, name, b); at += 30 + name.length + b.length;
+      }
+      const e = new DataView(new ArrayBuffer(22)), size = dir.reduce((n, x) => n + x.byteLength, 0);
+      e.setUint32(0, 0x06054b50, true); e.setUint16(8, L.length, true); e.setUint16(10, L.length, true); e.setUint32(12, size, true); e.setUint32(16, at, true);
+      return new Response(new Blob([...out, ...dir, e]));
+    };
+    self.fetch = async u => String(u).endsWith('hand.task') ? pack(await (await get(String(u).replace('.task', '.json'))).json()) : get(u);
+  };
+  aid.delete('assist/hand.task');
+  aid.set('assist/hand.json', { b: Buffer.from(JSON.stringify(M)) });
+  aid.set('assist/hands.js', { b: Buffer.from(`(${join})();${aid.get('assist/hands.js').b}`) });
+}
+for (const [f, { b }] of aid) fs.writeFileSync(path.join(OUT, f), b);
+const files = ['index.html', ...have.map(f => 'sfx/' + f), ...aid.keys()].map(f => ({ as: f, path: path.join(OUT, f) })), size = files.reduce((n, f) => n + fs.statSync(f.path).size, 0);
 for (const f of files) if (!fs.statSync(f.path).size) die(f.as + ' 是空的');
 fs.writeFileSync(path.join(OUT, 'files.json'), JSON.stringify(files, null, 1));
 console.log(`${path.relative(ROOT, OUT)}/：網頁 1 個、錄音 ${have.length} 個，共 ${(size / 1e6).toFixed(1)} MB（${git('rev-parse', '--short', 'HEAD')}${git('status', '--porcelain') ? '，含還沒 commit 的改動' : ''}）`);

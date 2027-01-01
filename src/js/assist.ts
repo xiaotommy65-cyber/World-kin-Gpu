@@ -1,0 +1,644 @@
+/* ───────────── 不碰螢幕也能玩 ─────────────
+   手勢與語音都接到同一套遊戲，不另做簡化模式：游標停在按鈕上就是點它、停在星球上就是開火，所以選單、武器、暫停都自動能用。
+   兩邊可以互相代替，也可以一起用。全部預設關閉，開了才下載（late.ts）。
+   規則在 src/sim/assist.ts、說法與開關在 src/data/assist.ts、鏡頭 assist-cam、聽 assist-ear、回話 assist-say、指令做什麼 assist-do。
+   手離開畫面、抽動、切走、開選單：一律當作放開，不留下自己一直開火的輸入。 */
+import { EnvelopeCalibrator, type HandObservation } from '../assist/hands';
+import { VoiceCommandRouter, normalizeVoiceText } from '../assist/voiceCommandRouter';
+import { ARMS, FEATURES, LINES, NAME, ORDERS, type Feature } from '../data/assist';
+import { called, Dwell, edge, Pointer, spoken, Utterance } from '../sim/assist';
+import { cam, type CamState } from './assist-cam';
+import { DO, nudge } from './assist-do';
+import { ear, puff, type EarState, type Where } from './assist-ear';
+import { lang, on, put, val } from './assist-opt';
+import { kin, wake } from './assist-say';
+import { bus } from './bus';
+import { $ } from './core';
+import { hud } from './hud';
+import { hitAt, input, mid, press } from './input';
+import { pace } from './loop';
+import { late } from './late';
+import { map } from './map';
+import { store } from './store';
+import { game } from './state';
+import { stick } from './touch';
+import { flip, ui } from './ui';
+import { rig } from './universe';
+import { charger, unwind, WEAPONS } from './weapons';
+
+type Why = 'dwell' | 'sign' | 'voice' | 'once';
+const PLANET = 'planet',
+  HEAVY = ['lance', 'grapple', 'rift', 'fist'], // 按住蓄力、放開才出手的
+  SEL = 'button,a[href],input[type=range],input[type=checkbox],[role=button]',
+  GAP = 30, // 沒指準時，游標周圍幾個像素內的按鈕也算
+  el = <K extends keyof HTMLElementTagNameMap>(t: K, id = '', html = '') => {
+    const e = document.createElement(t);
+    if (id) e.id = id;
+    e.innerHTML = html;
+    return e;
+  };
+const CAM: Record<CamState, string> = {
+  '': '影像只在這台裝置上算，用完就丟，不會存檔也不會上傳。第一次開要下載約 9 MB。',
+  ask: '瀏覽器會問能不能用鏡頭，請按允許。',
+  load: '正在準備看手的程式…第一次要下載約 9 MB。',
+  live: '看得到鏡頭了。把手舉到鏡頭前，畫面上會出現圓形游標。影像只在這台裝置上算，不會上傳。',
+  no: '瀏覽器沒有給鏡頭的權限。請到這個網站的設定裡允許，再開一次。',
+  none: '找不到能用的鏡頭，或正被別的程式使用。',
+  bad: '看手的程式沒有載成功。請確認網路後再開一次，或改用語音。',
+};
+const EAR: Record<EarState, string> = {
+  '': '',
+  ask: '瀏覽器會問能不能用麥克風，請按允許。',
+  live: '',
+  no: '瀏覽器沒有給麥克風的權限。請到這個網站的設定裡允許，再開一次。',
+  none: '這個瀏覽器聽不懂語音，或沒有麥克風。請用 Chrome、Edge 或 Safari，或改用手勢。',
+  net: '語音辨識連不上，會自己再試。',
+};
+const WHERE: Record<Where, string> = {
+  local: '這個瀏覽器能在裝置上辨識，你的聲音不會送出去。',
+  cloud:
+    '這個瀏覽器會把你的聲音送到瀏覽器廠商的伺服器辨識（例如 Chrome 送給 Google、Safari 送給 Apple），遊戲本身不會存。',
+  none: '這個瀏覽器聽不懂語音。請用 Chrome、Edge 或 Safari，或改用手勢。',
+};
+
+const fire = { why: '' as Why | '', wait: 0, left: 0 };
+const box = el(
+    'div',
+    'aid',
+    '<svg id="aidc" viewBox="-30 -30 60 60"><circle r="20"/><circle class="k" r="20" pathLength="1" transform="rotate(-90)"/><circle class="o" r="3"/></svg><div id="aidt"></div><div id="aidh"></div><p id="aids"></p>',
+  ),
+  q = (s: string) => box.querySelector(s) as HTMLElement;
+
+export const assist = {
+  ptr: new Pointer(),
+  dwell: new Dwell(),
+  router: new VoiceCommandRouter([], { localAcceptThreshold: 0.78, interimAcceptThreshold: 0.95 }),
+  live: false,
+  seen: false,
+  x: 0,
+  y: 0,
+  /** 現在指著什麼：按鈕、星球，或沒有 */
+  on: null as Element | typeof PLANET | null,
+  turn: { x: 0, y: 0, t: 0 },
+  nap: false,
+  talk: false, // 正按著說話鍵
+  where: '' as Where | '',
+  ask: false, // 語音：說明已經給看過，等他再按一次
+  sign: false,
+  say: new Utterance(),
+  cal: null as EnvelopeCalibrator | null,
+  show: false, // 號碼開著
+  list: [] as Element[],
+  scan: 0,
+  tagT: 0,
+  heard: 0,
+  lostT: 0,
+  held: false,
+  told: 'lost',
+  was: '',
+  kin,
+  cam,
+  ear,
+  fire,
+
+  boot() {
+    if (!this.live) {
+      this.live = true;
+      wake();
+      document.body.append(box);
+      box.setAttribute('popover', 'manual');
+      box.setAttribute('aria-hidden', 'true');
+      cam.see = (o, t) => this.feed(o, t);
+      cam.note = ear.note = () => this.notes();
+      ear.text = (s, f) => this.hear(s, f);
+      puff.hit = () => this.blip();
+      addEventListener('blur', () => this.loose());
+      addEventListener('pagehide', () => this.off());
+      document.addEventListener('visibilitychange', () => (document.hidden ? this.off() : this.sync()));
+      addEventListener('keydown', e => {
+        if (e.key.toLowerCase() === 't' && !e.repeat && !e.ctrlKey && !e.metaKey) this.hold(true);
+      });
+      addEventListener('keyup', e => e.key.toLowerCase() === 't' && this.hold(false));
+      bus.table({
+        // 說「發射黑洞」只發一次：發出去就放手
+        'weapon.fire': () => {
+          if (fire.why === 'once' && !fire.left) this.loose();
+        },
+        'planet.critical': () => this.loose(),
+      });
+      this.words();
+    }
+    this.sync();
+  },
+  /** 照目前的開關把鏡頭、麥克風、規則都對上 */
+  sync() {
+    if (!this.live || document.hidden) return;
+    const s = store.s.aid;
+    this.ptr.set(
+      { steady: on('steady'), spasm: on('spasm'), drift: on('drift'), reach: val('reach') },
+      s.sx ? { sx: s.sx, sy: s.sy } : {},
+    );
+    if (on('cam'))
+      cam.state && cam.state !== 'no' && cam.state !== 'bad' ? cam.use(val('part')) : cam.open(val('part'));
+    else if (cam.state) cam.stop();
+    this.listen();
+    puff.set((on('pop') || on('puff')) && (on('cam') || on('mic')));
+    if (!on('mic')) this.tags(false);
+    this.notes();
+  },
+  off() {
+    this.loose();
+    this.seen = false;
+    if (cam.state !== 'no' && cam.state !== 'bad') cam.stop();
+    ear.close();
+    puff.set(false);
+  },
+  async listen() {
+    const l = lang('say') === 'en' ? 'en-US' : 'zh-TW';
+    if (!on('mic')) return ear.close();
+    this.where ||= await ear.where(l);
+    if (!on('mic') || document.hidden) return;
+    if (val('listen') === 2 && !this.talk) {
+      if (ear.state && ear.want) ear.close();
+      return;
+    }
+    if (ear.want && ear.lang === l) return;
+    ear.open(l, this.where === 'local');
+  },
+  /** 按住說話：T 鍵、或握拳 */
+  hold(v: boolean) {
+    if (!on('mic') || val('listen') !== 2 || v === this.talk) return;
+    this.talk = v;
+    if (v) this.listen();
+    else ear.rest();
+    this.pill(v ? '在聽…' : '', v ? 30 : 0);
+  },
+
+  /* ── 手 ── */
+  feed(o: HandObservation | null, t: number) {
+    if (this.cal && o) {
+      const c = this.cal.sample(o, true);
+      if (c) {
+        this.cal = null;
+        // 繞出來的範圍留一點餘裕，才碰得到螢幕角落
+        Object.assign(store.s.aid, { sx: c.halfSpanX * 0.85, sy: c.halfSpanY * 0.85 });
+        store.mark = '';
+        this.ptr.set(
+          { steady: on('steady'), spasm: on('spasm'), drift: on('drift'), reach: val('reach') },
+          { x: c.centerX, y: c.centerY, sx: store.s.aid.sx, sy: store.s.aid.sy },
+        );
+        kin.say('tuned');
+      }
+      return;
+    }
+    const a = this.ptr.step(o, t);
+    this.seen = a.seen;
+    if (!a.seen) return;
+    if (on('grip') && val('listen') === 2) this.hold(a.fist);
+    const s = !a.held && ((on('pinch') && a.pinch) || (on('fist') && !on('grip') && a.fist));
+    if (s !== this.sign) this.press((this.sign = s));
+  },
+  /** 手勢按下與放開：對著按鈕是點它，對著星球是開火 */
+  press(v: boolean) {
+    if (!v) return fire.why === 'sign' && this.loose();
+    if (this.on instanceof Element) this.tap();
+    else if (this.can()) this.grip('sign');
+    this.dwell.used(this.ptr.at.x, this.ptr.at.y);
+  },
+  /** 噗一聲、吹一口氣：點一下 */
+  blip() {
+    if (this.on instanceof Element) this.tap();
+    else if (this.can()) this.grip('once');
+  },
+  tune() {
+    if (cam.state !== 'live') return false;
+    this.loose();
+    (this.cal = new EnvelopeCalibrator()).start(performance.now() / 1000 + 1.2, 4);
+    return true;
+  },
+  can: () => game.mode === 'play' && !!game.time && !ui.on && !ui.title && !map.on && !late.drone.now?.drone.on,
+  grip(why: Why) {
+    if (fire.why && why === 'dwell') return;
+    fire.why = why;
+    fire.wait = 0;
+    // 一直射的那兩把沒有「一發」可言：射三秒
+    fire.left = why === 'once' && WEAPONS[game.weapon].hold < 0.1 && !HEAVY.includes(WEAPONS[game.weapon].id) ? 3 : 0;
+  },
+  loose() {
+    if (!fire.why) return;
+    fire.why = '';
+    if (input.down) {
+      if (!this.can()) unwind(); // 被選單打斷不是放手出招
+      input.down = false;
+    }
+  },
+  arm(i: number) {
+    if (ui.title) return 'cant';
+    if (ui.on) ui.close();
+    if (map.on) map.open(false);
+    hud.arm(i);
+    return WEAPONS[i].id;
+  },
+  /** 點一下現在指著的東西 */
+  tap(what?: unknown) {
+    const e = what ?? this.on;
+    if (!(e instanceof HTMLElement || e instanceof SVGElement)) return false;
+    this.ripple();
+    if (e instanceof HTMLInputElement && e.type === 'range') {
+      const r = e.getBoundingClientRect();
+      nudge(e, this.seen && e === this.on ? (this.x - r.left) / r.width : undefined);
+    } else if (e instanceof HTMLCanvasElement)
+      map.pick(this.x - e.getBoundingClientRect().left, this.y - e.getBoundingClientRect().top);
+    else {
+      (e as HTMLElement).click?.();
+      // 橫拿手機的武器卡要點兩次：第一次只是看說明
+      if (e.matches('.card') && ui.on) (e as HTMLElement).click();
+    }
+    this.tagT = 0;
+    return true;
+  },
+  ripple() {
+    if (this.seen) q('#aidc').animate([{ scale: 0.7 }, { scale: 1 }], 180);
+  },
+  /** 游標底下是什麼。沒指準就找旁邊最近的按鈕 */
+  under(x: number, y: number): Element | typeof PLANET | null {
+    const hit = (x: number, y: number) => {
+      const e = document.elementFromPoint(x, y),
+        b = e?.closest(SEL);
+      return b && !(b as HTMLButtonElement).disabled ? b : null;
+    };
+    const b = hit(x, y);
+    if (b) return b;
+    if (this.on instanceof Element && this.on.isConnected) {
+      const r = this.on.getBoundingClientRect(),
+        g = GAP * 0.8;
+      if (
+        r.width &&
+        x > r.left - g &&
+        x < r.right + g &&
+        y > r.top - g &&
+        y < r.bottom + g &&
+        !this.on.matches('canvas')
+      )
+        return this.on; // 手抖滑出去一點點還是同一顆
+    }
+    for (const r of [GAP * 0.5, GAP])
+      for (let i = 0; i < 8; i++) {
+        const e = hit(x + Math.cos(i * 0.785) * r, y + Math.sin(i * 0.785) * r);
+        if (e) return e;
+      }
+    if (map.on) return document.elementFromPoint(x, y)?.matches('#map canvas') ? map.c : null;
+    if (!this.can()) return null;
+    return rig.mode === 'flight' || hitAt(x, y) ? PLANET : null;
+  },
+
+  tick(rd: number) {
+    if (!this.live) return;
+    const menu = ui.on ? 'menu' : map.on ? 'map' : ui.title ? 'title' : '';
+    if (menu !== this.was) {
+      this.was = menu;
+      if (box.matches(':popover-open')) box.hidePopover();
+      box.showPopover(); // 選單在最上層：重新叠到它上面
+      this.dwell.used(this.ptr.at.x, this.ptr.at.y);
+      if (on('mic')) this.tags(!!menu);
+      if (menu) this.loose();
+    }
+    if (!box.matches(':popover-open')) box.showPopover();
+    if (on('cam')) this.point(rd);
+    else if (this.seen) this.seen = false;
+    this.steer(rd);
+    this.shoot(rd);
+    kin.tick(rd);
+    if (this.show && (this.tagT -= rd) < 0) this.paint();
+    if (this.heard > 0 && (this.heard -= rd) <= 0) this.pill();
+  },
+  point(rd: number) {
+    const a = this.ptr.at,
+      c = q('#aidc');
+    c.classList.toggle('on', this.seen);
+    c.classList.toggle('held', a.held);
+    if (!this.seen) {
+      if (fire.why === 'dwell' || fire.why === 'sign') this.loose();
+      this.sign = false;
+      this.on = null;
+      this.dwell.reset();
+      if ((this.lostT += rd) > 1.5 && this.told === 'found' && cam.state === 'live') kin.say((this.told = 'lost'));
+      return;
+    }
+    if (this.told === 'lost' && cam.state === 'live') kin.say((this.told = 'found'));
+    this.lostT = 0;
+    const W = innerWidth,
+      H = innerHeight,
+      k = 1 - Math.exp(-rd * 22),
+      tx = Math.min(W - 2, Math.max(1, (a.x * 0.52 + 0.5) * W)),
+      ty = Math.min(H - 2, Math.max(1, (a.y * 0.52 + 0.5) * H)),
+      far = Math.hypot(tx - this.x, ty - this.y);
+    if (far > 6) pace.act = performance.now(); // 手有在動：介面別收起來、畫面別降速
+    this.x += (tx - this.x) * k;
+    this.y += (ty - this.y) * k;
+    c.style.transform = `translate(${this.x.toFixed(1)}px,${this.y.toFixed(1)}px)`;
+    if (!menuish()) {
+      // 畫面上的準心就是這個游標
+      input.touch = false;
+      input.over = true;
+      input.x = this.x;
+      input.y = this.y;
+      input.nx = (this.x / W) * 2 - 1;
+      input.ny = 1 - (this.y / H) * 2;
+    }
+    if (a.held !== this.held) {
+      this.held = a.held;
+      if (a.held) kin.mood('ease');
+      else if (kin.last === 'ease') kin.say('calm');
+    }
+    if (a.held) {
+      if (fire.why === 'dwell' || fire.why === 'sign') this.loose();
+      return;
+    }
+    if ((this.scan -= rd) < 0) {
+      this.scan = 0.04;
+      const was = this.on;
+      this.on = this.under(this.x, this.y);
+      if (was !== this.on) {
+        if (was instanceof Element) was.classList.remove('aimed');
+        if (this.on instanceof Element) this.on.classList.add('aimed');
+      }
+    }
+    // 停在星球上開火以後，滑到按鈕或星球外就停
+    if (fire.why === 'dwell') {
+      if (this.on !== PLANET) this.loose();
+    } else if (on('dwell') && !this.cal && !this.sign && this.dwell.step(this.on, a.x, a.y, rd, val('wait')))
+      this.on === PLANET ? this.grip('dwell') : this.tap();
+    c.style.setProperty('--k', String(on('dwell') ? Math.min(1, this.dwell.k) : 0));
+  },
+  /** 推到邊緣：遊戲裡轉視角，選單裡捲動。停在按鈕上時不轉 */
+  steer(rd: number) {
+    let x = 0,
+      y = 0;
+    if (this.turn.t > 0) {
+      this.turn.t -= rd;
+      ({ x, y } = this.turn);
+    } else if (this.seen && on('edge') && !this.ptr.at.held && !(this.on instanceof Element && !ui.on)) {
+      x = edge(this.ptr.at.x);
+      y = edge(this.ptr.at.y);
+    }
+    if (ui.on) {
+      if (y && this.turn.t <= 0) $('#sbody').scrollTop += y * rd * 700;
+    } else if (x || y || this.turned) {
+      if (menuish()) x = y = 0;
+      if (rig.mode === 'flight') {
+        if (!this.seen) {
+          input.touch = false;
+          input.over = !!(x || y);
+          input.nx = x * 0.8;
+          input.ny = -y * 0.8;
+        }
+        x = y = 0;
+      }
+      stick.x = x;
+      stick.y = y;
+      this.turned = !!(x || y);
+    }
+  },
+  turned: false,
+  /** 替玩家按住開火。要蓄力的武器：蓄滿就放，收好再來一次 */
+  shoot(rd: number) {
+    if (!fire.why) return;
+    if (!this.can()) return this.loose();
+    if (!this.seen) {
+      // 只用語音：朝畫面中央
+      [input.x, input.y] = mid();
+      input.touch = false;
+      input.over = true;
+    }
+    if (fire.left && (fire.left -= rd) <= 0) return this.loose();
+    if ((fire.wait -= rd) > 0) return;
+    const c = charger(),
+      heavy = HEAVY.includes(WEAPONS[game.weapon].id);
+    if (!input.down) {
+      if (!heavy || (!c.on && !c.busy)) press();
+    } else if (heavy && c.on && c.e > 2.95) {
+      input.down = false;
+      fire.wait = 0.5;
+      if (fire.why === 'once') fire.why = '';
+    }
+  },
+
+  /* ── 話 ── */
+  words() {
+    const l = lang('say');
+    this.router.setCommands([
+      ...Object.entries(ORDERS).map(([id, o]) => ({ id, label: o[l][0], aliases: o[l] })),
+      ...Object.entries(ARMS).map(([id, o]) => ({
+        id: 'arm-' + id,
+        label: o[l][0],
+        aliases: o[l],
+        defaultTrigger: 'SELECT' as const,
+      })),
+    ]);
+  },
+  hear(all: string, final: boolean) {
+    if (this.say.same(all)) return final ? this.say.end() : undefined; // 收尾時整句被改寫：剛才已經照做了
+    const words = LINES[kin.last]?.[1]; // 她說的是英文
+    // 喇叭放出來的是她自己剛說的話
+    if (
+      words &&
+      performance.now() < ear.deaf + 2500 &&
+      normalizeVoiceText(words).includes(normalizeVoiceText(all)) &&
+      all.length > 1
+    )
+      return;
+    let s = this.say.rest(all);
+    const c = called(s, [...NAME.zh.ear, ...NAME.en.ear]);
+    if (c.hit) {
+      if (this.nap || !c.rest) {
+        if (!final) return;
+        this.nap = false;
+        kin.say(c.rest ? 'hello' : 'yes');
+        this.near = performance.now() + 6000;
+      }
+      s = c.rest;
+    } else if (this.nap || (val('listen') === 1 && performance.now() > this.near))
+      return final ? this.say.end() : undefined;
+    if (s) {
+      this.pill(`「${s}」`, 1.8);
+      if (this.obey(s, final)) this.say.took(all);
+      else if (final && (c.hit || val('listen') === 2)) kin.say('huh');
+    }
+    if (final) this.say.end();
+  },
+  near: 0,
+  obey(s: string, final: boolean): boolean {
+    if (this.show) {
+      const n = final ? spoken(s) : 0,
+        t = normalizeVoiceText(s),
+        e = n ? this.list[n - 1] : final && t.length > 1 ? this.list.find(e => tagName(e).startsWith(t)) : undefined;
+      if (e) return (this.tap(e), true);
+    }
+    const ev = this.router.routeLocal({
+      transcript: s,
+      isFinal: final,
+      timestampSec: performance.now() / 1000,
+      safety: 'OK',
+    }).event;
+    if (!ev) return false;
+    q('#aidh').textContent = '';
+    if (!ev.commandId.startsWith('arm-')) {
+      kin.say(DO[ev.commandId]());
+      return true;
+    }
+    const id = ev.commandId.slice(4),
+      i = WEAPONS.findIndex(w => w.id === id);
+    if (i < 0) return false;
+    kin.say(this.arm(i));
+    if (ev.triggerMode === 'ACTIVATE' && this.can()) this.grip('once');
+    return true;
+  },
+  /** 每個能按的東西標一個號碼，說號碼就是按它 */
+  tags(v: boolean) {
+    this.show = v;
+    this.tagT = 0;
+    if (!v) {
+      this.list = [];
+      q('#aidt').textContent = '';
+    }
+  },
+  paint() {
+    this.tagT = 0.6;
+    const root = ui.on ? $('#sheet') : map.on ? $('#map') : ui.title ? $('#title') : document.body,
+      L: [Element, number, number][] = [];
+    for (const e of root.querySelectorAll(SEL)) {
+      const r = e.getBoundingClientRect(),
+        x = r.left + r.width / 2,
+        y = r.top + r.height / 2;
+      if (r.width < 8 || r.height < 8 || x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+      if (document.elementFromPoint(x, y)?.closest(SEL) !== e) continue;
+      L.push([e, Math.max(13, r.left), Math.max(12, r.top + Math.min(12, r.height / 2))]);
+    }
+    const now = L.map(l => l[0]);
+    this.list = now;
+    q('#aidt').innerHTML = L.map(
+      ([, x, y], i) => `<i style="left:${x.toFixed(0)}px;top:${y.toFixed(0)}px">${i + 1}</i>`,
+    ).join('');
+  },
+  help() {
+    const l = lang('say'),
+      skip = ['marks', 'clean', 'sleep', 'talk', 'quiet', 'codex', 'slow', 'gunPrev'];
+    q('#aidh').textContent = '';
+    for (const [id, o] of Object.entries(ORDERS)) if (!skip.includes(id)) q('#aidh').append(el('span', '', o[l][0]));
+    q('#aidh').append(el('span', '', l === 'zh' ? '也可以直接說武器的名字' : 'or any weapon name'));
+    setTimeout(() => (q('#aidh').textContent = ''), 12000);
+  },
+  /** 上方的一小行字：聽到什麼、看不看得到手 */
+  pill(s = '', sec = 0) {
+    this.heard = sec;
+    const bad = on('cam') && ['ask', 'load', 'no', 'none', 'bad'].includes(cam.state) ? CAM[cam.state] : '',
+      e = q('#aids');
+    e.textContent = s || (ui.on ? '' : bad || EAR[ear.state]);
+    e.classList.toggle('on', !!e.textContent);
+  },
+
+  /* ── 設定頁 ── */
+  /** 主開關：手勢 cam、語音 mic。語音會把聲音送出去的瀏覽器，要先看過說明再按一次才開 */
+  async flip(id: 'cam' | 'mic') {
+    this.boot();
+    if (id === 'mic' && !on('mic')) {
+      this.where = await ear.where(lang('say') === 'en' ? 'en-US' : 'zh-TW');
+      if (this.where === 'none' || (this.where === 'cloud' && !this.ask)) {
+        this.ask = this.where === 'cloud';
+        return this.panel();
+      }
+    }
+    this.ask = false;
+    put(id, on(id) ? 0 : 1);
+    if (id === 'cam' && on('cam')) this.ptr.center();
+    if (on(id)) kin.warm();
+    this.sync();
+    this.panel();
+  },
+  notes() {
+    this.pill();
+    if (!ui.on) return;
+    const m = [CAM[cam.state]];
+    if (this.where) m.push(this.ask ? WHERE[this.where] + '同意的話，再按一次就會開。' : WHERE[this.where]);
+    if (on('mic'))
+      m.push(
+        EAR[ear.state] || `直接說「開火」「黑洞」「下一站」，或說「可以說什麼」。想找${NAME.zh.say}就叫她的名字。`,
+      );
+    $('#aidm').textContent = m.filter(Boolean).join('\n');
+  },
+  panel() {
+    flip('#bCamOn', '手勢（用鏡頭）', on('cam'));
+    flip('#bMicOn', this.ask ? '語音（我知道了，打開）' : '語音（用麥克風）', on('mic'));
+    const P = $('#aidp'),
+      want = (f: Feature) =>
+        f.of === 'voice' ? on('mic') : f.of === 'press' ? on('cam') || (on('mic') && !!f.note) : on('cam');
+    P.textContent = '';
+    for (const f of FEATURES) {
+      if (!want(f)) continue;
+      if (f.pick || f.hi) {
+        const d = el('div', '', `<span>${f.name}</span>`);
+        d.className = 'aidr';
+        if (f.pick)
+          f.pick.forEach((n, i) => {
+            const b = d.appendChild(el('button', '', n));
+            b.setAttribute('aria-pressed', String(val(f.id) === i));
+            b.onclick = () => this.set(f.id, i);
+          });
+        else {
+          const r = d.appendChild(el('input')),
+            o = d.appendChild(el('output'));
+          Object.assign(r, { type: 'range', min: f.lo, max: f.hi, step: 0.05 });
+          r.value = String(val(f.id));
+          r.setAttribute('aria-label', f.name);
+          const write = () => (o.textContent = `${+(+r.value).toFixed(2)} ${f.unit}`);
+          write();
+          r.oninput = () => {
+            put(f.id, +(+r.value).toFixed(2));
+            write();
+            this.sync();
+          };
+        }
+        P.append(d);
+        continue;
+      }
+      const b = el('button', 'aid-' + f.id),
+        w = el('div');
+      w.className = 'flips';
+      w.append(b);
+      P.append(w);
+      flip('#aid-' + f.id, f.name + (f.note ? `<small>${f.note}</small>` : ''), on(f.id));
+      b.onclick = () => this.set(f.id, on(f.id) ? 0 : 1);
+    }
+    if (on('cam')) {
+      const b = el('button', '', '校準我的動作範圍');
+      b.onclick = () => kin.say(DO.tune());
+      const w = el('div');
+      w.className = 'acts';
+      w.append(b);
+      P.append(w);
+    }
+    if (on('cam') || on('mic')) P.append(el('p', '', `${NAME.zh.say}（${NAME.en.say}）的聲音是 AI 合成的，不是真人。`));
+    this.notes();
+  },
+  set(id: string, v: number) {
+    put(id, v);
+    if (id === 'say') {
+      this.where = '';
+      this.words();
+      ear.close();
+    }
+    if (id === 'listen') ear.close();
+    if (id === 'speak' && v) kin.warm();
+    this.sync();
+    const at = document.activeElement?.id;
+    this.panel();
+    if (at) document.getElementById(at)?.focus();
+    if (['hear', 'speak', 'loud'].includes(id) && v) kin.say('hello');
+  },
+};
+const menuish = () => ui.on || ui.title || map.on,
+  tagName = (e: Element) =>
+    normalizeVoiceText(
+      (e.querySelector('b,span')?.textContent || e.textContent || e.getAttribute('aria-label') || '').trim(),
+    );

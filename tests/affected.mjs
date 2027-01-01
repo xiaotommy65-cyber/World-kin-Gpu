@@ -93,6 +93,9 @@ const js = {
   tally: 'save menu exodus foes',
   backup: 'backup save',
   'assets models gltf wkm files': 'models files pwa',
+  // 不碰螢幕也能玩
+  'assist assist-do assist-opt': 'assist menu',
+  'assist-cam assist-hands.worker assist-ear assist-say': 'assist',
 };
 const sim = {
   'index math vec range bus units': ALL,
@@ -130,6 +133,7 @@ const sim = {
   save: 'save backup mend',
   'voyage dawn': 'camera universe course wards',
   wards: 'wards seed course',
+  assist: 'assist',
 };
 const data = {
   arms: 'weapons arsenal rack foes grapple rift',
@@ -150,6 +154,7 @@ const data = {
   shots: 'photo replay camera',
   vfx: 'lance rack replay',
   cine: 'cine lance',
+  assist: 'assist',
 };
 const table = new Map();
 const add = (o, name) => { for (const [k, v] of Object.entries(o)) for (const f of k.split(' ')) for (const p of name(f)) table.set(p, v); };
@@ -159,6 +164,7 @@ add(data, f => [`src/data/${f}.ts`]);
 // 其餘檔案：由上往下，先符合的算數
 const RULES = [
   [/^src\/.*\.d\.ts$|^src\/sim\/tsconfig\.json$|^tsconfig\.json$/, NONE], // 只影響型別檢查
+  [/^(src\/)?assist\/|^tests\/hand\.jpg$/, 'assist'],
   [/^src\/tsl\//, LOOK + ' photo'],
   [/^src\/[\w-]*phone[\w-]*\.css$/, 'hush phone touch thumbs menu fit'],
   [/^src\/guide\.css$/, 'guide feel'],

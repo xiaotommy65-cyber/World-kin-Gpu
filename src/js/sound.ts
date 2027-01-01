@@ -1298,6 +1298,17 @@ export class SoundManager {
       g.setTargetAtTime(1, t + 0.25, 0.15);
     }
   }
+  /** 有人在說話：其他聲音讓 9 分貝，說完再慢慢回來 */
+  heed(sec: number) {
+    const t = this.ctx?.currentTime;
+    if (t === undefined || t < this.hush) return;
+    for (const k in this.lines)
+      for (const g of [this.lines[k].bus.gain, this.lines[k].prio.gain]) {
+        g.cancelScheduledValues(t);
+        g.setTargetAtTime(0.35, t, 0.04);
+        g.setTargetAtTime(1, t + sec, 0.2);
+      }
+  }
   pause(on: boolean) {
     this.paused = on;
     if (this.ctx) on ? this.ctx.suspend() : this.ctx.resume();

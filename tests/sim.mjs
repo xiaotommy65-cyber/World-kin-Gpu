@@ -3,9 +3,9 @@ import { audit } from './affected.mjs'; import vm from 'node:vm'; import { execF
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), esbuild = createRequire(import.meta.url)('esbuild');
 let pass = 0, fail = 0; const ok = (c, name, info = '') => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? '  → ' + info : ''}`); };
 // 只給 JavaScript 本身的東西：程式一碰到 window、document、THREE 就會當場出錯
-const load = () => { const out = esbuild.buildSync({ stdin: { contents: "export * from './src/sim/index';export * from './src/sim/check';export * from './src/sim/replay';export * from './src/sim/mp4';export { FILM } from './src/data/shots';", resolveDir: ROOT }, bundle: true, write: false, format: 'iife', globalName: 'Sim', tsconfigRaw: {}, metafile: true }); return { Sim: vm.runInNewContext(out.outputFiles[0].text + ';Sim', {}), files: Object.keys(out.metafile.inputs) }; };
+const load = () => { const out = esbuild.buildSync({ stdin: { contents: "export * from './src/sim/index';export * from './src/sim/check';export * from './src/sim/replay';export * from './src/sim/mp4';export { FILM } from './src/data/shots';export * as Aid from './src/sim/assist';export * as AidData from './src/data/assist';export { VoiceCommandRouter } from './src/assist/voiceCommandRouter';", resolveDir: ROOT }, bundle: true, write: false, format: 'iife', globalName: 'Sim', tsconfigRaw: {}, metafile: true }); return { Sim: vm.runInNewContext(out.outputFiles[0].text + ';Sim', {}), files: Object.keys(out.metafile.inputs) }; };
 const { Sim, files } = load();
-ok(files.every(f => /^(src\/(sim|data)\/|<stdin>)/.test(f)), '純邏輯沒有引用任何外部程式（包括 Three.js）', files.length - 1 + ' 個檔');
+ok(files.every(f => /^(src\/(sim|data|assist)\/|<stdin>)/.test(f)), '純邏輯沒有引用任何外部程式（包括 Three.js）', files.length - 1 + ' 個檔');
 { const code = files.filter(f => f.startsWith('src/')).map(f => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')).join('\n'), m = code.match(/\b(THREE|document|window|localStorage|requestAnimationFrame|innerWidth|navigator)\b/); ok(!m, '純邏輯沒有出現任何畫面或瀏覽器的名稱', m?.[0] || ''); }
 { // 頂層的名稱全專案只出現一次，就是沒人用（檔案內的變數由 npm run types 抓）。物件裡的欄位不查：有些名稱是用字串拼出來的，例如 kit.ts 的 'c' + 2，只搜名字會誤刪
   const all = d => fs.readdirSync(path.join(ROOT, d), { recursive: true }).filter(f => /\.(ts|mjs|frag|vert|glsl|html)$/.test(f) && !/vendor/.test(f)).map(f => fs.readFileSync(path.join(ROOT, d, f), 'utf8')), src = ['src/js', 'src/sim', 'src/data'].flatMap(all), text = [...all('src'), ...all('tests'), ...all('tools')].join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ''), count = new Map();
@@ -310,6 +310,22 @@ const battle = (p, integrity, on, tick, sec) => { const pilot = new Sim.Pilot(),
 { // 統計存兩份：挑哪一份
   const f = Sim.pickMeta, A = { v: 2, w: 5 }, B = { v: 2, w: 9 }, old = { v: 2 };
   ok(f(A, B) === B && f(B, A) === B && f(A, undefined) === A && f(null, A) === A && f({ v: 2, w: 5 }, A) !== A && f(old, B) === old && f(null, null) === null, '兩份統計挑新的；讀不懂就用另一份；沒有時間的舊存檔以主要那份為準'); }
+
+{ // 不碰螢幕：手抖、抽動、停留、號碼、叫名字
+  const A = Sim.Aid, D = Sim.AidData, hand = (x, y, t, o = {}) => ({ t, side: 'Right', confidence: .9, wrist2D: { x: 1 - x, y: y + .2 }, middleMcp2D: { x: 1 - x, y }, indexMcp2D: { x: 1 - x - .05, y }, pinkyMcp2D: { x: 1 - x + .06, y }, pinchIndexM: .08, pinchMiddleM: .08, pinchRingM: .08, meanCurl: .1, ...o });
+  const care = { steady: true, spasm: false, drift: false, reach: 1 }, left = [3, 4, 5, 6, 8, 10, 12].map(hz => { const P = new A.Pointer(); P.set(care); const v = []; for (let i = 0; i < 300; i++) { const t = i / 30; P.step(hand(.5 + .03 * Math.sin(t * hz * 6.2832), .5, t), t); if (t > 4) v.push(P.at.x); } return (Math.max(...v) - Math.min(...v)) / (2 * .03 / .16); });
+  ok(Math.max(...left.slice(1)) < .4, '手抖 4–12 Hz 都濾掉六成以上，含原本的漏洞 5 Hz', [3, 4, 5, 6, 8, 10, 12].map((h, i) => `${h} Hz 剩 ${(left[i] * 100).toFixed(0)}%`).join('、'));
+  const jump = (fps, amp, sec) => { const J = new A.Jolt(); let hit = false; for (let i = 0; i < fps; i++) { const t = i / fps; hit ||= J.step(amp * Math.min(1, Math.max(0, (t - .5) / sec)), 0, t); } return hit; };
+  ok([15, 30, 60].every(f => jump(f, 1.6, .1) && !jump(f, 1.6, .8)), '突然抽動會鎖住、慢慢揮不會；每秒拍 15、30、60 張都一樣');
+  { const J = new A.Jolt(); let t = 0; for (; t < 1; t += 1 / 30) J.step(t > .5 && t < .6 ? 1.5 : 0, 0, t); const on = [J.step(0, 0, .75), J.step(0, 0, 1.2)]; ok(!on[1], '抽動過後自己解開'); }
+  { const d = new A.Dwell(), run = (w, s, x = 0) => { let n = 0; for (let i = 0; i < s * 60; i++) n += d.step(w, x, 0, 1 / 60, .8); return n; }; const a = run('按鈕', .5), b = run(null, .1), c = run('按鈕', .4), e = run('新按鈕', 3), f = run('新按鈕', 1, .2); ok(!a && !b && c === 1 && !e && f === 1, '停留：滑出去一下不歸零、按過不會接著誤按，移開再來才算', [a, b, c, e, f].join()); }
+  ok(['12', '十二號', 'number twelve', '第3個', 'twenty one', '二十', '兩', '開火', ''].map(A.spoken).join() === '12,12,12,3,21,20,2,0,0', '號碼中英文都聽得懂');
+  { const u = new A.Utterance(); u.took('黑洞'); ok(u.rest('黑洞開火') === '開火' && u.same('嘿洞') && (u.end(), !u.same('嘿洞')), '同一句話邊說邊送來好幾次，只做一次'); }
+  ok(A.called('小瑩，開火', D.NAME.zh.ear).rest === '開火' && A.called('Hey Vesper pause', D.NAME.en.ear).rest === 'pause' && !A.called('開火', D.NAME.zh.ear).hit, '叫名字');
+  const bad = []; for (const l of ['zh', 'en']) { const R = new Sim.VoiceCommandRouter([], { localAcceptThreshold: .78, interimAcceptThreshold: .95 }); R.setCommands([...Object.entries(D.ORDERS).map(([id, o]) => ({ id, label: o[l][0], aliases: o[l] })), ...Object.entries(D.ARMS).map(([id, o]) => ({ id: 'arm-' + id, label: o[l][0], aliases: o[l], defaultTrigger: 'SELECT' }))]); let t = 0;
+    for (const [id, o] of [...Object.entries(D.ORDERS), ...Object.entries(D.ARMS).map(([k, o]) => ['arm-' + k, o])]) for (const s of o[l]) { const e = R.routeLocal({ transcript: s, isFinal: true, timestampSec: t += 9, safety: 'OK' }).event; if (e?.commandId !== id) bad.push(`${s}→${e?.commandId}`); } }
+  ok(!bad.length, '每一句說法都對到自己的指令，中英文互不相撞', bad.join('、'));
+  const guns = fs.readFileSync(path.join(ROOT, 'src/js/weapons.ts'), 'utf8'), lost = Object.keys(D.ARMS).filter(k => !D.LINES[k] || !guns.includes(`'${k}'`)), deed = fs.readFileSync(path.join(ROOT, 'src/js/assist-do.ts'), 'utf8'), idle = Object.keys(D.ORDERS).filter(k => !new RegExp(`^  ${k}[:(]`, 'm').test(deed)); ok(Object.keys(D.ARMS).length === 17 && !lost.length && !idle.length && D.AFTER.every(a => D.LINES[a[1]]), '17 把武器都有說法與回話，每個指令都有對應的動作', [...lost, ...idle].join('、')); }
 
 { // 每個原始檔都登記了要跑哪些測試分段，npm run check 才不會漏跑或白跑
   const all = [...fs.readFileSync(path.join(ROOT, 'tests/verify.mjs'), 'utf8').matchAll(/^  async (\w+)\(\)/gm)].map(m => m[1]), bad = audit(all); ok(!bad.length, '每個檔案都登記了受影響的測試分段（tests/affected.mjs）', bad.join('、'));

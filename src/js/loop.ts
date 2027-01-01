@@ -285,6 +285,7 @@ let last = performance.now();
 export let clock = 0; // 畫面時間：暫停、慢動作時照走
 const _rp = new V3();
 export function advance(rd: number) {
+  late.assist.now?.assist.tick(rd);
   const D = late.drone.now?.drone; // 拍照中：時間由無人機決定，凍結時整個世界停住
   if (D?.on && !(rd = D.tick(rd))) return;
   let ts = game.time * game.slow;

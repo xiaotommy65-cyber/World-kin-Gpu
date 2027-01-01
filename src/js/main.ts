@@ -87,7 +87,7 @@ import { shutter } from './shutter';
 import { advance, begin, fit, pace, perf, resize, scale } from './loop';
 import { hand, pwa, stick, wheel } from './touch';
 import { gpu } from './gpu';
-import { late, openStudio } from './late';
+import { late, openAssist, openStudio } from './late';
 import { assets } from './assets';
 import { models } from './models';
 import { bgm } from './stream';
@@ -178,6 +178,7 @@ if (Q.get('start') !== '0' && !testing && !Q.has('vfx')) {
     guide.meet();
   } else ui.enter();
 }
+if (store.s.aid.cam || store.s.aid.mic) openAssist();
 if (!ui.title) back.arm();
 addEventListener('pagehide', () => store.save());
 document.addEventListener('visibilitychange', () => {

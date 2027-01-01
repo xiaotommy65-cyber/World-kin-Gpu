@@ -64,8 +64,7 @@ export let scale = (() => {
     if (resOverride) return resOverride;
     try {
       const [k, s] = JSON.parse(localStorage.getItem(FIT) || '[]');
-      // 不再讓舊版低紀錄把桌機鎖在模糊解析度；僅在合理範圍（>= 0.85）沿用
-      if (!forced && k === fitKey() && s >= 0.85 && s < GFX.scale) return s as number;
+      if (!forced && k === fitKey() && s >= 0.4 && s < GFX.scale) return s as number;
     } catch {}
     return GFX.scale;
   })(),
@@ -110,8 +109,7 @@ export function reach() {
   orbit.minDistance = Sim.snug(univ.focus, 1.7);
   orbit.maxDistance = Math.max(Sim.snug(univ.focus, 9), fit() * 1.9);
   if (GFX.msaa < 4) return; // 只有精緻與極致吃緊
-  // WebGPU 桌機／極致不對大星球強制砍 18% 解析度，維持完整原生銳利畫質
-  const v = aaa.isWebGPU && aaa.tier !== 'mobile' ? 1 : 1 - 0.18 * sstep(1.6, 2.4, Sim.close(univ.focus || { R: 1 }));
+  const v = 1 - 0.18 * sstep(1.6, 2.4, Sim.close(univ.focus || { R: 1 }));
   if (Math.abs(v - vast) < 0.02) return;
   vast = v;
   perf.due = true;
@@ -205,13 +203,12 @@ export const perf = {
   gap: false,
   due: false,
   miss: 0,
-  slowSec: 0, // 桌機 WebGPU 須連續多秒真的跑不動才降解析度，堵死單秒爆炸／換星瞬卡把 1080p 砍成 911p
-  hold: 4, // 要順幾秒才升解析度
+  hold: 5, // 要順幾秒才升解析度
   calm: 0, // 已經連續順了幾秒
   held: 99, // 上次升解析度到現在幾秒
   back: 30, // 降到 60 之後，順幾秒才再試高幀率
   relax() {
-    this.t = this.n = this.cpu = this.slowSec = 0;
+    this.t = this.n = this.cpu = 0;
     this.wait = Math.max(this.wait, 1);
   },
   tick(rd: number, cpu: number) {
@@ -256,26 +253,15 @@ export const perf = {
     }
     if (forced) return;
     if (this.calm > 10) this.low = 48;
-    if (this.calm > 60) this.hold = 4;
-    const isDeskGPU = aaa.isWebGPU && aaa.tier !== 'mobile';
-    const minScale = isDeskGPU ? 0.85 : 0.45;
-    const dropLow = isDeskGPU ? Math.min(low, 42) : low;
-    if (this.fps < dropLow && scale > minScale) {
-      this.slowSec++;
-      // 桌機 WebGPU 須連續 3 秒低於門檻才緩降，徹底杜絕大爆炸／換星單秒波動把 1080p 砍到 911p
-      if (isDeskGPU && this.slowSec < 3) return;
-      this.slowSec = 0;
+    if (this.calm > 60) this.hold = 5;
+    if (this.fps < low && scale > 0.45) {
       this.from ||= { s: scale, f: this.fps };
-      const stepDown = isDeskGPU
-        ? clamp(Math.sqrt(this.fps / G), 0.9, 0.95)
-        : clamp(Math.sqrt(this.fps / G), 0.72, 0.88);
-      scale = Math.max(minScale, scale * stepDown);
+      scale *= clamp(Math.sqrt(this.fps / G), 0.65, 0.82); // 成本跟著像素數走，慢越多一次就降越多，少卡幾秒
       this.due = true;
       this.wait = 2;
       if (this.held < 20) this.hold = Math.min(160, this.hold * 2);
       this.held = 99;
-    } else if (this.fps < dropLow && this.from) {
-      this.slowSec = 0;
+    } else if (this.fps < low && this.from) {
       if (this.fps < this.from.f * 1.15) {
         scale = this.from.s;
         this.low = this.fps * 0.7;
@@ -283,15 +269,12 @@ export const perf = {
         this.wait = 2;
       }
       this.from = null;
-    } else {
-      this.slowSec = 0;
-      if (this.calm >= this.hold && scale < GFX.scale) {
-        this.from = null;
-        scale = Math.min(GFX.scale, scale * (isDeskGPU ? 1.15 : 1.12));
-        this.due = true;
-        this.wait = 2;
-        this.calm = this.held = 0;
-      }
+    } else if (this.calm >= this.hold && scale < GFX.scale) {
+      this.from = null;
+      scale = Math.min(GFX.scale, scale * 1.12);
+      this.due = true;
+      this.wait = 2;
+      this.calm = this.held = 0;
     }
   },
 };

@@ -227,6 +227,61 @@ export const facet = {
   // 每個零件的深淺略有不同，藏在材質編號的小數裡（著色器取整數還原）
   tone: (i: number) => (((i * 0.618034) % 1) - 0.5) * 0.7,
 };
+/* 收零件的籃子：每個零件轉到定位後寫進同一組陣列，順便記下材質、骨頭與邊線資料。
+   bn 現在這個零件屬於哪根骨頭；later 是陣列時邊線先排隊，由 run() 一件一件算 */
+export class Basket {
+  P: number[] = [];
+  M: number[] = [];
+  B: number[] = [];
+  FC = { N: [] as number[], G: [] as number[], E: [] as number[] };
+  bn = 0;
+  later: (() => void)[] | null = null;
+  private pn = 0;
+  private m4 = new THREE.Matrix4();
+  private e = new THREE.Euler();
+  private q = new THREE.Quaternion();
+  private v = new V3();
+  add: any = (g: any, mat: number, x: any, y: any, z: any, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
+    const { P, M, B, FC, v, m4 } = this;
+    if (g.index) g = g.toNonIndexed();
+    const p0 = P.length,
+      tn = facet.tone(++this.pn);
+    m4.compose(new V3(x, y, z), this.q.setFromEuler(this.e.set(rx, ry, rz)), new V3(sx, sy, sz));
+    const a = g.attributes.position,
+      fit = this.add.fit;
+    for (let i = 0; i < a.count; i++) {
+      v.fromBufferAttribute(a, i).applyMatrix4(m4);
+      fit?.(v);
+      P.push(v.x, v.y, v.z);
+      M.push(mat + tn);
+      B.push(this.bn);
+    }
+    const S = P.slice(p0),
+      k = this.add.fine;
+    this.later ? this.later.push(() => facet.add(S, FC, k)) : facet.add(S, FC, k);
+  };
+  *run() {
+    for (const f of this.later || []) {
+      f();
+      yield;
+    }
+    this.later = null;
+  }
+  // 寫成網格要的屬性；O 是縫隙陰影（0–255）
+  fill(g: any, O: Uint8Array) {
+    g.setAttribute('aB', new THREE.Float32BufferAttribute(this.B, 1));
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.P, 3));
+    g.setAttribute('aM', new THREE.Float32BufferAttribute(this.M, 1));
+    facet.set(g, this.FC);
+    g.setAttribute(
+      'aO',
+      new THREE.Float32BufferAttribute(
+        Float32Array.from(O, x => x / 255),
+        1,
+      ),
+    );
+  }
+}
 /* 裝甲造型：一段段切角截面往上疊。每一列是 [高, 半寬, 半深, 切角, 偏右, 偏後]。S.b 是上下兩端要倒角多寬（大塊裝甲用） */
 export function loft(S: any) {
   const up = S[S.length - 1][0] > S[0][0];

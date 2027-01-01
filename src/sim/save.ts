@@ -54,6 +54,7 @@ export const STAT0 = {
   poke: 0, // 手機：點畫面空白處也會開火
   gyro: 0, // 手機：陀螺儀微調瞄準
   inv: 0, // 手機拖曳方向：0 景物跟著手指、1 鏡頭跟著手指
+  head: 0, // 機甲戴哪顆頭：heads.ts 的 HEADS 第幾個
   down: 0,
   chain: 0,
   belt: 0,

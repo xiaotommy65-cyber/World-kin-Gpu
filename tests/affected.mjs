@@ -37,7 +37,7 @@ const js = {
   'ship solid facet hull bones': 'camera ship mecha rack lean render models',
   paint: 'ship rack save',
   'dock dock-room': 'dock',
-  'mecha armor armor-legs': 'mecha rack motion render lean',
+  'mecha armor armor-legs heads': 'mecha rack motion render lean',
   'motion moves': 'motion mecha rack foes lance',
   cockpit: 'helm flight mecha view lean',
   helm: 'helm flight lean fit',

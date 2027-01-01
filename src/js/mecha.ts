@@ -8,13 +8,14 @@
    ｜40/41 四指根節 42/43 四指前兩節 44/45 拇指。左邊在前、右邊在後。 */
 import { BONES } from './bones';
 import * as THREE from './three';
-import { CALM, V3, clamp, lerp, rnd } from './core';
+import { CALM, V3, clamp, lerp, rnd, sstep } from './core';
 import { spring, sprung } from './spring';
 import { rig } from './universe';
 import { camera } from './render';
 import { SIDE, THRUST, moves } from './moves';
 import { Plating, armor } from './armor';
 import { legs } from './armor-legs';
+import { HEADS } from './heads';
 import { facet, loft } from './facet';
 import { motion } from './motion';
 import { flight } from './flight';
@@ -25,6 +26,56 @@ import { grapple } from './grapple';
 import { rift } from './rift';
 import { LANCE, lance } from './lance';
 
+/* 體型：armor.ts 的零件照原來的尺寸寫，裝上去之前再依骨頭收窄、拉長。座標是那根骨頭自己的，單位同艦體。
+   改長度時，上面關節的位置（th→sh→an）要一起改 */
+const narrow =
+    (x: number, z: number, y = 1) =>
+    (v: V3) =>
+      v.set(v.x * x, v.y * y, v.z * z),
+  pair = (i: number, f: (v: V3) => void) => ({ [i]: f, [i + 1]: f }),
+  FIT: Record<number, (v: V3) => void> = {
+    8: narrow(0.9, 0.9),
+    25: narrow(0.84, 0.86),
+    // 胸：越往腰越窄；領口壓低，脖子才露得出來
+    9: v => {
+      const k = sstep(0.004, 0.056, v.y);
+      v.x *= lerp(0.76, 0.96, k);
+      v.z *= lerp(0.84, 0.92, k);
+      if (v.y > 0.078) v.y = 0.078 + (v.y - 0.078) * 0.82;
+    },
+    ...pair(11, narrow(0.86, 0.86)),
+    ...pair(13, narrow(0.86, 0.86)),
+    // 肩甲：整塊縮小壓低，下緣收尖、往後掠，外角微微上挑
+    ...pair(26, v => {
+      const k = sstep(0.016, -0.036, v.y),
+        o = sstep(0.006, 0.03, Math.abs(v.x));
+      v.x *= lerp(0.8, 0.68, k);
+      v.z = v.z * lerp(0.8, 0.52, k) + k * 0.005;
+      v.y = v.y * 0.84 - 0.002 + o * 0.0035 * (1 - k);
+    }),
+    ...pair(32, narrow(0.88, 0.9)),
+    ...pair(34, v => {
+      v.z = v.z * lerp(0.86, 0.68, sstep(-0.004, -0.044, v.y)) + sstep(0, -0.044, v.y) * 0.005;
+      v.x *= 0.86;
+      v.y *= 1.06;
+    }),
+    ...pair(36, narrow(0.88, 0.9)),
+    // 大腿往膝蓋收，小腿的肚子往上提、往腳踝收細
+    ...pair(15, v => {
+      const k = sstep(-0.02, -0.074, v.y);
+      v.x *= lerp(0.92, 0.82, k);
+      v.z *= lerp(0.92, 0.84, k);
+      v.y *= 1.054;
+    }),
+    ...pair(17, v => {
+      const k = sstep(-0.022, -0.08, v.y);
+      v.x *= lerp(0.86, 0.6, k);
+      v.z *= lerp(0.9, 0.66, k);
+      v.y *= 1.071;
+    }),
+    ...pair(30, narrow(0.82, 0.96)),
+    ...pair(38, narrow(0.82, 1.1)),
+  };
 export const mecha = new (class {
   declare N: number;
   declare M: M4[];
@@ -88,8 +139,8 @@ export const mecha = new (class {
       (J as any)['ti' + k] = G((J as any)['fi' + k], 0, -0.0058);
       (J as any)['tu' + k] = G((J as any)['ha' + k], -(s as any) * 0.0072, -0.007, -0.003);
       (J as any)['th' + k] = G((J as any).pel, (s as any) * 0.021, -0.008);
-      (J as any)['sh' + k] = G((J as any)['th' + k], 0, -0.074);
-      (J as any)['an' + k] = G((J as any)['sh' + k], 0, -0.084);
+      (J as any)['sh' + k] = G((J as any)['th' + k], 0, -0.078);
+      (J as any)['an' + k] = G((J as any)['sh' + k], 0, -0.09);
       (J as any)['kf' + k] = G((J as any).pel, (s as any) * 0.014, 0.004, -0.014);
       (J as any)['ks' + k] = G((J as any).pel, (s as any) * 0.031, 0.007, 0);
       (J as any)['kr' + k] = G((J as any).pel, (s as any) * 0.014, 0.004, 0.016);
@@ -98,7 +149,7 @@ export const mecha = new (class {
     (J as any).blade = G((J as any).haL, 0, -0.006, -0.004, 1.05);
     // 1–7 號（光環、雙叉、彈艙、背翼）掛在哪由 rack.ts 決定
     this.B = [
-      hang((J as any).chest, [0, 0.046, 0.036], [1.36, 0, 0], 0.66, [0, 0, 0.05]),
+      hang((J as any).chest, [0, 0.036, 0.037], [1.3, 0, 0], 0.6, [0, 0, 0.05]), // 背包頂端壓在後頸以下，不擋住頭的剪影
       ...Array(7),
       (J as any).pel,
       (J as any).chest,
@@ -230,8 +281,8 @@ export const mecha = new (class {
     this.J.root.updateMatrixWorld(true);
     return this.B.map((b: any) => b?.matrixWorld.clone()); // 19 號骨頭沒有掛在身上
   }
-  // 每個角的縫隙陰影：照站直時的樣子，連背包一起算，存成 0–255。own 之前是星艦的零件，不算
-  *shade(P: any, N: any, B: any, own: number, rest: M4[]) {
+  // 每個角的縫隙陰影：照站直時的樣子，連背包一起算，存成 0–255。own 之前是星艦的零件，不算；from 之前的不必重算（換頭用）
+  *shade(P: any, N: any, B: any, own: number, rest: M4[], from = own) {
     const Q = new Float32Array(P.length),
       R = new Float32Array(P.length),
       v = this._a,
@@ -247,20 +298,57 @@ export const mecha = new (class {
         .toArray(R, i * 3);
     }
     yield;
-    const A = yield* facet.shade(Q, R, mine, (i: any) => mine(i) || !B[i]);
+    const A = yield* facet.shade(
+      Q,
+      R,
+      (i: any) => i >= from && mine(i),
+      (i: any) => mine(i) || !B[i],
+    );
     return Uint8Array.from(A, x => Math.round(x * 255));
   }
-  // 胸、頭、左臂的造型在 armor.ts。材質：0 白漆裝甲 1 青綠 2 窯火 3 噴口 5 骨架金屬 6 橘漆 7 目鏡 8 光刃 9 拋光金屬
-  build(add: any, on: any) {
+  // 完全被蓋住的面不用畫。胸、頭、肩甲自己不會彎，裡外都能剔；四肢彎起來會露出骨架，只剔外甲。from 之前的不動
+  hides(M: number[], B: number[], from: number) {
+    const still = [9, 10, 26, 27];
+    return (i: number) => {
+      const m = Math.round(M[i]);
+      return i >= from && (still.includes(B[i]) ? m < 2 || m > 3 : B[i] !== 19 && (m < 2 || m === 6 || m === 10));
+    };
+  }
+  // 小腿的噴口跟著修過的造型走
+  fitJet(j: number[]) {
+    const f = FIT[j[7]];
+    if (!f || j[8] !== 1) return j;
+    const v = new V3(j[0], j[1], j[2]);
+    f(v);
+    return [v.x, v.y, v.z, ...j.slice(3)];
+  }
+  // 現在裝哪一顆頭，代號在 heads.ts
+  top = HEADS[0].id;
+  pick(id: string) {
+    if (id === this.top || !HEADS.some(h => h.id === id)) return false;
+    this.top = id;
+    return true;
+  }
+  head(add: any, on: any) {
+    add.fit = null;
     const K = new Plating(add);
+    on(10);
+    HEADS.find(h => h.id === this.top)!.build(K);
+    K.done();
+  }
+  // 胸、左臂的造型在 armor.ts。材質：0 白漆裝甲 1 青綠 2 窯火 3 噴口 5 骨架金屬 6 橘漆 7 目鏡 8 光刃 9 拋光金屬
+  build(add: any, put: any) {
+    const K = new Plating(add),
+      on = (i: number) => {
+        put(i);
+        add.fit = FIT[i];
+      };
     on(8);
     legs.pelvis(K);
     on(25);
     legs.waist(K);
     on(9);
     armor.chest(K);
-    on(10);
-    armor.head(K);
     for (const s of [-1, 1]) {
       const k = s > 0 ? 1 : 0;
       for (const [i, part] of [
@@ -297,6 +385,7 @@ export const mecha = new (class {
       [-0.262, 0.0006, 0.0006, 0.5],
     ]);
     K.done();
+    this.head(add, put); // 一定排最後：換頭時只換這一段
   }
   /* 裙甲與腳尖不必擺姿勢：看大腿抬多高就掀多少，腳踝往下壓時腳尖跟著垂 */
   drape() {

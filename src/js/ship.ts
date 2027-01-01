@@ -4,7 +4,7 @@
 import { emit } from './bus';
 import * as THREE from './three';
 import * as Sim from '../sim/index';
-import { CALM, GFX, PI, TAU, TUNE, V3, clamp, lerp, rnd, rvec, sstep, typeOf } from './core';
+import { CALM, GFX, PI, Q, TAU, TUNE, V3, clamp, lerp, rnd, rvec, sstep, typeOf } from './core';
 import { game, pilot } from './state';
 import { SUN, camera, eye, fxTex, renderer, scene, setStage } from './render';
 import { U, scars } from './planet';
@@ -15,7 +15,7 @@ import { FOV, rig, skyU, univ } from './universe';
 import { belt } from './belt';
 import { moves } from './moves';
 import { Plating } from './armor';
-import { facet } from './facet';
+import { Basket, facet } from './facet';
 import { hullParts } from './hull';
 import { motion } from './motion';
 import { mecha } from './mecha';
@@ -87,79 +87,57 @@ export const ship = new (class {
   }
   // 組模型。要用到機甲的骨頭，所以由 main.ts 在一開始呼叫
   init() {
-    let bn = 0;
-    const P: any = [],
-      M: any = [],
-      BN: any = [],
-      FC = { N: [] as any[], G: [] as any[], E: [] as any[] },
-      m4 = new THREE.Matrix4(),
-      e = new THREE.Euler(),
-      q = new THREE.Quaternion(),
-      v = new V3();
-    let pn = 0,
-      later: (() => void)[] | null = null; // 機甲的零件先排隊，由 arm() 慢慢算
-    const add = (g: any, mat: number, x: any, y: any, z: any, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
-      if (g.index) g = g.toNonIndexed();
-      const p0 = P.length,
-        tn = facet.tone(++pn);
-      m4.compose(new V3(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), new V3(sx, sy, sz));
-      const a = g.attributes.position;
-      for (let i = 0; i < a.count; i++) {
-        v.fromBufferAttribute(a, i).applyMatrix4(m4);
-        P.push(v.x, v.y, v.z);
-        M.push(mat + tn);
-        BN.push(bn);
-      }
-      const S = P.slice(p0),
-        k = (add as any).fine;
-      later ? later.push(() => facet.add(S, FC, k)) : facet.add(S, FC, k);
-    };
-    const K = new Plating(add);
-    hullParts(K, add, i => (bn = i));
+    const own = new Basket();
+    const K = new Plating(own.add);
+    hullParts(K, own.add, i => (own.bn = i));
     K.done();
-    const own = P.length / 3; // 到這裡為止是星艦的零件，後面全是機甲的裝甲
-    const g = new THREE.BufferGeometry(),
-      fill = (O: Uint8Array) => {
-        g.setAttribute('aB', new THREE.Float32BufferAttribute(BN, 1));
-        g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-        g.setAttribute('aM', new THREE.Float32BufferAttribute(M, 1));
-        facet.set(g, FC);
-        g.setAttribute(
-          'aO',
-          new THREE.Float32BufferAttribute(
-            Float32Array.from(O, x => x / 255),
-            1,
-          ),
-        );
-      };
-    fill(new Uint8Array(own).fill(255));
+    const n0 = own.P.length / 3, // 到這裡為止是星艦的零件，後面全是機甲的裝甲
+      g = new THREE.BufferGeometry();
+    own.fill(g, new Uint8Array(n0).fill(255));
     const spans = (n: number) => {
-      this.cut = [own, n];
+      this.cut = [n0, n];
       this.span = this.cut.map(n => [0, n]);
     };
-    spans(own);
+    spans(n0);
     this.jets = null;
     const rest = mecha.rest();
+    mecha.pick(Q.get('head') || ''); // 平常由 main.ts 照存檔挑；網址 ?head=代號 試不同的頭，代號在 heads.ts
     this.arming = (function* () {
-      later = [];
-      mecha.build(add, (i: number) => (bn = i));
+      own.later = [];
+      mecha.build(own.add, (i: number) => (own.bn = i));
       yield;
-      for (const f of later) {
-        f();
-        yield;
-      }
-      const O = yield* mecha.shade(P, FC.N, BN, own, rest);
+      yield* own.run();
+      const O = yield* mecha.shade(own.P, own.FC.N, own.B, n0, rest);
       g.dispose(); // 同一個模型換上完整的資料，舊的先從顯示卡收掉
-      fill(O);
-      // 完全被蓋住的面不用畫。胸、頭、肩甲自己不會彎，裡外都能剔；四肢彎起來會露出骨架，只剔外甲
-      const still = [9, 10, 26, 27];
-      spans(
-        facet.prune(g, (i: number) => {
-          const m = Math.round(M[i]);
-          return i >= own && (still.includes(BN[i]) ? m < 2 || m > 3 : BN[i] !== 19 && (m < 2 || m === 6 || m === 10));
-        }),
-      );
+      own.fill(g, O);
+      spans(facet.prune(g, mecha.hides(own.M, own.B, n0)));
+      own.P = own.M = own.B = []; // 十幾萬個角的暫存，網格裡已經有一份
+      own.FC = { N: [], G: [], E: [] };
     })();
+    /* 換頭：頭排在網格最後面，只重做那一段，身體的資料照抄。算好之前看到的還是舊的頭 */
+    this.refit = function* () {
+      const A: any = g.attributes,
+        was = new Basket(),
+        W = { aB: was.B, position: was.P, aM: was.M, aN: was.FC.N, aG: was.FC.G, aE: was.FC.E };
+      let n = A.aB.count;
+      while (n > n0 && A.aB.array[n - 1] === 10) n--;
+      for (const k in W) {
+        const L = (W as any)[k],
+          a = A[k].array,
+          e = n * A[k].itemSize;
+        for (let i = 0; i < e; i++) L.push(a[i]);
+      }
+      const old = A.aO.array.slice(0, n);
+      yield;
+      was.later = [];
+      mecha.head(was.add, (i: number) => (was.bn = i));
+      yield* was.run();
+      const O = yield* mecha.shade(was.P, was.FC.N, was.B, n0, rest, n);
+      for (let i = 0; i < n; i++) O[i] = Math.round(old[i] * 255);
+      g.dispose();
+      was.fill(g, O);
+      spans(facet.prune(g, mecha.hides(was.M, was.B, n)));
+    };
     this.u = {
       ...lightU,
       uCh: { value: 0 },
@@ -194,7 +172,7 @@ export const ship = new (class {
       [0.019, -0.011, 0.186, 0, 0, 1, 1, 22, 0],
       [0, -0.0655, 0.026, 0, -0.94, 0.34, 0.62, 17, 1],
       [0, -0.0655, 0.026, 0, -0.94, 0.34, 0.62, 18, 1],
-    ]) {
+    ].map(j => mecha.fitJet(j))) {
       const D = new V3(dx, dy, dz),
         X = Math.abs(dx) > 0.9 ? new V3(0, 0, 1) : new V3(1, 0, 0),
         Y = new V3().crossVectors(D, X),
@@ -250,6 +228,18 @@ export const ship = new (class {
   arm(ms = Infinity) {
     const t = performance.now();
     while (this.arming && performance.now() - t < ms) if (this.arming.next().done) this.arming = null;
+  }
+  refit: (() => Generator<void, void>) | null = null;
+  /** 換成 HEADS 裡的另一顆頭。機甲還沒組好就只是記下來，組的時候直接用新的 */
+  head(id: string) {
+    if (!mecha.pick(id) || !this.refit) return;
+    const now = this.arming,
+      next = this.refit;
+    this.arming = (function* () {
+      if (now) yield* now;
+      yield* next();
+    })();
+    this.idle();
   }
   idle() {
     const wait = (window as any).requestIdleCallback as typeof requestIdleCallback | undefined,

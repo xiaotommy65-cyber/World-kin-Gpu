@@ -4,7 +4,7 @@
 import { emit } from './bus';
 import * as THREE from './three';
 import * as Sim from '../sim/index';
-import { $, CALM, V3, lerp, rnd, rvec, sstep, typeOf } from './core';
+import { $, CALM, lerp, rnd, rvec, sstep, typeOf } from './core';
 import { game } from './state';
 import { NOISE } from './glsl';
 import { GLOW, camera, orbit, scene } from './render';
@@ -13,7 +13,7 @@ import { K, fx, parts, phys, rocks } from './fx';
 import { swarm } from './swarm';
 import { store } from './store';
 import { rig, univ } from './universe';
-import { missiles, shell } from './weapons';
+import { missiles, wave } from './weapons';
 import { fort } from './fort';
 import { moon } from './moon';
 import { sfx } from './sound';
@@ -70,7 +70,7 @@ export const ember = new THREE.Mesh(
     ...GLOW,
     uniforms: { uT: ruinT, uTime: U.uTime },
     vertexShader: `varying vec2 q;void main(){q=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `precision highp float;varying vec2 q;uniform float uT,uTime;${NOISE}void main(){float r=length(q),n=fbm(vec3(q*2.4,uTime*.25),5),e=.28+exp(-uT*.5);float g=exp(-r*r*(16.+uT*1.5))*1.5+exp(-r*3.8)*smoothstep(1.,.3,r)*(.25+n*.9)*.8;gl_FragColor=vec4(vec3(1.7,.72,.24)*g*e,1.);}`,
+    fragmentShader: `precision highp float;varying vec2 q;uniform float uT,uTime;${NOISE}void main(){float r=length(q),n=fbm(vec3(q*2.4,uTime*.25),5),e=.28+exp(-uT*.5);float g=exp(-r*r*(16.+uT*1.5))*1.5+exp(-r*3.8)*smoothstep(1.,.3,r)*(.25+n*.9)*.8;float w=exp(-uT*1.5);gl_FragColor=vec4(mix(vec3(1.7,.72,.24),vec3(1.9,2.1,2.5),w)*g*e+vec3(1.5,1.8,2.4)*w*(exp(-r*r*22.)*2.6+.5*exp(-r*5.)*smoothstep(1.,.3,r)),1.);}`,
   }),
 );
 export const novaRing = new THREE.Mesh(
@@ -80,7 +80,7 @@ export const novaRing = new THREE.Mesh(
     side: THREE.DoubleSide,
     uniforms: { uT: ruinT },
     vertexShader: ember.material.vertexShader,
-    fragmentShader: `precision highp float;varying vec2 q;uniform float uT;${NOISE}void main(){float r=length(q),R=1.-exp(-uT*1.1),w=.012+.05*R,x=(r-R*.93)/w;float a=(exp(-x*x)*1.8+(x<0.?exp(x*.22)*.35:0.))*exp(-uT*1.05)*(.5+vn(vec3(normalize(q)*7.,uT)));gl_FragColor=vec4(vec3(1.4,.9,1.1)*a*smoothstep(1.,.96,r),1.);}`,
+    fragmentShader: `precision highp float;varying vec2 q;uniform float uT;${NOISE}void main(){float r=length(q),R=1.-exp(-uT*1.1),w=.0028+.006*R,x=(r-R*.93)/w,g=vn(vec3(normalize(q)*9.,uT*.6)),s=vn(vec3(normalize(q)*70.,r*6.-uT*2.)),o=exp(-uT*1.05);vec3 c=vec3(1.5,1.7,2.)*exp(-x*x)*(.12+1.5*g*g)+(x<0.?vec3(.10,.36,1.05)*exp(x*.09)*(.08+.75*g*s):vec3(0.));gl_FragColor=vec4(c*1.5*o*smoothstep(1.,.96,r),1.);}`,
   }),
 );
 novaRing.scale.setScalar(5);
@@ -276,9 +276,7 @@ export const ruin = new (class extends Sim.Ruin {
     fx.punch(1.7, 0.16, 2, [1, 0.96, 0.9]);
     fx.nova = 1;
     swarm.nova();
-    const O = new V3();
-    shell(O, 3.4, 2.6, [1.1, 0.7, 0.4], [1.1, 0.42, 0.55]);
-    shell(O, 2.2, 1.7, [1.5, 1.1, 0.7], [1.1, 0.6, 0.3]);
+    wave(4.2, 2.4);
     for (let i = 0; i < 1500; i++) {
       const w = rvec(rnd(0.55, 1.05)),
         s = w.length(),

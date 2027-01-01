@@ -17,7 +17,7 @@ void main(){int id=gl_InstanceID;float s0=uSeed;vec3 P=vec3(0.),V=P;vec4 c=vec4(
    P=p0+j*(.05+.045*g)+V*.45*(1.-exp(-1.2*g))/1.2;V=(V*.45+j*.05)*exp(-1.2*g);P+=abc(P*4.+sd)*.022*g;P=(uBody*vec4(P,1.)).xyz;float h=exp(-g*(.5+.8*b.z))*exp(-te*.12);c=vec4(heat(h)*(1.-x)*(.4+2.*h),0.);z=mix(.0035,.0095,a.z*a.z);
   }else if(b.x<.78){ // 赤道光環後面拖著的一片亮屑，和 novaRing 同一個平面、同一個速度
    float R=1.-exp(-1.1*t),r=.6+4.*R*(1.-.62*a.x*a.x),w=an+.05*sin(an*7.+s0*9.);vec3 e=uR1*cos(w)+uR2*sin(w),up=cross(uR1,uR2);P=e*r+up*(b.y-.5)*(.05+.16*R*a.x);V=e*4.4*exp(-1.1*t)*(1.-.62*a.x*a.x);
-   float x=t/(1.6+4.*b.z),h=exp(-t*.7);if(x>=1.)return;c=vec4(mix(heat(h*.8),vec3(1.4,.9,1.15),h*.75)*(1.-x)*(.5+1.6*h),0.);z=.0062;
+   float x=t/(1.6+4.*b.z),h=exp(-t*.7);if(x>=1.)return;c=vec4(mix(heat(h*.8),vec3(.75,1.05,1.6),h*.75)*(1.-x)*(.5+1.6*h),0.);z=.0062;
   }else{ // 岩塵：會擋光，被太陽照亮，慢慢捲開
    vec3 d2=normalize(d+.42*abc(d*2.1+sd));float v=.12+.95*a.z*smoothstep(-1.8,2.,abc(d2*3.3+sd.zxy).x),e=exp(-.32*t);P=d*(.35+.6*b.y)+d2*v*(1.-e)/.32;V=vec3(0.);P+=abc(P*1.5+sd-t*.1)*.12*v*(1.-e);
    float x=t/(6.+16.*b.z);if(x>=1.)return;float o=smoothstep(.05,.9,t)*(1.-x),w=.5+.5*dot(normalize(P),uSunW),h=exp(-dot(P,P)*.55-t*.3);c=vec4((vec3(.17,.13,.11)*uSunC*(.25+1.6*w*w)+vec3(1.5,.42,.09)*h)*o,.7*o);z=.0045+.014*b.y*b.y;}

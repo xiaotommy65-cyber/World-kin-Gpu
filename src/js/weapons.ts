@@ -310,6 +310,7 @@ const SHELLS = 12,
       new THREE.SphereGeometry(1, 64, 40),
       new THREE.TorusGeometry(1, 0.011, 10, 180),
       new THREE.SphereGeometry(1, 32, 40),
+      new THREE.SphereGeometry(1, 96, 64),
     ],
     new THREE.ShaderMaterial({
       ...GLOW,
@@ -325,6 +326,9 @@ const SHELLS = 12,
           if(vK>0&&!gl_FrontFacing)discard;
           if(vK==2){float t=clamp(-vO.z,0.,1.),n=fbm(vec3(vO.xy*2.6,vO.z*3.4+uTime*7.),4),a=smoothstep(.12+t*.38,.95,n+(1.-t)*.42)*vF*vF*(1.-t);gl_FragColor=vec4(mix(vec3(1.9,1.1,.4),vec3(1.3,.22,.03),t)*a*1.5*vA,1.);return;}
           if(vK==1){float a=abs(atan(vO.y,vO.x)),n=vn(vec3(vO.xy*26.,uTime*9.)),h=exp(-abs(a-vB)*16.);gl_FragColor=vec4((vec3(.25,1.25,.95)*(.35+d*d*1.5)*(.55+.8*n)+vec3(2.6,3.2,2.8)*h*d)*vA,1.);return;}
+          // 星球炸開的衝擊波：只有迎著視線看過去最厚的那一圈看得見，外緣一道白、往內很快退成湛藍，中間是空的，才看得到裡面的碎塊
+          if(vK==3){float f=1.-d,n=fbm(vO*3.2+7.,4),m=smoothstep(.46,.84,n+.3*fbm(vO*vec3(11.,5.,11.)+n*3.,3)),o=pow(1.-vA,1.8),x=pow(f,18.),h=pow(f,7.);x*=min(1.,d/(e*1.5+1e-5));
+            gl_FragColor=vec4((vec3(1.2,1.5,2.)*x*(.03+1.5*m*m)+vec3(.03,.17,.62)*h*(.05+.95*m*m))*o*1.5,1.);return;}
           int k=int(vB+.5);float uT=vA,f=1.-d,n=fbm(vO*4.+uT*2.,5),w=smoothstep(.52,.6,n)*smoothstep(.7,.6,n);float a=pow(f,2.4)*1.3+w*.8+.08;a*=min(1.,d/(e*1.5+1e-5));float o=pow(1.-uT,1.7);gl_FragColor=vec4(mix(c1[k],c2[k],clamp(f+uT*.5,0.,1.))*a*o+vec3(1.)*pow(1.-uT,18.)*.9,1.);}`,
     }),
     SHELLS * 2,
@@ -356,6 +360,26 @@ export function shell(w: any, size: number, d: number, c1: number[], c2: number[
     const x = t / d;
     m.a = x;
     m.scale.setScalar(size * (1 - Math.pow(1 - x, 3)) + 0.01);
+  });
+}
+/** 星球炸開的那一道衝擊波：衝得比鏡頭還遠，從玩家身上掃過去 */
+export const waves = new Pool(() => {
+  const m = blasts.part(3);
+  scene.add(m);
+  return m;
+});
+export function wave(size: number, d: number) {
+  const m = waves.get();
+  let t = 0;
+  m.position.set(0, 0, 0);
+  m.scale.setScalar(0.9);
+  entities.push((dt: number) => {
+    if ((t += dt) >= d) {
+      waves.put(m);
+      return false;
+    }
+    m.a = t / d;
+    m.scale.setScalar(0.9 + size * (1 - Math.pow(1 - m.a, 2)));
   });
 }
 export const pinch = {

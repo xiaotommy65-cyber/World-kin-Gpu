@@ -3,7 +3,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http';
 import { chromium } from 'playwright';
 import { build, ROOT } from './build.mjs';
-import { PLANETS, VIEW } from './scenes.mjs';
+import { PLANETS, VIEW, setup } from './scenes.mjs';
 
 const args = process.argv.slice(2), flat = args.includes('--flat'), want = args.filter(a => /^\d+$/.test(a)).map(Number), ids = want.length ? want : PLANETS.map((_, i) => i);
 const OUT = path.join(ROOT, '.shots', 'palette'), DIST = path.join(ROOT, '.cache', 'palette-' + process.pid); fs.mkdirSync(OUT, { recursive: true });
@@ -20,7 +20,7 @@ await page.addInitScript(() => {
   // 軟體顯示卡把畫布送上螢幕會卡死：換成自己的貼圖，要看時再讀回來
   const C = window.GPUCanvasContext?.prototype || {}; C.configure = function (o) { this.$o = o; }; C.unconfigure = () => {};
   C.getCurrentTexture = function () { const { width: w, height: h } = this.canvas, o = this.$o; if (!this.$t || this.$t.width !== w || this.$t.height !== h) { this.$t?.destroy(); this.$t = o.device.createTexture({ size: [w, h], format: o.format, usage: 0x10 | 1 | 4 }); } window.SCREEN = { t: this.$t, d: o.device }; return this.$t; };
-  Object.defineProperty(window, 'WORLDKILN', { configurable: true, set(W) { Object.defineProperty(window, 'WORLDKILN', { value: W, writable: true }); W.hold = true; const P = W.post, f = P.render; P.render = function (...a) { if (window.DRAW) { f.apply(this, a); window.DRAW--; } }; } });
+  Object.defineProperty(window, 'WORLDKILN', { configurable: true, set(W) { Object.defineProperty(window, 'WORLDKILN', { value: W, writable: true }); W.hold = true; Object.defineProperty(W.ship.g, 'visible', { get: () => false, set() {} }); const P = W.post, f = P.render; P.render = function (...a) { if (window.DRAW) { f.apply(this, a); window.DRAW--; } }; } });
 });
 const T0 = Date.now(); await page.goto(`http://localhost:${srv.address().port}/?q=high&${flat ? 'backend=webgl&aaa=1&' : ''}taau=0&start=0&foes=0&cine=0&hush=0&dawn=0&wear=2`);
 await page.waitForFunction(() => { try { return WORLDKILN.univ.focus; } catch { return false; } }, null, { timeout: 300000, polling: 500 });
@@ -28,6 +28,7 @@ console.log('開機', ((Date.now() - T0) / 1000).toFixed(0) + ' 秒'); console.l
 const save = (b64, n) => fs.writeFileSync(path.join(OUT, n), Buffer.from(b64, 'base64'));
 // 只重畫地表顏色那一張；地形、水、城市、雲都不變，兩張才比得準
 const dye = on => page.evaluate(on => { const W = WORLDKILN, p = W.univ.focus, er = W.wear.of(p); W.hues.on = on; for (let s = 0; s < 8; s++) W.bake(W.land.on[0], p, 0, s, 8, 0, er); }, on);
+// 畫八張：時間性抗鋸齒要疊幾張才乾淨
 const shot = () => page.evaluate(async () => {
   window.DRAW = 8; while (window.DRAW > 0) await new Promise(r => setTimeout(r, 50));
   const { t, d } = window.SCREEN, w = t.width, h = t.height, bpr = Math.ceil(w * 4 / 256) * 256, b = d.createBuffer({ size: bpr * h, usage: 9 }), e = d.createCommandEncoder();
@@ -44,10 +45,10 @@ for (const id of ids) {
   const P = PLANETS[id], t0 = Date.now();
   if (flat) { for (const on of [false, true]) save(await sheet(P[2], !!P[3], on), `${id}-flat-${on ? 'new' : 'old'}.jpg`); console.log(P[1], ((Date.now() - t0) / 1000).toFixed(0) + ' 秒', [...errs].join('\n')); errs.clear(); continue; }
   await page.evaluate(VIEW.planet, [P[2], !!P[3]]);
-  await page.evaluate(() => { const W = WORLDKILN, u = W.univ; for (let i = 0; i < 900 && (u.job || u.low.length); i++) u.step(true); W.ship.g.visible = false; });
-  for (const [n, a, y, d] of [['orbit', -.55, .2, 3.1], ['low', -1.0, .22, 1.3]]) {
-    await page.evaluate(VIEW.look, [a, y, d]);
-    for (const on of [false, true]) { await dye(on); await page.evaluate(() => { WORLDKILN.ship.g.visible = false; }); save(await shot(), `${id}-${n}-${on ? 'new' : 'old'}.png`); }
+  await page.evaluate(() => { const W = WORLDKILN, u = W.univ; for (let i = 0; i < 900 && (u.job || u.low.length); i++) u.step(true);; });
+  for (const [n, a, y, d] of [['orbit', -.55, 1.1, 3.1], ['low']]) {
+    if (n === 'low') await page.evaluate(setup, ['low', false]); else await page.evaluate(VIEW.look, [a, y, d]);
+    for (const on of [false, true]) { const t1 = Date.now(); await dye(on); const t2 = Date.now(); save(await shot(), `${id}-${n}-${on ? 'new' : 'old'}.png`); if (process.env.TIME) console.log(n, on, '烤', t2 - t1, '拍', Date.now() - t2); }
   }
   console.log(P[1], ((Date.now() - t0) / 1000).toFixed(0) + ' 秒', errs.size ? [...errs].join('\n') : ''); errs.clear();
 }

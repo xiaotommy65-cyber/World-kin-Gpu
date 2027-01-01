@@ -664,7 +664,7 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
         const salt = smoothstep(0.72, 0.92, rdg(q.mul(1.7).add(w.mul(2.6)), int(5)));
         const gap = float(1.0).sub(smoothstep(0.0, 0.08, ck));
         const u = mix(smoothstep(0.3, 0.7, fbm(q.mul(1.1).add(17.0), int(4))).mul(0.5), 0.92, salt.mul(0.6));
-        const v0 = mix(0.4, 0.97, smoothstep(0.35, 0.63, f)).sub(st.mul(0.28)).sub(max(rv, vl.mul(0.45)).mul(0.25));
+        const v0 = mix(0.46, 0.98, smoothstep(0.35, 0.63, f)).sub(st.mul(0.22)).sub(max(rv, vl.mul(0.45)).mul(0.25));
         al.assign(hue(u, mix(v0, 0.26, gap.mul(0.75))));
         al.mulAssign(float(0.55).add(fbm(p.mul(36.0), int(4)).mul(0.3)).mul(ao));
       }

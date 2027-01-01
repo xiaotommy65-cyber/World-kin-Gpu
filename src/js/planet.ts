@@ -19,8 +19,8 @@ import PLANET_VERT from '../shaders/planet.vert';
 import PUFF_FRAG from '../shaders/puff.frag';
 import RING_FRAG from '../shaders/ring.frag';
 
-// 低空立體雲只給精緻以上的畫質：VOL 是沿視線分幾段
-const VOL = GFX === QUALITY.high ? 6 : GFX.real ? 8 : 0;
+// 低空立體雲：VOL 是沿視線分幾段。標準少分兩段；省電不編。跑不動時由 deck 收成一層
+const VOL = GFX === QUALITY.high ? 6 : GFX.real ? 8 : GFX === QUALITY.mid ? 4 : 0;
 export const vec4s = (n: number) => Array.from({ length: n }, () => new THREE.Vector4(0, 0, 0, 0)); // w 預設是 1，會被當成啟用中
 // 地表三層：顏色與高度、燈火與水面、雲與坡度
 const maps = () =>

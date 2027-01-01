@@ -38,7 +38,7 @@ void main(){vec3 p=normalize(vP);vec2 vu=vUv;
  vec3 base=mix(mix(vec3(.72,.73,.75),vec3(.30,.22,.2),uLava),vec3(.09,.08,.08),ash/(ash+cov*uCloud+.001));
  dif*=1.+nr*((tx-.45)*1.5-.22);
 #ifdef VOL
- if(uVol>0.){float mu=dot(vr,uSun),hg=.5775*pow(1.4225-1.3*mu,-1.5)*.7+.96*pow(1.04+.4*mu,-1.5)*.3;dif=mix(dif,smoothstep(-.12,.4,sd)*(.2+.8*lit)*(.45+.6*vh)*(.55+.8*tx)+smoothstep(-.1,.2,sd)*hg*.25*lit*(1.25-va),uVol);}
+ if(uVol>0.){float mu=dot(vr,uSun),hg=.5775*pow(1.4225-1.3*mu,-1.5)*.7+.96*pow(1.04+.4*mu,-1.5)*.3;dif=mix(dif,smoothstep(-.12,.4,sd)*(.12+.92*lit)*(.34+.74*vh)*(.50+.92*tx)+smoothstep(-.1,.2,sd)*hg*.25*lit*(1.25-va),uVol);}
 #endif
  dif+=smoothstep(-.12,.5,sd)*clamp(-dot(bTilt,uSun)*.7,-.45,.3); // 雲牆朝太陽的那一面亮、背面暗
  vec3 c=base*(sc*max(dif,0.)+vec3(.008,.012,.02)*(1.+nr*2.));

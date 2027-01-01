@@ -170,7 +170,7 @@ const shaders = {
   ruin: LOOK + ' collapse',
   cockpit: LOOK + ' flight helm',
   helm: 'helm',
-  'accretion air-bake atmosphere bake blackhole clouds detail dwarf gate limb magnetar meter particle planet post-final puff pulsar ring sky-bake sky-detail sky stars sun-glow sun upscale': LOOK,
+  'accretion air-bake atmosphere bake blackhole clouds detail dwarf gate limb magnetar meter particle planet post-final puff pulsar ring sky-bake sky-detail sky-husk sky stars sun-glow sun upscale': LOOK,
 };
 const table = new Map();
 const add = (o, name) => { for (const [k, v] of Object.entries(o)) for (const f of k.split(' ')) for (const p of name(f)) table.set(p, v); };

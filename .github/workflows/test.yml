@@ -46,7 +46,7 @@ jobs:
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       # 地表烘焙的結果（tests/bakes.mjs）：著色器與星球資料沒變就沿用上次的，不必每台都重算。照分段的名字記，分組變了也不會拿到別組的
       - uses: actions/cache@v4
-        with: { path: .cache/bakes, key: "bakes-${{ matrix.parts }}-${{ hashFiles('src/shaders/bake.frag', 'src/shaders/lib-*.glsl', 'src/js/glsl.ts', 'src/data/planets.ts', 'src/sim/galaxy.ts', 'src/sim/wards.ts', 'package-lock.json') }}", restore-keys: 'bakes-${{ matrix.parts }}-' }
+        with: { path: .cache/bakes, key: "bakes-${{ matrix.parts }}-${{ hashFiles('src/tsl/cosmos/bake.ts', 'src/tsl/lib/*.ts', 'src/tsl/helpers.ts', 'src/data/planets.ts', 'src/sim/galaxy.ts', 'src/sim/wards.ts', 'package-lock.json') }}", restore-keys: 'bakes-${{ matrix.parts }}-' }
       # 只重跑失敗的那一組時，同組裡已經通過的也不必再跑
       - env: { GH_TOKEN: '${{ github.token }}', AGAIN: "${{ github.run_attempt > 1 && '1' || '' }}" }
         run: |

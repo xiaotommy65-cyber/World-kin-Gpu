@@ -1,4 +1,4 @@
-# 每次推上 main：跑快速核心驗收（型別檢查＋149 項純邏輯測試＋建置）後，2 分鐘內自動發佈至 GitHub Pages
+# 每次推上 main：完整驗收全部通過，才把可安裝、可離線的網站版放上 GitHub Pages，最後確認公開網站真的換成這一版
 name: 更新網站
 on:
   push: { branches: [main] }
@@ -6,33 +6,28 @@ on:
 permissions: { contents: read }
 concurrency: { group: pages, cancel-in-progress: true }
 jobs:
-  check:
-    name: 型別與核心測試
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: npm run types
-      - run: npm run test:sim
+  # 門檻：任何一段失敗，deploy 就不會執行，網站維持原本那一版
+  # 分支上剛通過、內容一樣的分段直接沿用，所以分支先跑過的話，推上來幾分鐘就上線
+  test:
+    permissions: { contents: read, actions: read }
+    uses: ./.github/workflows/test.yml
+    with: { reuse: true }
   deploy:
-    name: 建置並發佈網頁
-    needs: check
+    needs: test
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     permissions: { contents: read, pages: write, id-token: write, actions: read }
     environment: { name: github-pages, url: '${{ steps.deploy.outputs.page_url }}' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
+      # 只裝組裝要用的 esbuild 與 Three.js
       - run: npm ci --omit=dev
       - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }
+      # GitHub 要幾秒才查得到剛上傳的成品，馬上發佈會失敗（No artifacts named "github-pages"），所以查到了才往下
       - env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           for i in $(seq 30); do

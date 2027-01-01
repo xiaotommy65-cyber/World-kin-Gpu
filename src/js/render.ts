@@ -1,7 +1,6 @@
-/* ───────────── 渲染器與後製（Three.js r188 WebGPURenderer + RenderPipeline + BloomNode） ───────────── */
+/* ───────────── 渲染器與後製（Three.js r188 WebGPURenderer + RenderPipeline） ───────────── */
 import * as THREE from './three';
 import * as TSL from 'three/tsl';
-import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { $, CALM, GFX, PI, Q, TUNE, V3, typeOf } from './core';
 import { aaa, aaaCfg, aaaU } from './aaa';
 import { late } from './late';
@@ -9,7 +8,13 @@ import { RenderGraph, RenderPassContext } from './render-graph';
 import { HUBS } from './glsl';
 import { civOf, hubsOf } from '../sim/city';
 import { createBakeMat } from '../tsl/cosmos/bake';
-import { buildPostFinalNode, createMeterMat, createUpscaleMat, worldkilnBloomHighPass } from '../tsl/post/pipeline';
+import {
+  buildPostFinalNode,
+  createBloomDownMat,
+  createBloomUpMat,
+  createMeterMat,
+  createUpscaleMat,
+} from '../tsl/post/pipeline';
 
 const HALTON_8: [number, number][] = [
   [0.0, -0.1667],
@@ -186,7 +191,6 @@ export const post = new (class {
   declare ei: number;
   declare meter: ShaderMat;
   declare pipeline: THREE.RenderPipeline;
-  declare bloomNode: any;
   declare sceneTexNode: any;
   declare pq: Quat;
   declare m3: M4;
@@ -330,16 +334,15 @@ export const post = new (class {
     });
     this.meter = createMeterMat({ t: { value: null }, uPrev: { value: null }, uRate: { value: 1 } });
 
-    // 建立 Three.js r188 RenderPipeline + BloomNode（輸出已含 AgX gamma，關閉預設色彩轉換）
-    this.sceneTexNode = texture(this.rt.texture);
-    this.bloomNode = bloom(this.sceneTexNode, 1.0, 0.55, 0.95);
-    this.bloomNode.highPassFn = worldkilnBloomHighPass;
-    // 每次 pipeline.render() 都更新光暈，避免凍結時間或同一幀連拍兩張時殘留上一幕光暈
-    this.bloomNode.updateBeforeType = THREE.NodeUpdateType.RENDER;
+    // 光暈照原版的做法：六層、越大層越淡。換成 Three.js 的 BloomNode 會把光攤得太開，整個畫面蒙一層霧
+    this.down = createBloomDownMat({ t: { value: null }, px: { value: new THREE.Vector2() }, th: { value: 0 } });
+    this.up = createBloomUpMat({ t: { value: null }, px: { value: new THREE.Vector2() }, k: { value: 0.82 } });
 
+    // 輸出已含 AgX gamma，關閉預設色彩轉換
+    this.sceneTexNode = texture(this.rt.texture);
     this.pipeline = new THREE.RenderPipeline(renderer);
     this.pipeline.outputColorTransform = false;
-    this.pipeline.outputNode = buildPostFinalNode(this.sceneTexNode, this.bloomNode, postU);
+    this.pipeline.outputNode = buildPostFinalNode(this.sceneTexNode, texture(this.mips[0].texture), postU);
 
     this.pq = new THREE.Quaternion();
     this.m3 = new THREE.Matrix4();
@@ -693,6 +696,7 @@ export const post = new (class {
     this.rt.setSize(w, h);
     this.rtD.setSize(iw, ih);
     this.cmpRT.setSize(w, h);
+    this.mips.forEach((m, i) => m.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1))));
     this.graph.resize(iw, ih, w, h);
     this.fresh = true;
     this.comp.uniforms.uAsp.value = w / h;
@@ -737,6 +741,7 @@ export const post = new (class {
         renderer.render(scene, cam);
       }
       this.sceneTexNode.value = this.rt.texture;
+      this.glow(this.rt);
       C.t.value = this.rt.texture;
       C.tCmp.value = null; // 寫入 cmpRT 前先解綁避免 WebGPU 同 Pass 讀寫衝突
       C.uOut.value = 0;
@@ -844,6 +849,7 @@ export const post = new (class {
     C.uAd.value = (TUNE.adapt as any) * (1 - 0.7 * this.over.k);
     C.uOut.value = this.big ? 1 : 0;
     this.sceneTexNode.value = this.pic.texture;
+    this.glow(this.pic);
 
     if (!this.big) {
       renderer.setRenderTarget(null);
@@ -859,6 +865,25 @@ export const post = new (class {
     this.endGpuTimer(timingThis);
     this.over.top();
     this.mark();
+  }
+
+  /** 把 src 的亮部收成一張光暈，結果在 mips[0] */
+  glow(src: RT) {
+    const D = this.down.uniforms,
+      U = this.up.uniforms;
+    this.mips.forEach((m, i) => {
+      D.t.value = src.texture;
+      D.px.value.set(1 / src.width, 1 / src.height);
+      D.th.value = i ? 0 : 0.95;
+      blit(this.down, m);
+      src = m;
+    });
+    for (let i = this.mips.length - 1; i > 0; i--) {
+      const s = this.mips[i];
+      U.t.value = s.texture;
+      U.px.value.set(1 / s.width, 1 / s.height);
+      blit(this.up, this.mips[i - 1]);
+    }
   }
 
   endGpuTimer(timingThis: boolean) {

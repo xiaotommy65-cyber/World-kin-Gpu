@@ -1,4 +1,5 @@
 /* ───────────── 完整後製管線：自動測光、BloomNode 高光篩選、AgX／次元斬／引力透鏡／動態模糊／景深／黑白閃、邊緣自適應放大（M4 TSL） ───────────── */
+import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { aaaU } from '../../js/aaa';
 import { GFX } from '../../js/core';
@@ -39,17 +40,48 @@ const {
 
 const uOne: any = uniform(1.0, 'float');
 
-/** 原版光暈高通函式：smoothstep(th*0.55, th*1.6, maxRGB) + 限幅 14（與 render.ts 原始 down 一致） */
-export const worldkilnBloomHighPass: any = /*@__PURE__*/ Fn(({ input, threshold }: any) => {
-  /** 1 = 啟用原版高通；在 AAA 模式下對超大面積強發光採柔膝壓縮防止夜面艦體與光環泛白過曝 */
-  const c = max(input.rgb, vec3(0.0));
-  const l = max(c.r, max(c.g, c.b));
-  const m = smoothstep(threshold.mul(0.55), threshold.mul(1.6), l);
-  const raw = min(c.mul(m), vec3(14.0));
-  // 略收緊柔膝壓縮（0.16 → 0.22），避免近距行星切割環高光過曝成死白
-  const soft = raw.div(vec3(1.0).add(raw.mul(0.22)));
-  return vec4(mix(raw, soft, refU(aaaU.uAAA, 'float')), 1.0);
-});
+/** 光暈往下縮一層；th > 0 時（第一層）只留下亮的部分。AAA 模式另把很亮的壓柔一點，夜面的船殼與光環才不會泛白 */
+export function createBloomDownMat(U: Record<string, any>) {
+  const t = refTex2D(U.t);
+  const px = refU(U.px, 'vec2');
+  const th = refU(U.th, 'float');
+  const uAAA = refU(aaaU.uAAA, 'float');
+  const frag = Fn(() => {
+    const u = passUV();
+    const at = (x: number, y: number) => t.sample(u.add(px.mul(vec2(x, y)))).level(0.0).rgb;
+    const c = at(0, 0).mul(4.0).add(at(1, 1)).add(at(-1, -1)).add(at(1, -1)).add(at(-1, 1)).div(8.0).toVar();
+    If(th.greaterThan(0.0), () => {
+      const l = max(c.r, max(c.g, c.b));
+      const raw = min(max(c, vec3(0.0)).mul(smoothstep(th.mul(0.55), th.mul(1.6), l)), vec3(14.0));
+      c.assign(mix(raw, raw.div(vec3(1.0).add(raw.mul(0.22))), uAAA));
+    });
+    return vec4(c, 1.0);
+  });
+  return makePassMat(frag(), U);
+}
+
+/** 光暈往上疊一層：放大、抹勻，加到大一號的那張上 */
+export function createBloomUpMat(U: Record<string, any>) {
+  const t = refTex2D(U.t);
+  const px = refU(U.px, 'vec2');
+  const k = refU(U.k, 'float');
+  const frag = Fn(() => {
+    const u = passUV();
+    const c = vec3(0.0).toVar();
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const w = (i ? 1 : 2) * (j ? 1 : 2);
+        c.addAssign(t.sample(u.add(px.mul(vec2(i, j)))).level(0.0).rgb.mul(w / 16));
+      }
+    return vec4(c.mul(k), 1.0);
+  });
+  return makePassMat(frag(), U, {
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneFactor,
+    transparent: true,
+  });
+}
 
 /** 原版 AgX 色調映射（Troy Sobotka / Benjamin Wrensch 多項式近似，輸出已含顯示 gamma） */
 const AGX_X = GFX.real ? 1.5 : 1.6;
@@ -118,7 +150,7 @@ export function createMeterMat(U: Record<string, any>) {
 }
 
 /** 2. 完整後製合成節點（1:1 對應 post-final.frag，直接接入 RenderPipeline.outputNode） */
-export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<string, any>) {
+export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Record<string, any>) {
   const uBloom = refU(U.uBloom, 'float');
   const uSharp = refU(U.uSharp, 'float');
   const uGrade = refU(U.uGrade, 'vec2');
@@ -379,8 +411,8 @@ export function buildPostFinalNode(sceneTexNode: any, bloomNode: any, U: Record<
     const expoMul = uExpo.mul(uDim).mul(mix(1.0, safeMeter, uAd));
     const flareGuard = float(1.0).div(max(expoMul, float(1.0)));
 
-    // 疊加 BloomNode 光暈 + 碎玻璃邊光 + B1 3D 體積星雲與霧海 + A3 體積丁達爾光柱 + A4 電影級水平變形耀斑
-    const bloomSample = bloomNode.getTextureNode().sample(toRT(uv)).level(0.0).rgb;
+    // 疊加光暈 + 碎玻璃邊光 + B1 3D 體積星雲與霧海 + A3 體積丁達爾光柱 + A4 電影級水平變形耀斑
+    const bloomSample = bloomTexNode.sample(toRT(uv)).level(0.0).rgb;
     const bloomK = uBloom.mul(mix(float(1.0), min(flareGuard.mul(0.76).add(0.12), float(0.78)), uAAA));
     c.addAssign(bloomSample.mul(bloomK).mul(core).add(vec3(0.55, 0.8, 1.15).mul(rim)));
     If(uVolOn.greaterThan(0.5), () => {

@@ -6,18 +6,7 @@
 
 ## 現在到哪
 - 線上版：https://xiaotommy65-cyber.github.io/World-kin-Gpu/ 。最新上了什麼看 `git log origin/main`。
-- **已完成（WebGPU 遷移＋AAA 寫實演化）**：
-  - Phase 1（`v1-webgpu-1to1`）：完整遷移至 Three.js r188 `WebGPURenderer` + `RenderPipeline` + 純 TSL（`src/tsl/`），保留 WebGL2 自動降級（`?backend=webgl` / `?legacy=1`）。
-  - Phase 2–2C（`v2-webgpu-aaa`、`v2b-spatial-art`、`v2c-satellite-terrain`）：動態 360° HDRI/IBL、GTAO、16-tap PCSS、7 步山影、立體積雲與丁達爾光柱、體積星雲與極光、CAS 銳化、FXAA＋保守時間穩定、滿解析度鎖定（`?res=1.25` 支援超採樣）、以及 WebGPU 4K 貼圖 13 層 `mipmapsAutoUpdate` 修復。
-  - Phase 2D（`v2d1-fft-ocean-pbr`、`v2d2-clouds-ssr-tiered`、`v2d3-webgpu-compute-full`）：已補齊 **D1–D7 全套 WebGPU 紅利**與**分裝置效能／資產分級**（`off / mobile / desktop / ultra`）：
-    - **D1**：Compute `128×128` 2D Stockham FFT 物理海洋（`ocean-fft.ts`，8 層 Mipmap + Jacobian 蕾絲白沫 + 平滑 `nvSky` 掠射反光）。
-    - **D2/D4**：Poly Haven CC0 1.0 實拍掃描 PBR — 5 生態地形陣列（0.67 MB，僅 `desktop`/`ultra`）＋ `metal_plate` 微法線粗糙度（58 KB，`mobile`/`desktop`/`ultra`）＋ 0.085 雙層清漆 ＋ 半解析深度 **SSR**（`src/tsl/post/ssr.ts`）。
-    - **D3**：WebGPU Compute `Storage3DTexture` 3D Worley-Perlin 體積雲密場（`64³`/`96³`/`128³`，Beer-Powder 多散射＋3 步日照步進）。
-    - **D5**：GPU Compute 20 萬級物理轟炸火雨（`StorageBuffer`，`mobile 16K` / `desktop 98K` / `ultra 197K`，行星重力＋阻力＋彈跳，靜默 5.6 秒自動休眠）。
-    - **D6**：GPU Compute 零延遲熔岩熱擴散與彈坑餘輝覆蓋層（Ping-Pong `StorageTexture`，`256`/`512`，純視覺疊加不改動 CPU 確定性傷痕）。
-    - **D7**：GPU Compute 城市視錐與地平線剔除（`desktop`/`ultra` 整城駐留顯存零 CPU 切塊重傳）＋ Three.js r188 原生 `GPUTimer`（`?prof=1` 實顯 GPU 晶片毫秒數與 Compute 狀態列）。
-    - **延遲分塊（`late.ts`）**：`post-aaa`（13 KB）、`gpu-fx`（20 KB）、`pbr-pack`（2 KB）全數移出啟動包；WebGL2 與 `off` 檔零下載、零回歸。
-  - Phase 2E（`v2e-taau-ssgi-2026`）：補齊 **Three.js r188 2026 新世代渲染組（#1＋#2）**——`TAAU` 時間性超解析（`mobile 75%`／`desktop+ultra 80%`，Intel UHD 770 實測 `GPU 36.33ms → 25.03ms`，**-31%**）、`BRDF_EON` 粉塵粗糙漫反射（已鉗制防掠射奇異值）、`32³` Kodak/Interstellar 電影 3D LUT、光學鏡頭微塵 `lensDirt`、半解析 **SSGI**＋雙邊降噪、24 盞擴充動態戰場點光與火焰／煙霧柔化邊緣（全部走 `late.postAAA` 零增加啟動包體積，WebGL2 零下載零回歸）。
+- **引擎**：Three.js r188 `WebGPURenderer` 加 TSL，自動降級 WebGL2。前一位接手者加的效果（接觸陰影、反射、反彈光、時間性放大、海浪、立體雲、火雨、熔岩餘熱、實拍材質……）各在哪個檔、哪一級裝置才開，見 `RENDERING.md` 第 6.5 節；這些是使用者要留的，可以條件開關，不要直接刪。歷程看 `git log` 與 `v1-webgpu-1to1` 等標籤。
 - **接手驗收（2027-01-01，已上到 GPU 版自己的網站；正式版 worldkiln 沒換）**：從線上版 4e8649a 接著改，原版功能一項沒漏。修了發亮大方塊、色偏、抗鋸齒方向、光暈、天空與河谷左右相反、小行星與敵機的座標、大樓消失、地表缺條、顯示卡中斷復原；12 張標準照對上原版。調色預設回到原版 AgX，電影調色留在 `?look=film`。
   - 減負：`gtao` 與 `ssgi` 擇一（桌機前者、極致後者），離地 0.9 半徑以上兩者與 `ssr` 都不跑。軟體渲染量到低空少約 16%、遠景少約 20%，**真顯示卡還沒量**，使用者家裡那台會給數字（近地熔岩星、連續攻擊、精緻）。
   - 量速度的三個辦法：① 試玩頁上方「開始量」（只在試玩頁，固定精緻畫質與解析度，自動飛到熔岩星低空連打 20 秒再到遠景 12 秒，可複製結果；修改前 https://claude.ai/artifact/EUap24HCJnJGRERBQt91Zr 、修改後 https://claude.ai/artifact/57uWoqtzpdRkJVce4wfHVF ，要登入本人帳號才開得了）。② 網址加 `?prof=1` 左上角有顯示卡每張毫秒與各層。③ `tools/gpu-layers.js` 貼進主控台，逐層開關交錯量。逐項開關是 `?fx=ssgi,-gtao`。
@@ -34,7 +23,7 @@
 **整體沒驗證過**（下面各段只另寫特別要注意的）：真手機的手感、流暢度、發熱、震動；聲音的實際聽感與戴耳機的立體感；m4a 在真的 iPhone 上能不能播；旗艦與敵人的難度；Safari 與 Firefox。真顯示卡只量過 UHD 770 的部分場景，數字在 `RENDERING.md`。
 
 ## 等使用者
-- 在手機重跑「測試這台裝置」（設定 → 畫面；直拿、精緻，才能和上一份比）。看「最大的卡頓」寫在等什麼，確認換星系的停頓修好沒。
+- 在手機重跑「測試這台裝置」（設定 → 畫面；直拿、精緻，才能和上一份比）。看換星系時還停多久（新引擎的報告還說不出在等什麼，顯示卡耗時也沒接上）。
 - 直向手機試玩兩項改動（隨時可退）：抵達特殊恆星改看亮面（`universe.ts` 的 `niceDir()`）、有敵人時成就等打完才跳（`ui.ts` 的 `pop()`）。
 - 手感：直飛的速度、轉頭、抵達後自動公轉會不會搶操作；多指順不順、敵人會不會太強或太煩、第一人稱暈不暈、自動曝光會不會忽明忽暗。面板有 `foe`、`lock`、`fly`、`assist`、`heavy`、`adapt`、`blur` 可調。
 - 介面九秒淡出會不會太快或太慢（`hush.ts` 的 `REST`）；手機頂端留白（`phone.css` 的 `--bar`）對不對；地形沖刷要調哪幾種星球。
@@ -120,10 +109,10 @@
 
 ### 星球、天空與光
 **地表近看**：做法與數字在 `RENDERING.md` 第 2 節「近看不像貼圖」。
-- 地面的網格永遠朝著鏡頭，沒有固定的頂點：不要拿 `globe.geometry` 的頂點當地面位置，高度一律用 `glsl.ts` 的 `lift()`。
+- 地面的網格永遠朝著鏡頭，沒有固定的頂點：不要拿 `globe.geometry` 的頂點當地面位置，高度一律用 `src/tsl/cosmos/air.ts` 的 `lift()`。
 - 三支特製著色器仍要和原版逐點相同：新的近看效果要乘 `nr`，離遠才會是 0。
 - 對照用 `node tools/film.mjs near near2 --vs 舊版資料夾`。標準檔的地表貼圖和精緻一樣是 4096×2048，多用約 100 MB 顯示卡記憶體，真手機沒驗證。
-- 新寫的星球迴圈（含震波）要照 `for(int i=0;i<N;i++){if(i>=uAny.x)break;` 的格式，`unroll()` 才認得。
+- 新寫的星球迴圈（含震波）先看 `uAny` 有沒有用到，再用 `Loop` 加 `Break` 提早跳出，照 `clouds.ts` 現有的寫法。
 
 **立體坑洞**：做法在 `RENDERING.md` 第 2 節。斜著貼地看時坑壁花紋會被拉長；坑的輪廓線與碰撞沒有變。
 
@@ -131,7 +120,7 @@
 
 **城市沿著河長**：只有類地星（`planets.ts` 的 `banks`）、只用在沒去過的恆星系。去過的恆星系紀錄在 `been`，1 是舊的城市、2 是沿河（`nav.ts` 的 `cityEra`），回來時永遠是當時那一版。沖刷來不及算時先畫舊的，算好再連人口與樓房一起換。`?river=0`、`1` 強制比較（要配 `wear=2`）。沒做：熔岩、冰封、海洋星；街道沒有對齊河岸。
 
-**真正的城市**：配方在 `data/cities.ts`（積木 `PARTS` → 市區 `DISTRICTS` → 文明 `CIVS`），規劃在 `sim/city.ts`，畫在 `js/city.ts` 與 `city.vert`、`city.frag`。
+**真正的城市**：配方在 `data/cities.ts`（積木 `PARTS` → 市區 `DISTRICTS` → 文明 `CIVS`），規劃在 `sim/city.ts`，畫在 `js/city.ts` 與 `src/tsl/cosmos/objects.ts` 的 `createCityMat`。
 - `hubsOf()` 同時給烘焙的地面與樓房用，路才對得上。類地、海洋、岩石等星球只在人多的地方長出小城，地面不動。
 - 每一格各用一個雜湊，與畫質、旁邊有沒有蓋都無關：之後要站到街上，可以從種子重算單獨一棟樓。
 - 星球載完才蓋（`univ.step` 的 `city.due`）。軌道上只畫地標，離地 0.75 半徑以內才畫一般樓房。
@@ -140,7 +129,7 @@
 
 **新星球與新災變**：規則在 `SPEC.md`，內容在 `data/planets.ts`、`data/events.ts`。
 - 事件欄位：`zone`（只算打在某一帶，或種子放的一處要害）、`when:'low'`、`hot`、`sign`、`hint`、`leaves`（之後空氣變成什麼樣，由 `omens.ts` 畫）。`once` 的事件記在星球存檔的 `ev`。
-- `near` 是近看時借用哪一種舊地表的規矩：`planet.frag` 只認得 0～7。
+- `near` 是近看時借用哪一種舊地表的規矩：`src/tsl/cosmos/planet.ts` 只認得 0～7。
 
 **星球大小**：規則在 `SPEC.md`，數字在 `data/sizes.ts`，換算只在 `sim/size.ts`。
 - 入軌後渲染單位永遠是星球半徑，所以光改 `R` 看不出差別。鏡頭距離一律用 `fit(星球)` 或 `Sim.snug()`，不要直接用 `fitD`；武器的火光與坑洞經過 `Range` 會自己縮，直接呼叫 `fx`、`burst` 的要自己乘 `range.fine`。災變是整顆星球的事，不縮。
@@ -153,9 +142,9 @@
 
 **活恆星系**：伴星 `sim/wards.ts`、軌道弧線與光暈 `tracks.ts`、從伴星看巨行星的大張貼圖 `far.close()`。那張圖看不到彈坑（只有裂紋）；伴星躲進巨行星影子時故意不變暗，怕玩家在黑暗裡待太久。
 
-**宇宙奇景**：星雲與超新星殘骸 `sim/nebula.ts`、`lib-nebula.glsl`，彗星 `sim/comet.ts`、`comet.ts`。人在星雲裡時，星球與機體的打光沒有跟著染色（只有反射會）；彗星打不碎。
+**宇宙奇景**：星雲與超新星殘骸 `sim/nebula.ts`、`src/tsl/lib/nebula.ts`，彗星 `sim/comet.ts`、`comet.ts`。人在星雲裡時，星球與機體的打光沒有跟著染色（只有反射會）；彗星打不碎。
 
-**全場共用的光**：機體、敵機、座艙讀同一份 `uWL_*`，做法在 `RENDERING.md` 第 4 節。要讓新東西染上同一種光：著色器接 `${WORLDLIGHT}`，材質的輸入帶 `lightU`。晨昏線的透光是 `surf.thru`。
+**全場共用的光**：機體、敵機、座艙讀同一份 `uWL_*`，做法在 `RENDERING.md` 第 4 節。要讓新東西染上同一種光：著色器呼叫 `makeWorldLight(U)`，材質的輸入帶 `lightU`。晨昏線的透光是 `surf.thru`。
 
 **衝擊波推雲**：做法在 `RENDERING.md` 第 14 節。雲少的星球、火煙蓋住時幾乎看不出來，要驗收找颱風或雲帶。
 
@@ -164,9 +153,9 @@
 **極致畫質**：只能在設定手動選，`RENDERING.md` 第 6 節。獨立顯示卡、手機、顯示卡記憶體夠不夠沒驗證；結晶星、都市星、海洋星、特殊恆星沒有特別調過。
 
 ### 機體與第一人稱
-**頭盔視角**：線條與數字在 `helm.ts`、`helm.vert`、`helm.frag`，面罩外殼與闔上的兩片甲在 `cockpit.ts` 的 `shell()`，線條的顏色由 `helm.ts` 的 `ink` 決定，配比見 `DESIGN.md`。
-- 內裝的料都在 `cockpit.frag`（烤漆、橡膠、拉絲金屬、橘漆），倒角與磨損靠 `aQ`：到板子兩側的距離，由 `quad()` 與方塊自動算好，圓柱與樑沒有（填 9）。
-- 第一人稱看到的手臂用同一支 `ship.frag`，只有座艙這份多定義 `NEAR`：更細的顆粒、剝落、刮痕與不斷線的接縫。改它不影響第三人稱。
+**頭盔視角**：線條與數字在 `src/js/helm.ts` 與 `src/tsl/craft/helm.ts`，面罩外殼與闔上的兩片甲在 `cockpit.ts` 的 `shell()`，線條的顏色由 `helm.ts` 的 `ink` 決定，配比見 `DESIGN.md`。
+- 內裝的料都在 `src/tsl/craft/cockpit.ts`（烤漆、橡膠、拉絲金屬、橘漆），倒角與磨損靠 `aQ`：到板子兩側的距離，由 `quad()` 與方塊自動算好，圓柱與樑沒有（填 9）。
+- 第一人稱看到的手臂用同一支 `createShipMat`（`src/tsl/craft/ship.ts`），只有座艙這份多開 `near`：更細的顆粒、剝落、刮痕與不斷線的接縫。改它不影響第三人稱。
 - 使用者要的是乾淨，但鎖定圈與主環他非常喜愛，`REST` 是它們平常的亮度，不要歸零。要加新的常駐顯示先想能不能「用到才出現」：什麼時候亮由 `suit.tick()`（按鍵）與 `helm.see`（線條）決定。
 - 按鍵與選單的頭盔版在 `suit.ts`：和 `kit.ts`、`forge.ts` 同名的材質變數各畫一份，掛在 `body.suit`。那兩個檔新增材質變數時這裡要補一份，尺寸要一致。
 - 看著哪顆星由 `flight.gaze()` 決定，掃的是 `stars.along()`（天上畫的每顆，太暗的不算）；直飛很遠的恆星時 `flight.away()` 讓路過的恆星不減速、也不換恆星系。
@@ -175,7 +164,7 @@
 - 第一人稱的拿法全部寫在 `grips.ts`，不沿用 `rack.ts` 那套給背後看的姿勢；鏡頭倍率 `LENS` 固定，換了手臂會突然變大。畫手臂的鏡頭比外面廣，所以從機體射出的東西要經過 `cockpit.bend()` 才接得上槍口。
 - 拍照鍵 `#bCam`（`hud.camera()`）：點一下是 `drone.glance()`，在主迴圈畫完那一幀後由 `drone.peek()` 重畫一張沒有座艙與面罩的；長按 0.44 秒才放無人機。
 
-**機甲材質與外型**：全身用 `armor.ts` 的 `Plating` 疊分塊裝甲，下半身在 `armor-legs.ts`，星艦與機甲共用的零件在 `hull.ts`。骨頭 32–39 是裙甲與腳尖，由 `mecha.drape()` 看腿的角度自己動，不必進姿勢表；40–45 是手指。`ship.frag` 的接縫用「離邊多遠」的坡度算凹凸，不要把接縫的深淺直接拿去微分，會變成一節一節的虛線。
+**機甲材質與外型**：全身用 `armor.ts` 的 `Plating` 疊分塊裝甲，下半身在 `armor-legs.ts`，星艦與機甲共用的零件在 `hull.ts`。骨頭 32–39 是裙甲與腳尖，由 `mecha.drape()` 看腿的角度自己動，不必進姿勢表；40–45 是手指。`src/tsl/craft/ship.ts` 的接縫用「離邊多遠」的坡度算凹凸，不要把接縫的深淺直接拿去微分，會變成一節一節的虛線。
 
 **機甲動作**：轉身錯拍 `motion.late`（秒數在 `LATE`）、姿態小噴口 `motion.puff()`（畫在原本的尾焰網格裡）、揮刀途中噴射會把刀勢甩完 `moves.flow()`（只是動作，那一刀不算傷害）。命中停頓在 `blade.STOP`。`mecha.pose()` 裡的東西在星艦形態也會算，要乘 `ship.m` 才不會讓星艦跟著晃。
 
@@ -188,10 +177,10 @@
 - 飛行中的東西要記住出手時的 `port.home`，換了地方就作廢；`Strike.advance()` 已經做了，自己管清單的（飛彈、曳光彈、獵機）要自己比。
 - 打向天空時特效在機體旁邊，大小要跟著 `foes.a`，否則低空會糊滿畫面。武器鏡頭在太空不演，打天空只讓一步。
 
-**特效工廠**：配方在 `data/vfx.ts`、播放在 `vfx.ts`、零件畫在 `plasma.frag`，紋理與噴發的連續畫面是 `tools/bake-vfx.py` 算好的 `src/vfx/`。
+**特效工廠**：配方在 `data/vfx.ts`、播放在 `vfx.ts`、零件畫在 `src/tsl/combat/vfx.ts` 的 `createPlasmaMat`，紋理與噴發的連續畫面是 `tools/bake-vfx.py` 算好的 `src/vfx/`。
 - 全部是同一次繪圖（最多 32 條帶子），不要另開網格：最滿的畫面已經約 50 道（上限 51）。衝擊球、切割環、火焰尾共用 `weapons.ts` 的 `blasts`。
 - 一般武器的爆炸由 `wire.ts` 的 `cloud()` 照坑的大小與火花顏色挑配方，敵機炸毀是 `foePop`；帶子用到一半左右（`vfx.room()`）小爆炸就只剩粒子，疊太多片會白成一整塊。反物質是 `antimatterPull`、`antimatterBurst`，自己播、不走 `cloud()`。
-- 光束、粒子的火與煙、尾焰都讀 `render.ts` 的 `fxTex`，不要再載一份。地表衝擊波的光（`planet.frag` 的 `uWB`）是所有武器共用的。
+- 光束、粒子的火與煙、尾焰都讀 `render.ts` 的 `fxTex`，不要再載一份。地表衝擊波的光（`src/tsl/cosmos/planet.ts` 的 `uWB`）是所有武器共用的。
 - 設定 →「特效工廠」（`?vfx=代號`）可以單獨播；使用者貼回「星窯特效 {…}」時，把倍率乘進那一筆配方。
 - 畫風：寫實冷峻的太空電影，深湛藍→冰藍白→純白；**不要霓虹紫、不要漫畫線稿、不要亂繞的細絲**。使用者嫌粗糙的根因是平滑漸層：要有紋理、煙塵、餘波。亮度調高紋理就會糊成一片白，先降亮度再加細節。煙的細節用 `flow` 的 G，用 R 會像指紋。
 - 黑白閃（`ink.ts`）只給滿三段的長槍，擊破星球不閃，至少隔 0.8 秒，「減弱動態」不閃。
@@ -204,7 +193,7 @@
 
 **次元斬**：規則 `sim/rift.ts`、操作與演出 `rift.ts`，數字在 `data/arms.ts` 的 `rift`。
 - 線其實是一片通過眼睛的平面，用 `eye.cam` 算，所以畫面上壓到誰就切到誰。線要在 `shot.update()` 之後畫（`rift.draw()`），否則慢一格。
-- 畫面錯開與碎玻璃在 `post-final.frag` 的 `uCut`、`uGlass`，不佔繪圖指令；拍照與重播時由 `drone.ts` 歸零。敵艦不是真的切成兩半。
+- 畫面錯開與碎玻璃在 `src/tsl/post/pipeline.ts` 的 `uCut`、`uGlass`，不佔繪圖指令；拍照與重播時由 `drone.ts` 歸零。敵艦不是真的切成兩半。
 - 拉線時的慢動作是 `rift.pace`，乘在 `loop.ts`。蓄力與收刀後的安靜用真實時間算，否則會被自己拖慢。
 - 刀的位置由 `rift.pose()` 每幀改 `RACK.rift`：蓄得越滿收得越進去。改架勢要跑 `rack`，手很容易搆不到。
 
@@ -213,7 +202,7 @@
 **機甲鐵拳**：規則 `sim/fist.ts`、操作與演出 `fist.ts`，重力樁槍已併進蓄滿的那一拳。
 - 手的姿勢由 `fist.arms()` 用 `mecha.reach()` 對準：第一人稱有橫向與直向兩組數字，改了兩種都要重拍。拇指平時長在外側，拿鐵拳時會換邊，手掌朝前才不會左右相反。
 - 第一人稱的機體畫在世界前面，所以抓著的敵機要離手遠一點，不然會塞滿畫面。推旗艦走 `fort.shove()`。
-- 捏爆分四口（`ARMS.fist.bite`），敵機的 `dent` 是捏扁幾成，由 `foe.frag` 與敵機的頂點著色器把外殼摺皺；音效 `fist_squeeze` 的四口要對著同一組時間。
+- 捏爆分四口（`ARMS.fist.bite`），敵機的 `dent` 是捏扁幾成，由 `src/tsl/combat/foe.ts` 與敵機的頂點著色器把外殼摺皺；音效 `fist_squeeze` 的四口要對著同一組時間。
 - 錄音在 `sfx/fist_*`、`metal_*`（後者三版輪播，敵機中彈也用），太低沉的幾顆在 `sound.ts` 的 `LEAN` 重配過；`fist_tear`、`fist_blowout` 用 `offset` 跳過開頭，斷開的瞬間才對得上畫面。`metal.ts` 的合成版只在錄音沒載到時頂替。
 
 **電弧網**：規則 `sim/arcweb.ts`、操作與演出 `arcweb.ts`、合成音 `spark.ts`，數字在 `data/arms.ts` 的 `arc`。閃電是 `plasma` 的第 11 種帶子，一條穿過三個目標，一幀最多用到第 27 條。折線要分三種粗細、越細偏得越少，否則短距離會糊成一團毛線。過載故意一架接一架竄過去：全部同一刻炸開，直向手機會整片白。導電的星球不管多大都爬滿半面，其他照星球大小縮放。

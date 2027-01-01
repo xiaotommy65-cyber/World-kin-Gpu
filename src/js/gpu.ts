@@ -1,6 +1,6 @@
 /* ───────────── 顯示卡中斷與復原（WebGPU / WebGL2 雙後端） ───────────── */
 import * as THREE from './three';
-import { $, PLANETS, typeOf } from './core';
+import { Q, $, PLANETS, typeOf } from './core';
 import { bakeMat, camera, canvas, cook, post, quad, renderer, scene } from './render';
 import { aaa } from './aaa';
 import { city } from './city';
@@ -102,6 +102,7 @@ export const gpu = {
       .every(Boolean);
   },
   async first(p: any) {
+    if (Q.get('aa') === '4') post.edge(4);
     const q = (m: any) => new THREE.Mesh(quad.geometry, m);
     const L: any[] = [detail.m, air.m, air.v, skyBake, heaven.m].map(q);
     const B = [0, 1, 2, 3].map(k => this.cook(bakeMat(typeOf(p).surface, k)));

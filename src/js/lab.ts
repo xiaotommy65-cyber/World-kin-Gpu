@@ -36,6 +36,7 @@ async function shoot(n: number) {
 /* 一張要幾毫秒。「做完了」的通知本身會晚幾十毫秒才到，只量一次就會把它攤進去，而且越快的情況攤得越多、看起來越虛胖。
    所以少畫幾張量一次、多畫幾張再量一次，相減之後只剩多出來的那幾張 */
 async function time() {
+  await shoot(1); // 換了畫法的第一張要編著色器，不能算進去
   const few = 2,
     rough = (await shoot(few)) / few;
   if (rough > 400) return rough; // 慢成這樣，通知晚一點到已經不算什麼
@@ -83,6 +84,12 @@ const classic = () => {
   aaa.set(false);
   return () => on && aaa.set(true);
 };
+// 手機低空的地平線與機體邊緣有鋸齒；這一項量「每個像素取四個樣」要多少，再決定要不要換（?aa=4 看得到樣子）
+const edge = () => {
+  const was = post.rtD.samples;
+  post.edge(4);
+  return () => post.edge(was);
+};
 type Case = [string, () => () => unknown];
 const CASES: Case[] = [
   ['全部', () => () => 0],
@@ -95,6 +102,7 @@ const CASES: Case[] = [
   ['不抗鋸齒', msaa(0)],
   ['通用地表', plain],
   ['不做時間抗鋸齒', layer('taa')],
+  ['平滑邊緣', edge],
   ['不畫星際薄霧', layer('volumetric')],
   ['不畫鏡頭橫光', layer('anamorphic')],
   ['原版畫面', classic],

@@ -204,6 +204,7 @@ export const _mq = new THREE.Quaternion(),
 export const post = new (class {
   declare rt: RT;
   declare rtD: RT;
+  timed = { taa: true, taauScale: 1 }; // 換成多重取樣前的設定
   declare graph: RenderGraph;
   declare aoRaw: RT;
   declare aoBlur: RT;
@@ -852,6 +853,12 @@ export const post = new (class {
 
     // 1. 繪製主世界（若在座艙中先由 prep() 壓入座艙遮罩深度 0.0，確保主世界與空間場皆準確被座艙框遮蔽）
     renderer.setRenderTarget(target);
+    const twice = this.over.k > 0; // 座艙要再疊一趟；只畫一趟時，多出來的樣本合併完就丟，不必寫回記憶體
+    if (target.samples && useDepth && target.storeMultisampledColorBuffer !== twice) {
+      target.storeMultisampledColorBuffer = twice;
+      target.dispose(); // 丟不丟在建立時就定了，要重建
+      renderer.setRenderTarget(target);
+    }
     const masked = this.over.k > 0 && whole(true, () => this.over.prep(cam)); // 座艙先畫的話，由它那一趟清
     whole(!masked, () => renderer.render(scene, cam));
 
@@ -956,6 +963,22 @@ export const post = new (class {
     }
   }
 
+  /** 手機的抗鋸齒換成一個像素取 n 個樣（0 是原本的時間抗鋸齒）：邊緣當格就平滑，地表也用完整解析度畫，代價是主場景多畫近八成像素。
+      深度圖跟著變成多重取樣，讀它的著色器是照舊格式編的，要重來。手機以外的檔位有接觸陰影要讀深度，不支援 */
+  edge(n: number) {
+    if (n === this.rtD.samples || aaa.tier !== 'mobile') return;
+    const back = { taa: aaaCfg.taa, taauScale: aaaCfg.taauScale };
+    this.rtD.dispose();
+    this.rtD.samples = n;
+    if (n) {
+      this.timed = back;
+      aaaCfg.taa = false;
+      aaaCfg.taauScale = 1;
+    } else Object.assign(aaaCfg, this.timed);
+    this.volMat?.dispose();
+    this.volMat = this.taaMat = null;
+    this.fresh = true;
+  }
   /** 主場景真正畫進哪一張。編著色器時要對著它：格式或抗鋸齒倍數不同，編好的接不上，等於白編一次 */
   get stage(): RT {
     return aaa.on ? this.rtD : this.rt;

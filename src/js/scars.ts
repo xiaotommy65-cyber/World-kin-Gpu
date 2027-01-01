@@ -4,7 +4,7 @@
 import * as THREE from './three';
 import * as Sim from '../sim/index';
 import { V3 } from './core';
-import { bake, mapRT, readRTTopDown } from './render';
+import { bake, mapRT, readRTTopDown, renderer } from './render';
 import { crew, patience } from './crew';
 import { late } from './late';
 import { DW, DH, HW, HH } from '../sim/index';
@@ -48,6 +48,7 @@ export class ScarField extends Sim.CraterField {
   popGen = 0;
   popAcc = 0;
   popGoal = 0;
+  owed = 0; // 這顆星球還有幾條人口分布沒讀回來。全到齊才換算得出每格住多少人，城市也要等它
   pending: Promise<any>[] = [];
   async wait() {
     while (this.pending.length) {
@@ -60,6 +61,7 @@ export class ScarField extends Sim.CraterField {
       this.popGen++;
       this.popAcc = 0;
       this.popGoal = p.pop || 0;
+      this.owed = n;
     }
     const gen = this.popGen;
     const h = DH / n;
@@ -79,24 +81,18 @@ export class ScarField extends Sim.CraterField {
     this.pending.push(r.p);
     return r;
   }
+  // 收下一條：已經讀回來就當場填，還沒到的等它到了自己補上
   take(r: any) {
-    if (r.ok && r.b) {
-      const sum = this.field(r.b, r.s, r.n);
-      this.tell(r.s, r.n);
-      if (r.gen === this.popGen) this.popAcc += sum;
-      return sum;
-    }
-    // 同步快速完成路徑：等非同步回讀到位後自動補寫雜訊場並校正 popK
-    const p2 = r.p?.then(() => {
-      if (r.ok && r.b && r.gen === this.popGen) {
-        const sum = this.field(r.b, r.s, r.n);
-        this.tell(r.s, r.n);
-        this.popAcc += sum;
-        if (this.popGoal > 0 && this.popAcc > 0) this.popK = this.popGoal / this.popAcc;
-      }
-    });
-    if (p2) this.pending.push(p2);
-    return 1;
+    if (r.ok) return this.fill(r);
+    this.pending.push(r.p.then(() => this.fill(r)));
+  }
+  fill(r: any) {
+    if (!r.ok || r.gen !== this.popGen) return; // 讀失敗，或已經換了一顆星球
+    this.popAcc += this.field(r.b, r.s, r.n);
+    this.tell(r.s, r.n);
+    if (--this.owed) return;
+    if (this.popAcc > 0) this.popK = this.popGoal / this.popAcc;
+    else if (this.popGoal) this.torn = true; // 有人住卻讀到一片空白：顯示卡中斷時不會報錯，只給 0
   }
   // 把第 s 條雜訊圖交給背景執行緒。field 填的是從下往上數的第 s 條
   tell(s: number, n: number) {
@@ -149,9 +145,24 @@ const put=(i,x)=>postMessage([id,i,x],[x.buffer]);if(a.heat>0)put(-1,K.warm(a,A)
     L.t.needsUpdate = true;
   }
   override send(L: any, x0: number, x1: number, y0: number, y1: number) {
-    // WebGPURenderer 的 copyTextureToTexture 屬於 GPU-to-GPU 複製，不可用未上傳的 L.src 當來源；
-    // L.t 與 L.d 共用同一份 CPU 像素緩衝，直接標記 needsUpdate 透過 writeTexture / texSubImage2D 上傳
-    L.t.needsUpdate = true;
-    this.sent += (x1 - x0 + 1) * (y1 - y0 + 1) * 4;
+    // 只送改到的那一塊：整張有 8 MB，連續開火時每一發都整張重傳會卡。還沒進顯示卡的第一次才整張傳
+    const B = (renderer as any).backend,
+      w = x1 - x0 + 1,
+      h = y1 - y0 + 1,
+      W = L.t.image.width,
+      g = B?.get(L.t);
+    if (g?.texture && B.isWebGPUBackend)
+      B.device.queue.writeTexture(
+        { texture: g.texture, origin: [x0, y0] },
+        L.d,
+        { offset: (y0 * W + x0) * 4, bytesPerRow: W * 4 },
+        [w, h],
+      );
+    else if (g?.textureGPU && !B.isWebGPUBackend) {
+      this.box.min.set(x0, y0);
+      this.box.max.set(x1 + 1, y1 + 1);
+      B.copyTextureToTexture(L.src, L.t, this.box, this.box.min);
+    } else L.t.needsUpdate = true;
+    this.sent += w * h * 4;
   }
 }

@@ -1,6 +1,6 @@
 /* ───────────── 輕量 RenderGraph 管線註冊表與 Pass 耗時探針（Phase 2A） ─────────────
    統一管理 WebGPU AAA 後製 Pass 的生命週期、尺寸縮放、階段執行（主世界深度階段 pre_overlay vs 座艙覆蓋後 post_overlay）
-   與即時 EMA 耗時統計，避免 render.ts 膨脹並確保主世界深度緩衝不被座艙 clearDepth() 汙染。 */
+   與即時 EMA 耗時統計（stats 是程式送出指令的時間，gpu 才是顯示卡真的花的時間），避免 render.ts 膨脹並確保主世界深度緩衝不被座艙 clearDepth() 汙染。 */
 import { Q } from './core';
 
 export type RenderStage = 'pre_overlay' | 'post_overlay';
@@ -42,6 +42,9 @@ const showProf = Q.get('prof') === '1';
 
 export class RenderGraph {
   private passes: RenderPass[] = [];
+  get all(): readonly RenderPass[] {
+    return this.passes;
+  }
   private w = 4;
   private h = 4;
   private fullW = 4;
@@ -49,6 +52,10 @@ export class RenderGraph {
   private hudEl: HTMLDivElement | null = null;
   private frameAcc = 0;
   readonly stats: Record<string, number> = {};
+  /** 各段實際花的顯示卡時間（毫秒，gpu.mark 填的） */
+  readonly gpu: Record<string, number> = {};
+  /** 每道開始前報上名字，計時用 */
+  mark: (name: string) => void = () => {};
   gpuMs = -1;
   cpuMs = 0;
   readonly wantProf = showProf;
@@ -76,6 +83,7 @@ export class RenderGraph {
         continue;
       }
       const t0 = performance.now();
+      this.mark(p.name);
       p.run(ctx);
       const ms = performance.now() - t0;
       const prev = this.stats[p.name] || ms;
@@ -119,6 +127,8 @@ export class RenderGraph {
         `${p.stage === 'pre_overlay' ? 'W' : 'P'} ${p.name.padEnd(10)} ${ms > 0 ? ms.toFixed(2) + 'ms' : 'off'}`,
       );
     }
+    const G = Object.entries(this.gpu).sort((a, b) => b[1] - a[1]);
+    if (G.length) lines.push('GPU ms', ...G.map(([n, v]) => `  ${v.toFixed(2).padStart(6)}  ${n}`));
     this.hudEl.textContent = lines.join('\n');
   }
 }

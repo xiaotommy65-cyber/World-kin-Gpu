@@ -50,6 +50,8 @@ const hash3 = (seed: any) => {
 
 export interface GPUEmberNodes {
   uDt: any;
+  /** 這一段從池子的第幾格開始（超過尾端就繞回頭） */
+  uFrom: any;
   uSolid: any;
   uBurstCount: any;
   uBurstPos: any;
@@ -65,6 +67,8 @@ export function createGPUEmbers(posAttr: any, velAttr: any, colAttr: any, maxCou
   const sCol = storage(colAttr, 'vec4', maxCount);
 
   const uDt = uniform(0.016);
+  const uFrom = uniform(0, 'uint');
+  const slot = () => instanceIndex.toUint().add(uFrom).mod(uint(maxCount));
   const uSolid = uniform(1.0);
   const uBurstCount = uniform(0);
 
@@ -76,8 +80,9 @@ export function createGPUEmbers(posAttr: any, velAttr: any, colAttr: any, maxCou
   const uBurstRange = uniformArray(burstRangeArr, 'vec4');
 
   const computeNode = Fn(() => {
-    const idx = instanceIndex.toUint();
+    const idx = slot().toVar();
     const fIdx = float(idx);
+    const fOrd = float(instanceIndex); // 在這一段裡排第幾，和爆發的範圍比
 
     const p = sPos.element(idx).toVar();
     const v = sVel.element(idx).toVar();
@@ -87,7 +92,7 @@ export function createGPUEmbers(posAttr: any, velAttr: any, colAttr: any, maxCou
     for (let i = 0; i < MAX_BURSTS; i++) {
       If(int(i).lessThan(uBurstCount), () => {
         const rg = uBurstRange.element(int(i)); // (start, end, spread, seed)
-        If(fIdx.greaterThanEqual(rg.x).and(fIdx.lessThan(rg.y)), () => {
+        If(fOrd.greaterThanEqual(rg.x).and(fOrd.lessThan(rg.y)), () => {
           const bp = uBurstPos.element(int(i)); // (x, y, z, size)
           const bc = uBurstCol.element(int(i)); // (r, g, b, speed)
           const h1 = hash3(vec3(fIdx.mul(0.131), rg.w, float(i * 19.7)));
@@ -157,7 +162,7 @@ export function createGPUEmbers(posAttr: any, velAttr: any, colAttr: any, maxCou
   const corner = attribute('position', 'vec3');
 
   const vert = Fn(() => {
-    const idx = uint(instanceIndex);
+    const idx = slot().toVar();
     const p = sPos.element(idx);
     const age = p.w;
     vUv.assign(corner.xy);
@@ -208,6 +213,7 @@ export function createGPUEmbers(posAttr: any, velAttr: any, colAttr: any, maxCou
 
   return {
     uDt,
+    uFrom,
     uSolid,
     uBurstCount,
     uBurstPos: burstPosArr,

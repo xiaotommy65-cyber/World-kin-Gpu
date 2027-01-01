@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 
-const { reference, referenceAttribute, texture, cubeTexture, texture3D, uniform, uniformArray, uv, vec2, float, Fn } = TSL as any;
+const { reference, referenceAttribute, texture, cubeTexture, texture3D, uniform, uniformArray, uv, vec2, float, uint, If, Loop, Fn } = TSL as any;
 
 /* 頂點的三個起點，一律從這裡拿，不要用 three/tsl 的同名節點。
    InstancedMesh 在引擎裡會先把 positionLocal、normalLocal 乘上 instanceMatrix，拿它當「物件自己的座標」
@@ -14,6 +14,16 @@ export const modelWorldMatrix = Fn(([_]: any, builder: any) =>
     ? (TSL as any).modelWorldMatrix.mul(referenceAttribute('instanceMatrix', 'mat4'))
     : (TSL as any).modelWorldMatrix,
 )(float(0));
+
+/** 「有幾個跑幾個」的迴圈攤開成一段一段：最多 max 段，只跑前 count 段。結果和迴圈一樣，但編號是寫死的。
+    用變數當編號去讀 uniform 陣列，在 Intel 顯示卡上很慢（舊引擎在 UHD 770 量過，地表加雲省 2.7 毫秒）。
+    body 裡可以用 Continue() 跳過這一段。迴圈外先算好、幾段都會用到的值要加 .toVar()，否則只有第一段算過 */
+export const each = (max: number, count: any, body: (i: any) => void) => {
+  for (let k = 0; k < max; k++)
+    If(count.greaterThan(k + 0.5), () => {
+      Loop(1, () => body(uint(k)));
+    });
+};
 
 /** 全螢幕 RenderTarget Pass 的標準化 UV（y=0 在上方、y=1 在下方，對齊 Three.js r188 WebGPU / WebGL2 取樣慣例） */
 export const passUV = () => {

@@ -3,7 +3,7 @@ import * as TSL from 'three/tsl';
 import { aaaU } from '../../js/aaa';
 import { GFX } from '../../js/core';
 import { NL, NW } from '../../js/glsl';
-import { makeNodeMat, positionLocal, refArr, refTex3D, refU } from '../helpers';
+import { each, makeNodeMat, positionLocal, refArr, refTex3D, refU } from '../helpers';
 import { makeGrainLib } from '../lib/grain';
 import { seep } from '../lib/ramp';
 import { AIR_H, bindPlanetU } from './air';
@@ -228,12 +228,9 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
     If(ctx.uAny.z.greaterThan(0.5), () => {
       const n = vn4(p.mul(11.0));
       const m = vn4(p.mul(31.0));
-      const rag = n.r.sub(0.5).mul(1.8).add(m.r.sub(0.5).mul(1.1));
-      const lump = float(1.0).add(float(0.5).sub(vn4(p.mul(3.3)).r).mul(0.3));
-      Loop(NW, ({ i }: any) => {
-        If(float(i).greaterThanEqual(ctx.uAny.z), () => {
-          Break();
-        });
+      const rag = n.r.sub(0.5).mul(1.8).add(m.r.sub(0.5).mul(1.1)).toVar();
+      const lump = float(1.0).add(float(0.5).sub(vn4(p.mul(3.3)).r).mul(0.3)).toVar();
+      each(NW, ctx.uAny.z, (i: any) => {
         const W = ctx.uWB.element(i);
         If(W.w.lessThanEqual(0.0), () => {
           Continue();
@@ -322,10 +319,7 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
         if (VOL) cov.assign(mix(cov, va.mul(1.08), vk));
 
         If(ctx.uAny.x.greaterThan(0.5), () => {
-          Loop(8, ({ i }: any) => {
-            If(float(i).greaterThanEqual(ctx.uAny.x), () => {
-              Break();
-            });
+          each(8, ctx.uAny.x, (i: any) => {
             const o = ctx.uBore.element(i);
             If(o.w.greaterThan(0.0), () => {
               const bd = ctx.uBoreD.element(i);
@@ -420,10 +414,7 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
           .mul(sc.mul(max(dif, 0.0)).add(cloudSkyFill).add(vec3(0.008, 0.012, 0.02).mul(mix(float(1.0).add(nr.mul(2.0)), float(0.35), uLook))))
           .toVar();
         If(ctx.uAny.w.greaterThan(0.5), () => {
-          Loop(NL, ({ i }: any) => {
-            If(float(i).greaterThanEqual(ctx.uAny.w), () => {
-              Break();
-            });
+          each(NL, ctx.uAny.w, (i: any) => {
             const la = ctx.uLA.element(i);
             const lb = ctx.uLB.element(i);
             const L = la.xyz.sub(vP);
@@ -474,10 +465,7 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
     cov.assign(mix(cov, va.mul(1.08), vk));
 
     If(ctx.uAny.x.greaterThan(0.5), () => {
-      Loop(8, ({ i }: any) => {
-        If(float(i).greaterThanEqual(ctx.uAny.x), () => {
-          Break();
-        });
+      each(8, ctx.uAny.x, (i: any) => {
         const o = ctx.uBore.element(i);
         If(o.w.greaterThan(0.0), () => {
           const bd = ctx.uBoreD.element(i);
@@ -549,10 +537,7 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
     }
     const c = base.mul(sc.mul(day).add(skyl.mul(0.75)).add(vec3(0.003, 0.0045, 0.008))).toVar();
     If(ctx.uAny.w.greaterThan(0.5), () => {
-      Loop(NL, ({ i }: any) => {
-        If(float(i).greaterThanEqual(ctx.uAny.w), () => {
-          Break();
-        });
+      each(NL, ctx.uAny.w, (i: any) => {
         const la = ctx.uLA.element(i);
         const lb = ctx.uLB.element(i);
         const L = la.xyz.sub(vP);

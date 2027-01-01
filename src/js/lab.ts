@@ -1,6 +1,6 @@
 /* ───────────── 一鍵測這台裝置 ─────────────
    設定裡按一下，遊戲以「訪客」身分重新載入（不讀也不寫存檔），自動跑完 tuner.ts 的固定流程，最後給一份可以複製的報告。
-   probe 是顯示卡實測：同一張畫面連畫好幾次，再讀一個像素逼它真的做完。手機瀏覽器不開放計時功能，只有這個辦法量得到，
+   probe 是顯示卡實測：同一張畫面連畫好幾次，等它真的做完。手機瀏覽器不開放計時功能，只有這個辦法量得到，
    也不受螢幕每秒 60 張的上限影響，看得出還剩多少餘裕。 */
 import * as THREE from './three';
 import { $, GFX, clamp } from './core';
@@ -10,8 +10,14 @@ import { ship } from './ship';
 import { resize, scale } from './loop';
 
 let full = false; // 連遊戲中每一格另外要準備的（機體影子、大氣表）一起量
-// 畫 n 次的平均毫秒數（移除原生 gl.readPixels，支援 WebGPU 與 WebGL2）
-function shoot(n: number) {
+/* 等顯示卡真的做完。送出指令很快就回來，只量那一段等於什麼都沒量到 */
+function done() {
+  const b = (renderer as any).backend;
+  if (b.device) return b.device.queue.onSubmittedWorkDone();
+  b.gl.readPixels(0, 0, 1, 1, b.gl.RGBA, b.gl.UNSIGNED_BYTE, new Uint8Array(4));
+}
+// 畫 n 次的平均毫秒數
+async function shoot(n: number) {
   const go = (k: number) => {
     while (k--) {
       if (full) {
@@ -22,11 +28,13 @@ function shoot(n: number) {
     }
   };
   go(1);
+  await done();
   const t = performance.now();
   go(n);
+  await done();
   return (performance.now() - t) / n;
 }
-const time = () => shoot(clamp(Math.round(250 / Math.max(1, shoot(2))), 3, 20));
+const time = async () => shoot(clamp(Math.round(250 / Math.max(1, await shoot(2))), 3, 20));
 const hide = (o: { visible: boolean }) => () => {
   const v = o.visible;
   o.visible = false;
@@ -34,7 +42,7 @@ const hide = (o: { visible: boolean }) => () => {
 };
 // 換抗鋸齒的倍數要重建那張圖
 const msaa = (n: number) => () => {
-  const r = post.rt as unknown as THREE.WebGLRenderTarget,
+  const r = (post.pic || post.rt) as unknown as THREE.WebGLRenderTarget,
     was = r.samples,
     set = (k: number) => {
       r.dispose();
@@ -75,6 +83,7 @@ export const probe = {
   at: '',
   out: [] as [string, string[]][],
   size: '',
+  busy: false,
   start(at: string) {
     this.at = at;
     this.i = 0;
@@ -84,24 +93,29 @@ export const probe = {
   },
   /** 每幀量一種情況，全部量完回傳 true。一律用這個畫質的完整解析度量，每台才比得起來 */
   step() {
+    if (this.busy) return false;
     const c = this.list[this.i++];
     if (!c) {
       WORLDKILN.hold = false;
       resize();
       return true;
     }
+    this.busy = true;
+    this.measure(c).finally(() => (this.busy = false));
+    return false;
+  },
+  async measure(c: Case) {
     if (this.i === 1) {
       const s = renderer.getDrawingBufferSize(new THREE.Vector2()),
         k = GFX.scale / scale;
       post.size(Math.round(post.rt.width * k), Math.round(post.rt.height * k), s.x, s.y);
       this.size = `${post.rt.width}×${post.rt.height}`;
-      shoot(12); // 顯示卡閒著時會降速，先讓它熱起來
+      await shoot(12); // 顯示卡閒著時會降速，先讓它熱起來
     }
     const back = c[1](),
-      ms = time();
+      ms = await time();
     back();
     this.out[this.out.length - 1][1].push(`${c[0]} ${ms.toFixed(1)}`);
-    return false;
   },
   lines() {
     return this.out.map(([at, L]) => `顯示卡實測・${at}（${this.size}，每張毫秒）：${L.join('、')}`);

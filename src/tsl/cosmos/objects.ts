@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { aaaU } from '../../js/aaa';
 import { NL, NW } from '../../js/glsl';
-import { makeNodeMat, modelWorldMatrix, normalLocal, positionLocal, refArr, refTex2D, refU } from '../helpers';
+import { each, makeNodeMat, modelWorldMatrix, normalLocal, positionLocal, refArr, refTex2D, refU } from '../helpers';
 import { sampleSpaceIBL } from '../craft/ibl';
 import { fbm, h31, h33, vn } from '../lib/noise';
 import { hot } from '../lib/ramp';
@@ -76,7 +76,7 @@ const mulTransposeMat3 = (m: any, v: any) =>
 /** 1. 立體城市（city.vert + city.frag；可選掛載 D7 GPU Compute 視錐／地平線剔除 StorageBuffer） */
 export function createCityMat(
   U: Record<string, any>,
-  gpuHandle?: { count: number; sA: any; sB: any; sC: any; sVis: any } | null,
+  gpuHandle?: { cap: number; sA: any; sB: any; sC: any; sIdx: any } | null,
 ) {
   const ctx = bindPlanetU(U);
   const uRise = refU(U.uRise, 'float');
@@ -92,14 +92,14 @@ export function createCityMat(
   const uXLB = refArr(aaaU.uXLB, 'vec3');
   const uXLCount = refU(aaaU.uXLCount, 'float');
 
-  const sA = gpuHandle ? storage(gpuHandle.sA, 'vec4', gpuHandle.count) : null;
-  const sB = gpuHandle ? storage(gpuHandle.sB, 'vec4', gpuHandle.count) : null;
-  const sC = gpuHandle ? storage(gpuHandle.sC, 'vec4', gpuHandle.count) : null;
-  const sVis = gpuHandle ? storage(gpuHandle.sVis, 'float', gpuHandle.count) : null;
+  const sA = gpuHandle ? storage(gpuHandle.sA, 'vec4', gpuHandle.cap) : null;
+  const sB = gpuHandle ? storage(gpuHandle.sB, 'vec4', gpuHandle.cap) : null;
+  const sC = gpuHandle ? storage(gpuHandle.sC, 'vec4', gpuHandle.cap) : null;
+  const slot = gpuHandle ? storage(gpuHandle.sIdx, 'uint', gpuHandle.cap).element(instanceIndex) : null; // 只畫看得見的：第幾份 → 哪一棟
 
-  const iA = gpuHandle ? sA.element(instanceIndex) : attribute('iA', 'vec4');
-  const iB = gpuHandle ? sB.element(instanceIndex) : attribute('iB', 'vec4');
-  const iC = gpuHandle ? sC.element(instanceIndex) : attribute('iC', 'vec4');
+  const iA = gpuHandle ? sA.element(slot) : attribute('iA', 'vec4');
+  const iB = gpuHandle ? sB.element(slot) : attribute('iB', 'vec4');
+  const iC = gpuHandle ? sC.element(slot) : attribute('iC', 'vec4');
   const aN = attribute('aN', 'vec3');
 
   const vP = varying(vec3(0.0), 'vCtP');
@@ -113,9 +113,7 @@ export function createCityMat(
     vec2(fract(atan(p.z, p.x.negate()).div(6.2831853)), float(1.0).sub(acos(clamp(p.y, -1.0, 1.0)).div(3.14159265)));
 
   const vert = Fn(() => {
-    // D7 GPU Compute 剔除快徑：被視錐或地平線遮擋的建築直接秒裁，跳過全部矩陣與傷痕貼圖查詢
     const gpuClip = vec4(2.0, 2.0, 2.0, 1.0).toVar();
-    const doVert = () => {
     const P = positionLocal;
     const sk = floor(iC.y.add(0.001));
     const sd = iC.y.sub(sk).div(0.98);
@@ -163,10 +161,7 @@ export function createCityMat(
       const y0 = iB.w.mul(rise).mul(float(1.0).sub(hit));
       const ln = iC.z.add(hit.mul(fract(sd.mul(13.7)).sub(0.5)).mul(0.9)).toVar();
       If(ctx.uAny.z.greaterThan(0.5), () => {
-        Loop(NW, ({ i }: any) => {
-          If(float(i).greaterThanEqual(ctx.uAny.z), () => {
-            Break();
-          });
+        each(NW, ctx.uAny.z, (i: any) => {
           const wb = ctx.uWB.element(i);
           If(wb.w.greaterThan(0.0), () => {
             const wa = ctx.uWA.element(i);
@@ -177,10 +172,7 @@ export function createCityMat(
       });
       const gone = step(0.3, d.g).toVar();
       If(ctx.uAny.x.greaterThan(0.5), () => {
-        Loop(8, ({ i }: any) => {
-          If(float(i).greaterThanEqual(ctx.uAny.x), () => {
-            Break();
-          });
+        each(8, ctx.uAny.x, (i: any) => {
           const bo = ctx.uBore.element(i);
           If(bo.w.greaterThan(0.0).and(acos(clamp(abs(dot(n, bo.xyz)), -1.0, 1.0)).lessThan(bo.w.mul(1.1))), () => {
             gone.assign(1.0);
@@ -223,10 +215,7 @@ export function createCityMat(
       vK.assign(vec4(sk, sd, abs(iC.w), max(hit, smoothstep(0.05, 0.4, d.b))));
       const ex = ctx.glow(u).r.mul(step(n.y, ctx.uHeal)).toVar();
       If(ctx.uAny.y.greaterThan(0.5).and(n.y.lessThanEqual(ctx.uHeal)), () => {
-        Loop(6, ({ i }: any) => {
-          If(float(i).greaterThanEqual(ctx.uAny.y), () => {
-            Break();
-          });
+        each(6, ctx.uAny.y, (i: any) => {
           const fz = ctx.uFz.element(i);
           If(fz.w.greaterThan(0.0).and(acos(clamp(dot(n, fz.xyz), -1.0, 1.0)).lessThan(fz.w.sub(0.035))), () => {
             ex.assign(-1.0);
@@ -237,12 +226,6 @@ export function createCityMat(
     });
 
     gpuClip.assign(cameraProjectionMatrix.mul(modelViewMatrix).mul(vec4(outP, 1.0)));
-    };
-    if (gpuHandle && sVis) {
-      If(sVis.element(instanceIndex).greaterThan(0.5), doVert);
-    } else {
-      doVert();
-    }
     return gpuClip;
   })();
 
@@ -410,10 +393,7 @@ export function createCityMat(
           .mul(select(top.greaterThan(0.5), float(0.3).add(exp(max(vF.w, 0.0).negate().mul(0.2)).mul(0.25)), exp(max(vF.w, 0.0).negate().mul(0.35)).mul(2.3).add(0.12))),
       );
       If(ctx.uAny.w.greaterThan(0.5), () => {
-        Loop(NL, ({ i }: any) => {
-          If(float(i).greaterThanEqual(ctx.uAny.w), () => {
-            Break();
-          });
+        each(NL, ctx.uAny.w, (i: any) => {
           const lb = ctx.uLB.element(i);
           If(lb.r.add(lb.b).greaterThan(0.0), () => {
             const la = ctx.uLA.element(i);

@@ -14,9 +14,22 @@ export interface GPUCityHandle {
   sA: any;
   sB: any;
   sC: any;
-  sVis: any;
+  /** 看得見的那些，在上面三份裡的編號 */
+  sIdx: any;
+  /** 間接繪圖的指令：要畫幾份由顯示卡自己填 */
+  draw: any;
+  cap: number;
   nodes: GPUCullNodes;
-  lastTown: any;
+}
+
+/** 最大的城約五萬件，留到六萬四千 */
+const ROOM = 65536;
+
+function make(cap: number): GPUCityHandle {
+  const [sA, sB, sC] = [0, 0, 0].map(() => gpuCompute.createFloatBuffer(cap, 4).attr),
+    sIdx = new (THREE as any).StorageBufferAttribute(new Uint32Array(cap), 1),
+    draw = new (THREE as any).IndirectStorageBufferAttribute(new Uint32Array(5), 1);
+  return { count: 0, cap, sA, sB, sC, sIdx, draw, nodes: createCityCullCompute(sA, sB, sC, sIdx, draw, cap) };
 }
 
 export const gpuCull = {
@@ -27,6 +40,13 @@ export const gpuCull = {
   /** 該裝置是否啟用 GPU Compute 城市視錐與地平線剔除 */
   get active(): boolean {
     return aaa.isWebGPU && aaa.on && aaaCfg.gpuCull && gpuCompute.supported;
+  },
+
+  /** 至少要放得下幾棟的緩衝。一開始就留很寬，換星球才不必重建 */
+  reserve(n: number): GPUCityHandle {
+    return this.handle && this.handle.cap >= n
+      ? this.handle
+      : (this.handle = make(Math.max(ROOM, Math.ceil(n * 1.25))));
   },
 
   /** 建立整座城市的 GPU StorageBuffer（換星球時僅上傳一次） */
@@ -40,38 +60,43 @@ export const gpuCull = {
     const count = tallN + lowN + carsN;
     if (count <= 0) return null;
 
-    const sA = gpuCompute.createFloatBuffer(count, 4);
-    const sB = gpuCompute.createFloatBuffer(count, 4);
-    const sC = gpuCompute.createFloatBuffer(count, 4);
-    const sVis = gpuCompute.createFloatBuffer(count, 1);
+    // 位子夠就沿用同一批緩衝、同一支著色器，只換內容：重建會讓換星球那一刻多編一次著色器
+    const h = this.reserve(count);
+    const A = h.sA.array as Float32Array,
+      B = h.sB.array as Float32Array,
+      C = h.sC.array as Float32Array;
 
     let o = 0;
     const pack = (arr: Float32Array) => {
       for (let i = 0; i < arr.length; i += S) {
-        sA.array[o] = arr[i];
-        sA.array[o + 1] = arr[i + 1];
-        sA.array[o + 2] = arr[i + 2];
-        sA.array[o + 3] = arr[i + 3];
-        sB.array[o] = arr[i + 4];
-        sB.array[o + 1] = arr[i + 5];
-        sB.array[o + 2] = arr[i + 6];
-        sB.array[o + 3] = arr[i + 7];
-        sC.array[o] = arr[i + 8];
-        sC.array[o + 1] = arr[i + 9];
-        sC.array[o + 2] = arr[i + 10];
-        sC.array[o + 3] = arr[i + 11];
+        A[o] = arr[i];
+        A[o + 1] = arr[i + 1];
+        A[o + 2] = arr[i + 2];
+        A[o + 3] = arr[i + 3];
+        B[o] = arr[i + 4];
+        B[o + 1] = arr[i + 5];
+        B[o + 2] = arr[i + 6];
+        B[o + 3] = arr[i + 7];
+        C[o] = arr[i + 8];
+        C[o + 1] = arr[i + 9];
+        C[o + 2] = arr[i + 10];
+        C[o + 3] = arr[i + 11];
         o += 4;
       }
     };
     pack(T.tall.data);
     pack(T.low.data);
     pack(T.cars);
-    sVis.array.fill(1);
+    for (const b of [h.sA, h.sB, h.sC]) {
+      b.clearUpdateRanges();
+      b.addUpdateRange(0, o);
+      b.needsUpdate = true;
+    }
+    for (const n of h.nodes.passes.slice(1)) n.count = count;
 
-    const nodes = createCityCullCompute(sA.attr, sB.attr, sC.attr, sVis.attr, count);
     this.town = T;
-    this.count = count;
-    this.handle = { count, sA: sA.attr, sB: sB.attr, sC: sC.attr, sVis: sVis.attr, nodes, lastTown: T };
+    this.count = h.count = count;
+    this.handle = h;
     return this.handle;
   },
 
@@ -101,12 +126,11 @@ export const gpuCull = {
     n.uShowLow.value = showLow ? 1.0 : 0.0;
     n.uShowCars.value = showCars ? 1.0 : 0.0;
     n.uTime.value = time;
-    gpuCompute.dispatch(n.computeNode);
+    gpuCompute.dispatch(n.passes);
   },
 
   clear() {
     this.town = null;
     this.count = 0;
-    this.handle = null;
   },
 };

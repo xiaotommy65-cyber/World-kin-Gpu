@@ -50,6 +50,8 @@ import { stick } from './touch';
 import { gpu } from './gpu';
 import { benching, late } from './late';
 
+/** 地表圖裡有水的畫法（bake.ts 會寫水域的那幾種）。其餘的星球根本不會讀海浪，就不必每格去算 */
+const WET = new Set([0, 2, 5, 7, 9, 11]);
 const canvasAt: any = {};
 const resOverride = (() => {
   const r = Number(Q.get('res'));
@@ -452,7 +454,7 @@ function frame(now: number) {
     u.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, (0.21 * s.scale.x) / (d * 2 * Math.tan((shakeCam.fov * PI) / 360)), r);
     post.motion(shakeCam, rd, r);
   }
-  gpu.poll();
+  gpu.mark('大氣表');
   if (univ.focus) air.update();
   U.uRing.value = ring.visible ? ringU.uFade.value : 0;
   ship.light();
@@ -460,15 +462,17 @@ function frame(now: number) {
     late.postAAA.load();
     if (aaa.isWebGPU) {
       late.pbr.now?.pbrPack.load();
+      gpu.mark('compute');
       late.gpuFx.now?.gpuFx.update(
         game.t,
         rd,
         !!univ.focus,
-        !!univ.focus && typeOf(univ.focus).surface === 4,
+        !!univ.focus && WET.has(typeOf(univ.focus).surface),
         !!univ.focus && typeOf(univ.focus).surface !== 4 && !ruin.t,
       );
     }
   }
+  gpu.mark('環境光');
   spaceIBL.update();
   gpu.mark('影子');
   ship.shade();

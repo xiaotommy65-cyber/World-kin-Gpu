@@ -5,6 +5,9 @@ import { gpuCompute } from './compute';
 import { world } from './planet';
 import { MAX_BURSTS, createGPUEmbers, type GPUEmberNodes } from '../tsl/combat/gpu-embers';
 
+/** 一顆最久活幾秒（著色器裡是 1.1 + 3.4，多留一點） */
+const LIFE = 4.6;
+
 interface QueuedBurst {
   x: number;
   y: number;
@@ -22,8 +25,11 @@ export const gpuEmbers = {
   ready: false,
   failed: false,
   max: 0,
-  cursor: 0,
-  activeUntil: 0,
+  /** 從第一顆到現在總共生了幾顆；環形池的位置是它除以 max 的餘數 */
+  head: 0,
+  /** 還活著的幾批：從第幾顆開始、模擬時間到幾秒全部燒完 */
+  live: [] as { from: number; until: number }[],
+  clock: 0,
   seed: 1,
   queue: [] as QueuedBurst[],
   mesh: null as THREE.Mesh | null,
@@ -90,36 +96,37 @@ export const gpuEmbers = {
       spread,
     });
     if (this.queue.length > MAX_BURSTS) this.queue.shift();
-    this.activeUntil = performance.now() + 5600;
   },
 
-  /** 每幀派發 GPU 物理更新（靜默 5.6 秒後自動休眠，0.00 ms 待機耗時） */
+  /** 每幀派發 GPU 物理更新。只算、只畫還活著的那一段：一次爆發最多幾千顆，整池有十萬顆。全部燒完就休眠 */
   update(dt: number, solid: boolean) {
     if (!this.ready || !this.nodes || !this.mesh) return;
-    const alive = this.queue.length > 0 || performance.now() < this.activeUntil;
-    this.mesh.visible = alive;
-    if (!alive) return;
-
-    const n = Math.min(this.queue.length, MAX_BURSTS);
-    this.nodes.uBurstCount.value = n;
+    const N = this.nodes,
+      step = Math.max(0.0, Math.min(dt || 0.016, 0.05)),
+      n = Math.min(this.queue.length, MAX_BURSTS);
+    this.clock += step; // 用模擬的秒數記，不看時鐘：卡頓時粒子走得慢，也不會提早消失
+    while (this.live.length && this.live[0].until < this.clock) this.live.shift();
     for (let i = 0; i < n; i++) {
       const b = this.queue.shift()!;
-      const start = this.cursor;
-      let end = start + b.count;
-      if (end > this.max) {
-        this.cursor = 0;
-        end = Math.min(b.count, this.max);
-        this.nodes.uBurstRange[i].set(0, end, b.spread, this.seed++);
-        this.cursor = end % this.max;
-      } else {
-        this.nodes.uBurstRange[i].set(start, end, b.spread, this.seed++);
-        this.cursor = end % this.max;
-      }
-      this.nodes.uBurstPos[i].set(b.x, b.y, b.z, b.size);
-      this.nodes.uBurstCol[i].set(b.r, b.g, b.b, b.speed);
+      this.live.push({ from: this.head, until: this.clock + LIFE });
+      N.uBurstRange[i].set(this.head, this.head + b.count, b.spread, this.seed++);
+      this.head += b.count;
+      N.uBurstPos[i].set(b.x, b.y, b.z, b.size);
+      N.uBurstCol[i].set(b.r, b.g, b.b, b.speed);
     }
-
-    this.nodes.uDt.value = Math.max(0.0, Math.min(dt || 0.016, 0.05));
+    this.mesh.visible = this.live.length > 0;
+    if (!this.live.length) return void (this.head = 0);
+    // 起點落在池子裡的哪一格、連著幾顆。滿了就蓋掉最舊的
+    const from = Math.max(this.live[0].from, this.head - this.max),
+      count = this.head - from;
+    for (let i = 0; i < n; i++) {
+      N.uBurstRange[i].x -= from;
+      N.uBurstRange[i].y -= from;
+    }
+    N.uBurstCount.value = n;
+    N.uFrom.value = from % this.max;
+    N.computeNode.count = (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = count;
+    N.uDt.value = step;
     this.nodes.uSolid.value = solid ? 1.0 : 0.0;
     gpuCompute.dispatch(this.nodes.computeNode);
   },
@@ -127,7 +134,7 @@ export const gpuEmbers = {
   /** 切換星球時快速清除舊火雨顯示 */
   clear() {
     this.queue.length = 0;
-    this.activeUntil = 0;
+    this.live.length = this.head = 0;
     if (this.mesh) this.mesh.visible = false;
   },
 };

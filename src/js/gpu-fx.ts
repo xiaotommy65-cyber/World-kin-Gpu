@@ -1,4 +1,5 @@
 /* ───────────── WebGPU Compute 特效與空間模擬延遲載入入口（WebGL2 零下載） ───────────── */
+import { renderer } from './render';
 import { oceanFFT } from './ocean-fft';
 import { cloud3d } from './cloud3d';
 import { gpuEmbers } from './gpu-embers';
@@ -13,13 +14,27 @@ export const gpuFx = {
   gpuCull,
 
   /** 每幀驅動已啟用之 WebGPU Compute 管線（依 aaaCfg 分級自動節流／休眠） */
-  update(time: number, dt: number, hasPlanet: boolean, isGas: boolean, solid: boolean) {
+  update(time: number, dt: number, hasPlanet: boolean, wet: boolean, solid: boolean) {
     if (hasPlanet) {
       cloud3d.init();
-      oceanFFT.update(time, dt, !isGas);
+      oceanFFT.update(time, dt, wet);
       lavaCompute.update(dt);
     }
     gpuEmbers.update(dt, solid);
+  },
+
+  /** 先把運算的著色器在背景編好：不先編，第一次開火那一格要停下來等 */
+  async warm() {
+    gpuEmbers.init();
+    lavaCompute.init();
+    const L = [
+      gpuEmbers.nodes?.computeNode,
+      lavaCompute.nodes?.passAtoB,
+      lavaCompute.nodes?.passBtoA,
+      ...(gpuCull.handle?.nodes.passes || []),
+    ].filter(Boolean);
+    if (L.length)
+      await (renderer as any).compileComputeAsync(L).catch((e: any) => console.warn('運算著色器編譯失敗', e));
   },
 
   /** ?prof=1 狀態摘要字串（全 ASCII，符合字型內嵌規範） */

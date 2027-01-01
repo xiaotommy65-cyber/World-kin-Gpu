@@ -3,7 +3,7 @@ import * as TSL from 'three/tsl';
 import { aaaU } from '../../js/aaa';
 import { GFX } from '../../js/core';
 import { NL, NW } from '../../js/glsl';
-import { makeNodeMat, modelWorldMatrix, positionLocal, refArr, refTex2D, refTexArray, refU } from '../helpers';
+import { each, makeNodeMat, modelWorldMatrix, positionLocal, refArr, refTex2D, refTexArray, refU } from '../helpers';
 import { sampleSpaceIBL } from '../craft/ibl';
 import { makeGrainLib } from '../lib/grain';
 import { glMat3, h33 } from '../lib/noise';
@@ -249,9 +249,9 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
     // 貫穿孔（QUIET 時整段跳過）
     if (!QUIET) {
       If(ctx.uAny.x.greaterThan(0.5), () => {
-        Loop(8, ({ i }: any) => {
-          If(float(i).greaterThanEqual(ctx.uAny.x).or(earlyHit.greaterThan(0.5)), () => {
-            Break();
+        each(8, ctx.uAny.x, (i: any) => {
+          If(earlyHit.greaterThan(0.5), () => {
+            Continue();
           });
           const o = ctx.uBore.element(i);
           If(o.w.lessThanEqual(0.0).or(p.y.greaterThan(ctx.uHeal)), () => {
@@ -435,11 +435,8 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
       const fz = float(0.0).toVar();
       if (!QUIET) {
         If(ctx.uAny.y.greaterThan(0.5), () => {
-          const fn = vnG(p.mul(13.0)).sub(0.5).mul(0.13).add(n1.sub(0.5).mul(0.035));
-          Loop(6, ({ i }: any) => {
-            If(float(i).greaterThanEqual(ctx.uAny.y), () => {
-              Break();
-            });
+          const fn = vnG(p.mul(13.0)).sub(0.5).mul(0.13).add(n1.sub(0.5).mul(0.035)).toVar();
+          each(6, ctx.uAny.y, (i: any) => {
             const o = ctx.uFz.element(i);
             If(o.w.greaterThan(0.0), () => {
               const x = acos(clamp(dot(p, o.xyz), -1.0, 1.0)).add(fn);
@@ -748,10 +745,7 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
       const gone = float(1.0).toVar();
       if (!QUIET) {
         If(ctx.uAny.z.greaterThan(0.5), () => {
-          Loop(NW, ({ i }: any) => {
-            If(float(i).greaterThanEqual(ctx.uAny.z), () => {
-              Break();
-            });
+          each(NW, ctx.uAny.z, (i: any) => {
             const w = ctx.uWB.element(i);
             If(w.w.lessThanEqual(0.0), () => {
               Continue();
@@ -1158,10 +1152,7 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
           );
         });
         If(ctx.uAny.w.greaterThan(0.5), () => {
-          Loop(NL, ({ i }: any) => {
-            If(float(i).greaterThanEqual(ctx.uAny.w), () => {
-              Break();
-            });
+          each(NL, ctx.uAny.w, (i: any) => {
             const lb = ctx.uLB.element(i);
             If(lb.r.add(lb.b).greaterThan(0.0), () => {
               const la = ctx.uLA.element(i);

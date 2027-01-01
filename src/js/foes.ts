@@ -892,8 +892,11 @@ export const foes = new (class extends Sim.Squad {
     );
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-    g.setAttribute('aM', new THREE.Float32BufferAttribute(M, 1));
-    g.setAttribute('aJ', new THREE.Float32BufferAttribute(J, 1));
+    // aM 與 aJ 共用一條緩衝：WebGPU 一次最多接 8 條，各用一條就是 9 條，敵人會整批畫不出來
+    const MJ = new THREE.InterleavedBuffer(new Float32Array(M.length * 2), 2);
+    M.forEach((m: number, i: number) => MJ.array.set([m, J[i]], i * 2));
+    g.setAttribute('aM', new THREE.InterleavedBufferAttribute(MJ, 1, 0));
+    g.setAttribute('aJ', new THREE.InterleavedBufferAttribute(MJ, 1, 1));
     facet.set(g, FC);
     return g;
   }

@@ -53,6 +53,7 @@ quadScene.add(quad);
 
 // layer：畫進多層貼圖（CubeRenderTarget 或 2D Array RenderTarget）的第幾層
 export const blit = (mat: any, rt: any, layer = 0, _whole = false) => {
+  if (rehearse) return void rehearse.push(cook(mat, rt)); // 排練：只編不畫，見 post.rehearse
   quad.material = mat;
   renderer.setRenderTarget(rt, layer);
   must = true;
@@ -61,6 +62,7 @@ export const blit = (mat: any, rt: any, layer = 0, _whole = false) => {
 };
 // 背景還在編的著色器，這個引擎會直接跳過不畫。烤貼圖只畫一次，跳過就永遠缺一塊，所以當場等它編完
 let must = false;
+let rehearse: Promise<void>[] | null = null;
 renderer.init().then(() => {
   const P = (renderer as any)._pipelines,
     B = (renderer as any).backend,
@@ -728,6 +730,7 @@ export const post = new (class {
   }
 
   render(scene: any, cam: any, rd = 0) {
+    this.graph.mark = this.mark;
     this.mark('場景');
     const cpuStart = this.graph.wantProf ? performance.now() : 0;
     let timingThis = false;
@@ -843,6 +846,7 @@ export const post = new (class {
 
     // 3. 疊繪第一人稱座艙與 46 骨機甲手臂（座艙內裝清深度蓋在主世界上，保持絕對銳利不被空間霧氣汙染）
     if (this.over.k > 0) {
+      this.mark('座艙');
       renderer.setRenderTarget(target);
       this.over.draw();
     }
@@ -863,7 +867,7 @@ export const post = new (class {
     }
     this.graph.tickHUD(aaa.tier, aaa.isWebGPU, late.gpuFx.now?.gpuFx.statusLine() || '');
 
-    this.mark('光暈與調色');
+    this.mark('光暈');
     C.t.value = this.pic.texture;
     const M = this.meter.uniforms;
     M.t.value = this.pic.texture;
@@ -877,6 +881,7 @@ export const post = new (class {
     C.uOut.value = this.big ? 1 : 0;
     this.sceneTexNode.value = this.pic.texture;
     this.glow(this.pic);
+    this.mark('調色');
 
     if (!this.big) {
       renderer.setRenderTarget(null);
@@ -911,6 +916,22 @@ export const post = new (class {
       U.px.value.set(1 / s.width, 1 / s.height);
       blit(this.up, this.mips[i - 1]);
     }
+  }
+
+  /** 主場景真正畫進哪一張。編著色器時要對著它：格式或抗鋸齒倍數不同，編好的接不上，等於白編一次 */
+  get stage(): RT {
+    return aaa.on ? this.rtD : this.rt;
+  }
+  /** 先把後製每一道的著色器編好。有幾道要貼近地表才會第一次用到，不先編，俯衝那一刻會頓一下 */
+  rehearse() {
+    const jobs: Promise<void>[] = (rehearse = []);
+    try {
+      const near = { ...this.passCtx, near: 1 };
+      for (const p of this.graph.all) if (p.enabled(near)) p.run(near);
+    } finally {
+      rehearse = null;
+    }
+    return Promise.allSettled(jobs);
   }
 
   endGpuTimer(timingThis: boolean) {

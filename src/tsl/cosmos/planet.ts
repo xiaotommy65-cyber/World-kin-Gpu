@@ -195,7 +195,7 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
       If(uPit.greaterThan(0.0).and(p.y.lessThan(ctx.uHeal)).and(s.greaterThan(0.12)), () => {
         const d = dentF(vUv).toVar();
         If(d.g.greaterThan(0.012), () => {
-          const k = vec2(float(0.15915494).div(s), 0.31830989);
+          const k = vec2(float(0.15915494).div(s), 0.31830989).toVar();
           const v = normalize(vP.sub(ctx.uCam));
           const vz = min(dot(v, p), -0.06);
           const z = d.g.mul(-0.05).toVar();
@@ -331,7 +331,7 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
       const dLayer = float(0.22);
       Loop(4, () => {
         const hSample = ctx.tA.sample(curUv).level(0.0).a;
-        const above = step(hSample, layerH);
+        const above = step(hSample, layerH).toVar();
         curUv.subAssign(tangStep.mul(0.25).mul(above));
         layerH.subAssign(dLayer.mul(above));
       });
@@ -339,7 +339,7 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
       const landW = float(1.0).sub(ctx.tB.sample(uvBase).level(0.0).g);
       uvBase.assign(mix(uvBase, curUv, landW.mul(pomFade)));
     });
-    const du = uvBase.add(vec2(n1, n2).sub(0.5).mul(vec2(float(0.0021).div(s), 0.0042)));
+    const du = uvBase.add(vec2(n1, n2).sub(0.5).mul(vec2(float(0.0021).div(s), 0.0042))).toVar();
     If(gas.greaterThan(0.5), () => {
       const q = p.mul(vec3(5.0, 16.0, 5.0));
       uvBase.x.addAssign(

@@ -251,11 +251,11 @@ export function createCockpitMat(U: Record<string, any>, opts: { pike?: boolean 
           ),
         );
 
-        const d = max(dot(n, uSunV), 0.0);
+        const d = max(dot(n, uSunV), 0.0).toVar();
         const nv = max(dot(n, V), 0.02);
-        const sh = smoothstep(-0.25, 0.35, uSunV.z.negate().add(0.25)).mul(0.55).add(smoothstep(0.0, 0.6, n.y).mul(0.45));
+        const sh = smoothstep(-0.25, 0.35, uSunV.z.negate().add(0.25)).mul(0.55).add(smoothstep(0.0, 0.6, n.y).mul(0.45)).toVar();
         const f1 = float(1.0).sub(nv);
-        const f5 = f1.mul(f1).mul(f1).mul(f1).mul(f1);
+        const f5 = f1.mul(f1).mul(f1).mul(f1).mul(f1).toVar();
 
         const useIBL = uAAA.mul(uIBL);
         const aoCockpit = pow(max(ao, 0.01), mix(1.0, 1.65, uAAA));

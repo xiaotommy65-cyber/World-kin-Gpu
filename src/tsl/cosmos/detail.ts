@@ -71,7 +71,7 @@ const roof: any = /*@__PURE__*/ Fn(([u, n, s, w]: any) => {
   const h = h3_2(mod(i, n).add(s)).toVar();
   If(h.z.greaterThan(0.5), () => {
     const c = float(0.35).add(float(0.3).mul(h.x));
-    const k = step(c, f.x);
+    const k = step(c, f.x).toVar();
     f.x.assign(TSL.select(k.greaterThan(0.5), f.x.sub(c).div(float(1.0).sub(c)), f.x.div(c)));
     h.assign(h3_2(mod(i, n).add(s).add(float(7.0).mul(float(1.0).add(k)))));
   });

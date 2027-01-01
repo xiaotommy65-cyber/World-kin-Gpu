@@ -154,11 +154,12 @@ export function bindPlanetU(U: Record<string, any>) {
   const sunT: any = Fn(([R, c]: any) => exp(airB().negate().mul(tAir.sample(airUV(R, c)).level(0.0).a).mul(AIR_SX)));
 
   const skySample: any = Fn(([q]: any) => {
+    // 後面會原地改寫 v：先把要用舊 v 算的值存成變數，TSL 才不會拖到改寫之後才算
     const v = q.sub(uCam).toVar();
-    const c = dot(uCam, uCam);
-    const l = float(1.0).div(length(v));
-    const rr = length(cross(uCam, q)).mul(l);
-    const b = dot(uCam, v).mul(l);
+    const c = dot(uCam, uCam).toVar();
+    const l = float(1.0).div(length(v)).toVar();
+    const rr = length(cross(uCam, q)).mul(l).toVar();
+    const b = dot(uCam, v).mul(l).toVar();
     v.mulAssign(l);
     const uCoord = float(0.0).toVar();
     If(rr.lessThan(AIR_RG).and(b.lessThan(0.0)), () => {

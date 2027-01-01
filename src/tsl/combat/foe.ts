@@ -146,7 +146,7 @@ export function createFoeMat(U: Record<string, any>, opts: FoeMatOpts = {}) {
       If(uBk.greaterThan(0.0), () => {
         const frontHalf = j.equal(int(0)).or(j.equal(int(2))).or(j.equal(int(6)).and(p.z.lessThan(split)));
         const f = select(frontHalf, float(-1.0), float(1.0));
-        const b = rxMat(f.mul(uBk).mul(-0.55)).mul(ryMat(f.mul(uBk).mul(0.2)));
+        const b = rxMat(f.mul(uBk).mul(-0.55)).mul(ryMat(f.mul(uBk).mul(0.2))).toVar();
         const c = vec3(0.0, -0.18, split);
         p.assign(b.mul(p.sub(c)).add(c).add(vec3(0.0, uBk.mul(uBk).mul(-0.22), f.mul(uBk).mul(0.34))));
         r.assign(b.mul(r));

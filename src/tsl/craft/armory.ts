@@ -336,8 +336,8 @@ export function createArmorySolidMat(U: Record<string, any>) {
     const N = normalize(vN).toVar();
     const V = normalize(vP.negate());
     const T0 = vT.sub(N.mul(dot(vT, N)));
-    const T = T0.div(max(length(T0), 1e-4));
-    const B = cross(N, T);
+    const T = T0.div(max(length(T0), 1e-4)).toVar();
+    const B = cross(N, T).toVar();
 
     const al = vC.rgb.toVar();
     const em = vec3(0.0).toVar();
@@ -361,10 +361,10 @@ export function createArmorySolidMat(U: Record<string, any>) {
 
     const a1 = gd(vG.add(Ng.mul(uH.mul(2.2)))).g.mul(0.5);
     const a2 = gd(vG.add(Ng.mul(uH.mul(5.0)))).g.mul(0.5);
-    const ao = exp(max(a1.sub(0.1), 0.0).mul(-4.2).sub(max(a2.sub(0.03), 0.0).mul(4.2)));
+    const ao = exp(max(a1.sub(0.1), 0.0).mul(-4.2).sub(max(a2.sub(0.03), 0.0).mul(4.2))).toVar();
 
     const tr = float(0.0).toVar();
-    const s0 = vG.add(Ng.mul(uH.mul(1.9)));
+    const s0 = vG.add(Ng.mul(uH.mul(1.9))).toVar();
     const lim10 = int(10).add(int(uOne).sub(int(1))).toVar();
     Loop({ start: int(0), end: lim10, type: 'int', name: 'i' }, ({ i }: any) => {
       tr.addAssign(gd(s0.add(Lg.mul(uH.mul(float(0.8).add(float(i).mul(1.45)))))).r);

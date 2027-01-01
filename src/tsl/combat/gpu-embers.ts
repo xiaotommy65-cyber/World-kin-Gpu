@@ -133,7 +133,7 @@ export function createGPUEmbers(posAttr: any, velAttr: any, colAttr: any, maxCou
       // 地表接觸彈跳與切向火星四濺
       const rNew = sqrt(max(dot(pos, pos), float(1e-4)));
       If(uSolid.greaterThan(0.5).and(rNew.lessThan(float(1.003))), () => {
-        const nrm = pos.div(rNew);
+        const nrm = pos.div(rNew).toVar();
         pos.assign(nrm.mul(float(1.0035)));
         const vnDot = dot(vel, nrm);
         If(vnDot.lessThan(0.0), () => {

@@ -218,7 +218,7 @@ export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Reco
       const N = vec2(T.y.negate(), T.x);
       const d = uv.sub(uCut.xy).mul(A);
       const y = dot(d, N);
-      const x = dot(d, T);
+      const x = dot(d, T).toVar();
       const sg = select(y.lessThan(0.0), float(-1.0), float(1.0));
       const z = abs(y);
       const mv = T.mul(sg).mul(uCut.w).mul(float(0.35).add(exp(z.mul(-3.0)).mul(0.65))).toVar();
@@ -278,11 +278,11 @@ export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Reco
     for (let i = 0; i < 3; i++) {
       const L = uLens.element(i);
       If(L.w.greaterThan(0.0), () => {
-        const d = uv.sub(L.xy).mul(A);
-        const rLen = length(d);
-        const r = rLen.div(L.z);
+        const d = uv.sub(L.xy).mul(A).toVar();
+        const rLen = length(d).toVar();
+        const r = rLen.div(L.z).toVar();
         core.mulAssign(mix(1.0, smoothstep(0.7, 1.5, r), L.w));
-        const k = smoothstep(0.9, 1.7, r).mul(exp(r.mul(-0.42))).mul(L.w);
+        const k = smoothstep(0.9, 1.7, r).mul(exp(r.mul(-0.42))).mul(L.w).toVar();
         const a = k.mul(1.1);
         const q = d.mul(float(1.0).sub(k.mul(0.85)));
         const ca = cos(a);
@@ -306,14 +306,14 @@ export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Reco
 
     // 衝擊捏縮（B3 AAA 升級：雙環超音速折射震波與稜鏡邊緣色散）
     If(uPinch.w.notEqual(0.0), () => {
-      const d = uv.sub(uPinch.xy).mul(A);
-      const rLen = length(d);
-      const r = rLen.div(uPinch.z);
+      const d = uv.sub(uPinch.xy).mul(A).toVar();
+      const rLen = length(d).toVar();
+      const r = rLen.div(uPinch.z).toVar();
       const baseWave = exp(r.mul(r).negate());
       uv.addAssign(d.div(A).mul(uPinch.w).mul(baseWave));
       If(uAAA.greaterThan(0.5), () => {
-        const ringCrest = exp(pow(r.sub(1.05).mul(4.5), 2.0).negate());
-        const dirN = d.div(max(rLen, 1e-4));
+        const ringCrest = exp(pow(r.sub(1.05).mul(4.5), 2.0).negate()).toVar();
+        const dirN = d.div(max(rLen, 1e-4)).toVar();
         uv.addAssign(dirN.div(A).mul(uPinch.w).mul(ringCrest).mul(0.014));
         lensCA.addAssign(dirN.div(A).mul(abs(uPinch.w)).mul(ringCrest).mul(0.0035));
         lensGlow.addAssign(vec3(0.42, 0.78, 1.15).mul(ringCrest).mul(min(abs(uPinch.w).mul(1.8), 0.35)));
@@ -489,7 +489,7 @@ export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Reco
       // 細緻電影微粒（暗部與中灰處微幅有機顆粒，消除漸層色帶）
       const grain = fract(sin(dot(screenCoordinate.xy.add(uTime.mul(13.7)), vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5);
       const grainMask = float(1.0).sub(smoothstep(0.45, 0.95, lg)).mul(0.011);
-      const cPreLut = clamp(cVib.add(grain.mul(grainMask)), vec3(0.0), vec3(1.0));
+      const cPreLut = clamp(cVib.add(grain.mul(grainMask)), vec3(0.0), vec3(1.0)).toVar();
       // Phase 2E #1：32³ Kodak/Interstellar 電影 3D LUT 色彩映射（純黑保留、冷暗暖亮柔和高光肩部）
       If(uLutOn.greaterThan(0.5), () => {
         const uvw = vec3(float(0.5 / 32.0)).add(cPreLut.mul(float(31.0 / 32.0)));

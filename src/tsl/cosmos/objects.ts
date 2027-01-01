@@ -1160,7 +1160,7 @@ export function createExodusMat(U: Record<string, any>) {
         const r = length(p);
         const big = float(0.75).add(float(1.5).mul(aK.z).mul(aK.z).mul(aK.z));
         const projY = cameraProjectionMatrix.element(1).y;
-        const px = float(2.0).mul(v.z.negate()).div(projY.mul(uRes.y));
+        const px = float(2.0).mul(v.z.negate()).div(projY.mul(uRes.y)).toVar();
         const day = dot(p.div(max(r, 1e-5)), uSun);
         const lit = smoothstep(-0.1, 0.06, day.add(sqrt(max(float(1.0).sub(float(1.0).div(r.mul(r))), 0.0))));
         vH.assign(r.sub(1.0));

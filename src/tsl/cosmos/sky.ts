@@ -767,14 +767,14 @@ export function createExoMat(kind: 'hole' | 'pulsar' | 'dwarf' | 'magnetar', U: 
     frag = Fn(() => {
       const v = normalize(vR);
       const p = uO.toVar();
-      const b = dot(p, v);
+      const b = dot(p, v).toVar();
       const q0 = b.mul(b).sub(dot(p, p)).add(FAR * FAR);
       If(q0.lessThan(0.0), () => {
         Discard();
       });
-      const sq = sqrt(max(q0, 0.0));
+      const sq = sqrt(max(q0, 0.0)).toVar();
       const en = b.negate().sub(sq);
-      const ins = en.lessThanEqual(0.0);
+      const ins = en.lessThanEqual(0.0).toVar();
       If(ins.not(), () => {
         p.addAssign(v.mul(en));
       }).ElseIf(b.negate().add(sq).lessThan(0.0), () => {
@@ -802,7 +802,7 @@ export function createExoMat(kind: 'hole' | 'pulsar' | 'dwarf' | 'magnetar', U: 
       });
 
       const T0 = atan(sqrt(max(float(1.0).div(B.mul(B)).sub(1.0 / (FAR * FAR)).add(1.0 / (FAR * FAR * FAR)), 0.0)), float(1.0 / FAR));
-      const E = mix(a0, a1, k.sub(float(i0))).add(select(fall, float(0.0), T0.mul(2.0)));
+      const E = mix(a0, a1, k.sub(float(i0))).add(select(fall, float(0.0), T0.mul(2.0))).toVar();
       const f0 = float(0.0).toVar();
       const dir = float(1.0).toVar();
       const end = E.toVar();
@@ -817,7 +817,7 @@ export function createExoMat(kind: 'hole' | 'pulsar' | 'dwarf' | 'magnetar', U: 
         const hi = float(1.0).toVar();
         const back = fall.and(t.lessThan(0.0));
         Loop(8, () => {
-          const m = lo.add(hi).mul(0.5);
+          const m = lo.add(hi).mul(0.5).toVar();
           const av = at(s, m);
           If(select(fall, av.x.lessThan(u), av.y.greaterThan(t)), () => {
             lo.assign(m);
@@ -1231,7 +1231,7 @@ export function createCoilsMat(U: Record<string, any>) {
         .div(uUn)
         .mul(length(c.sub(cameraPosition)))
         .div(max(length(P.sub(uEye).div(uUn)), 1e-4));
-      const w = max(r0, C.z.negate().mul(uPxv).mul(1.6));
+      const w = max(r0, C.z.negate().mul(uPxv).mul(1.6)).toVar();
       C.xy.addAssign(vec2(t.y.negate(), t.x).mul(uUv.y.mul(2.0).sub(1.0)).mul(w).mul(2.6));
       const layerK = select(aL.w.lessThan(0.5), float(1.0), select(aL.w.lessThan(1.5), float(0.62), float(0.34)));
       vK.assign(

@@ -133,7 +133,7 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
     if (VOL) {
       If(ctx.uVol.greaterThan(0.0), () => {
         const du0 = vUv.sub(ctx.uvAt(p));
-        const dr = vec2(du0.x.sub(floor(du0.x.add(0.5))), du0.y);
+        const dr = vec2(du0.x.sub(floor(du0.x.add(0.5))), du0.y).toVar();
         const du = vec2(dr.x.add(ctx.uCloudRot), dr.y);
 
         const deepVol = (qIn: any) => {

@@ -88,9 +88,9 @@ export function createParticleMat(U: Record<string, any>) {
         select(k.lessThan(2.5), float(0.5).add(t.mul(2.3)), select(k.lessThan(3.5), float(1.0).sub(t.mul(0.25)), float(1.0))),
       ),
     );
-    const D = max(m.z.negate(), 1e-4);
+    const D = max(m.z.negate(), 1e-4).toVar();
     const zCap = select(k.lessThan(0.5).or(k.greaterThan(3.5)), float(0.012), select(k.lessThan(2.5), float(0.16), float(0.5)));
-    const z = min(aB.w.mul(zScale), D.mul(zCap));
+    const z = min(aB.w.mul(zScale), D.mul(zCap)).toVar();
     const d0 = v.xy;
     const s = length(d0);
     const d = select(s.greaterThan(1e-4), d0.div(s), vec2(1.0, 0.0));
@@ -139,7 +139,7 @@ export function createParticleMat(U: Record<string, any>) {
     });
 
     const c = vC.rgb.toVar();
-    const cold = c.b.greaterThan(c.r.mul(2.0)).and(c.g.greaterThan(c.r.mul(1.2)));
+    const cold = c.b.greaterThan(c.r.mul(2.0)).and(c.g.greaterThan(c.r.mul(1.2))).toVar();
     const out = vec4(0.0).toVar();
 
     If(k.lessThan(0.5).or(k.greaterThan(4.5)).and(c.b.greaterThan(c.r.mul(1.2))), () => {

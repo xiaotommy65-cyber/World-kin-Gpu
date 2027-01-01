@@ -154,14 +154,14 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
     const u = vec2(uIn.x.add(h31(vec3(floor(uIn.y), k, 3.0)).mul(0.5)), uIn.y);
     const i = floor(u).toVar();
     const f = fract(u).toVar();
-    const h = h33(vec3(i.x, i.y, k).add(uSeed));
-    const c = float(0.3).add(h.x.mul(0.4));
+    const h = h33(vec3(i.x, i.y, k).add(uSeed)).toVar();
+    const c = float(0.3).add(h.x.mul(0.4)).toVar();
     If(h.y.greaterThan(0.6), () => {
-      const s = step(c, f.x);
+      const s = step(c, f.x).toVar();
       i.x.addAssign(s.mul(0.5));
       f.x.assign(select(s.greaterThan(0.5), f.x.sub(c).div(float(1.0).sub(c)), f.x.div(c)));
     }).ElseIf(h.y.lessThan(0.35), () => {
-      const s = step(c, f.y);
+      const s = step(c, f.y).toVar();
       i.y.addAssign(s.mul(0.5));
       f.y.assign(select(s.greaterThan(0.5), f.y.sub(c).div(float(1.0).sub(c)), f.y.div(c)));
     });

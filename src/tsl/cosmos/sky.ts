@@ -7,7 +7,7 @@ import * as Sim from '../../sim/index';
 import { makeNodeMat, makePassMat, passUV, refArr, refTex2D, refTexArray, refTexCube, refU } from '../helpers';
 import { makeHeavenLib } from '../lib/heaven';
 import { makeNebulaLib } from '../lib/nebula';
-import { fbm, h31, h33, rdg, vn } from '../lib/noise';
+import { fbm, glMat3, h31, h33, rdg, vn } from '../lib/noise';
 import { hot } from '../lib/ramp';
 
 const {
@@ -227,7 +227,7 @@ export function createSkyDetailMat(U: Record<string, any>) {
     return o;
   });
 
-  const R = mat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6);
+  const R = glMat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6);
 
   const frag = Fn(() => {
     const q = passUV().mul(2.0).sub(1.0);

@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { makeNodeMat, refArr, refTex2D, refU } from '../helpers';
-import { vn } from '../lib/noise';
+import { glMat3, vn } from '../lib/noise';
 import { ggxDirAlbedo, worldEnv, worldGain } from '../lib/worldlight';
 import { edgeD, edgeL, edgeN, edgeW, eyeLight, glint, makeMetalLib, specA } from '../lib/metal';
 
@@ -134,7 +134,7 @@ export function createFoeMat(U: Record<string, any>, opts: FoeMatOpts = {}) {
       const qx = select(j.equal(int(6)), uChg, select(j.equal(int(2)), uTc.x, select(j.equal(int(3)), uTc.y, float(0.0))));
       vQ.assign(vec3(qx, 0.0, uPd.element(j)));
       const p = positionLocal.toVar();
-      const r = mat3(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0).toVar();
+      const r = glMat3(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0).toVar();
       const t0 = vec3(turrets[0][0], turrets[0][1], turrets[0][2]);
       const t1 = vec3(turrets[1][0], turrets[1][1], turrets[1][2]);
       If(j.equal(int(2)).or(j.equal(int(3))), () => {

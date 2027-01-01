@@ -14,6 +14,8 @@ ok(files.every(f => /^(src\/(sim|data)\/|<stdin>)/.test(f)), '純邏輯沒有引
 { // 著色器宣告了卻沒讀的輸入：每次畫都要白送一次。全數遷至 src/tsl/ 後若無舊 GLSL 檔則直接通過
   const at = path.join(ROOT, 'src/shaders'), F = fs.existsSync(at) ? fs.readdirSync(at).map(f => [f, fs.readFileSync(path.join(at, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')]) : [], names = s => s.match(/\w+/g), lib = new Set(names(fs.readFileSync(path.join(ROOT, 'src/js/glsl.ts'), 'utf8') + F.filter(([f]) => f.endsWith('.glsl')).map(x => x[1]).join(' ')));
   const idle = F.filter(([f]) => !f.endsWith('.glsl')).flatMap(([f, s]) => [...s.matchAll(/\b(?:uniform|varying|attribute) \w+ ([^;]+);/g)].flatMap(m => m[1].split(',').map(v => v.replace(/\[.*/, '').trim())).filter(v => names(s).filter(w => w === v).length < 2 && !(s.includes('${') && lib.has(v))).map(v => `${f} 的 ${v}`)); ok(!idle.length, '著色器沒有宣告了卻沒讀的輸入', idle.join('、')); }
+{ // TSL 的 mat3(九個數字) 是一列一列讀，和 GLSL 相反，照抄過來會整個轉置；常數矩陣一律用 glMat3
+  const bad = fs.readdirSync(path.join(ROOT, 'src/tsl'), { recursive: true }).filter(f => f.endsWith('.ts')).filter(f => /\bmat[234]\([-+*\d.,\s]+\)/.test(fs.readFileSync(path.join(ROOT, 'src/tsl', f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '').replace(/glMat3\(/g, '('))); ok(!bad.length, '常數矩陣都走 glMat3', bad.join('、')); }
 ok(Sim.checkData(Sim.PLANETS, Sim.EVENTS).length === 0, '星球與事件資料沒有寫錯', Sim.checkData(Sim.PLANETS, Sim.EVENTS).join('、'));
 
 const starsNear = S => { const L = []; for (let l = 0; l < 8; l++) for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) for (let k = -1; k <= 1; k++) { const c = S.LV[l].S, H = S.HOME; S.cellStars(l, Math.floor(H.x / c) + i, S.LV[l].flat ? 0 : Math.floor(H.y / c) + k, Math.floor(H.z / c) + j, L); if (S.LV[l].flat) break; } return L; };

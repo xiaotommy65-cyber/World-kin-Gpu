@@ -3,6 +3,7 @@ import * as TSL from 'three/tsl';
 import { aaaU } from '../../js/aaa';
 import { GFX } from '../../js/core';
 import { makePassMat, passUV, refArr, refTex2D, refTex3D, refU } from '../helpers';
+import { glMat3 } from '../lib/noise';
 
 const {
   Fn,
@@ -13,7 +14,6 @@ const {
   vec2,
   vec3,
   vec4,
-  mat3,
   floor,
   fract,
   abs,
@@ -57,8 +57,8 @@ const AGX_Y = GFX.real ? 1.62 : 1.5;
 const AGX_Z = GFX.real ? 1.22 : 1.35;
 const AGX_W = 0.1;
 
-const AGX_IN = mat3(0.842479, 0.0423282, 0.0423757, 0.0784336, 0.8784686, 0.0784336, 0.0792237, 0.0791661, 0.879143);
-const AGX_OUT = mat3(1.196879, -0.0528969, -0.0529716, -0.0980209, 1.151903, -0.0980435, -0.0990297, -0.0989612, 1.151074);
+const AGX_IN = glMat3(0.842479, 0.0423282, 0.0423757, 0.0784336, 0.8784686, 0.0784336, 0.0792237, 0.0791661, 0.879143);
+const AGX_OUT = glMat3(1.196879, -0.0528969, -0.0529716, -0.0980209, 1.151903, -0.0980435, -0.0990297, -0.0989612, 1.151074);
 
 export const agxToneMap: any = /*@__PURE__*/ Fn(([cIn]: any) => {
   const redShift = max(cIn.r.sub(max(cIn.g, cIn.b)), 0.0).mul(smoothstep(0.2, 1.6, cIn.r)).mul(AGX_W);

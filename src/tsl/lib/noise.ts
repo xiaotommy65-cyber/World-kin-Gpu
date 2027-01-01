@@ -4,6 +4,10 @@ import * as TSL from 'three/tsl';
 
 const { Fn, float, int, vec3, floor, fract, dot, mix, abs, Loop, If, sub, mul, uniform } = TSL as any;
 
+/** 常數矩陣，數字照 GLSL 的寫法一欄一欄填。不要直接用 TSL 的 mat3(九個數字)：它會照一列一列讀，結果整個轉置，畫面偏粉紅、雲和燈光的位置也全變 */
+export const glMat3 = (...n: number[]): any =>
+  TSL.mat3(vec3(n[0], n[1], n[2]), vec3(n[3], n[4], n[5]), vec3(n[6], n[7], n[8]));
+
 /** 防 ANGLE D3D11 / FXC 在 HLSL 內聯後把雜訊迴圈展開的動態 1（執行期 int(uOne) - 1 恆為 0） */
 const uOne: any = uniform(1.0, 'float');
 
@@ -97,7 +101,7 @@ export const rdg: any = /*@__PURE__*/ Fn(([pIn, o]: any) => {
 
 /** 旋轉八度雜訊（bake.frag 雲與城市用，不影響地形） */
 export const fbr: any = /*@__PURE__*/ Fn(([pIn, o]: any) => {
-  const R = TSL.mat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6);
+  const R = glMat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6);
   const p = pIn.toVar();
   const a = float(0.5).toVar();
   const s = float(0.0).toVar();

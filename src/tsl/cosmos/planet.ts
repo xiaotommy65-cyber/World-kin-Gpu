@@ -6,7 +6,7 @@ import { NL, NW } from '../../js/glsl';
 import { makeNodeMat, refArr, refTex2D, refTexArray, refU } from '../helpers';
 import { sampleSpaceIBL } from '../craft/ibl';
 import { makeGrainLib } from '../lib/grain';
-import { h33 } from '../lib/noise';
+import { glMat3, h33 } from '../lib/noise';
 import { film, hot } from '../lib/ramp';
 import { AIR_H, bindPlanetU } from './air';
 
@@ -54,9 +54,9 @@ const {
   varying,
 } = TSL as any;
 
-const R2 = mat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6);
-const R3 = mat3(0.6, 0.0, 0.8, 0.64, 0.6, -0.48, -0.48, 0.8, 0.36);
-const R23 = mat3(
+const R2 = glMat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6);
+const R3 = glMat3(0.6, 0.0, 0.8, 0.64, 0.6, -0.48, -0.48, 0.8, 0.36);
+const R23 = glMat3(
   0.36 * 0.6 + -0.8 * 0.64 + 0.48 * -0.48,
   0.48 * 0.6 + 0.6 * 0.64 + 0.64 * -0.48,
   -0.8 * 0.6 + 0.0 * 0.64 + 0.6 * -0.48,

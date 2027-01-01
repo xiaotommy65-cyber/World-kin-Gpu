@@ -5,16 +5,20 @@
    手離開畫面、抽動、切走、開選單：一律當作放開，不留下自己一直開火的輸入。 */
 import { EnvelopeCalibrator, type HandObservation } from '../assist/hands';
 import { VoiceCommandRouter, normalizeVoiceText } from '../assist/voiceCommandRouter';
-import { ARMS, FEATURES, LINES, NAME, ORDERS, type Feature } from '../data/assist';
-import { answer, early, sounds, verdict, type Guess } from '../sim/heard';
+import { AIMS, ARMS, FEATURES, LINES, NAME, ORDERS, type Feature } from '../data/assist';
+import { answer, early, sounds, verdict, plan, type Guess, type Plan } from '../sim/heard';
 import { called, Dwell, edge, Pointer, spoken, Utterance } from '../sim/assist';
+import { copilot } from './assist-aim';
 import { cam, type CamState } from './assist-cam';
 import { DO, nudge } from './assist-do';
 import { ear, puff, type EarState, type Where } from './assist-ear';
 import { lang, on, put, val } from './assist-opt';
 import { revert, adjust, HAND, hold, mine, now } from './assist-set';
 import { kin, wake } from './assist-say';
+import { blade } from './blade';
 import { bus } from './bus';
+import { foes } from './foes';
+import { fort } from './fort';
 import { $, TUNE } from './core';
 import { sfx } from './sound';
 import { hud } from './hud';
@@ -22,12 +26,13 @@ import { hitAt, input, mid, press } from './input';
 import { pace } from './loop';
 import { late } from './late';
 import { map } from './map';
+import { soon } from './moves';
 import { store } from './store';
 import { game } from './state';
 import { stick } from './touch';
 import { flip, ui } from './ui';
 import { flight } from './flight';
-import { rig } from './universe';
+import { rig, univ } from './universe';
 import { charger, unwind, WEAPONS } from './weapons';
 
 type Why = 'dwell' | 'sign' | 'voice' | 'once';
@@ -74,6 +79,7 @@ const box = el(
   q = (s: string) => box.querySelector(s) as HTMLElement;
 
 export const assist = {
+  copilot,
   ptr: new Pointer(),
   dwell: new Dwell(),
   router: new VoiceCommandRouter([], { localAcceptThreshold: 0.78, interimAcceptThreshold: 0.95 }),
@@ -242,7 +248,14 @@ export const assist = {
     (this.cal = new EnvelopeCalibrator()).start(performance.now() / 1000 + 1.2, 4);
     return true;
   },
-  can: () => game.mode === 'play' && !!game.time && !ui.on && !ui.title && !map.on && !late.drone.now?.drone.on,
+  /** 現在能不能開火。太空中（沒有靠著星球）也可以 */
+  can: () =>
+    (game.mode === 'play' || rig.mode === 'flight') &&
+    !!game.time &&
+    !ui.on &&
+    !ui.title &&
+    !map.on &&
+    !late.drone.now?.drone.on,
   grip(why: Why) {
     if (fire.why && why === 'dwell') return;
     fire.why = why;
@@ -427,12 +440,14 @@ export const assist = {
   },
   /** 推到邊緣：遊戲裡轉視角，選單裡捲動。停在按鈕上時不轉 */
   steer(rd: number) {
+    const pilot = menuish() ? null : copilot.step(rd);
     let x = 0,
       y = 0;
     if (this.turn.t > 0) {
       this.turn.t -= rd;
       ({ x, y } = this.turn);
-    } else if (this.seen && on('edge') && !this.ptr.at.held && !(this.on instanceof Element && !ui.on)) {
+    } else if (pilot) ({ x, y } = pilot);
+    else if (this.seen && on('edge') && !this.ptr.at.held && !(this.on instanceof Element && !ui.on)) {
       x = edge(this.ptr.at.x);
       y = edge(this.ptr.at.y);
     }
@@ -510,6 +525,11 @@ export const assist = {
       ...ear.log.slice(-160),
     ].join('\n'),
   nameOf(g: Guess) {
+    if (g.plan) {
+      const p = g.plan,
+        w = p.gun?.startsWith('#') ? WEAPONS[this.six()[+p.gun[1] - 1]]?.name : p.gun && ARMS[p.gun].zh[0];
+      return [w, p.aim && '瞄' + AIMS[p.aim].zh[0], p.slash ? '斬擊' : p.go ? '開火' : ''].filter(Boolean).join('、');
+    }
     const o = ORDERS[g.id] || ARMS[g.id.slice(4)],
       l = lang('say');
     return (l === 'zh' && (o as { q?: string }).q) || (l === 'zh' && g.go ? '發射' : '') + o[l][0];
@@ -631,12 +651,36 @@ export const assist = {
     if (t - (this.did[g.id] ?? -1e9) < 750) return; // 同一句被送來兩次
     this.did[g.id] = t;
     q('#aidh').textContent = '';
+    if (g.plan) return this.combo(g.plan);
     if (!g.id.startsWith('arm-')) return kin.say(DO[g.id]());
     const i = WEAPONS.findIndex(w => w.id === g.id.slice(4));
     if (i < 0) return;
     this.prior = { gun: game.weapon, t };
     kin.say(this.arm(i));
     if (g.go && this.can()) this.grip('once');
+  },
+  /** 一句話好幾件事：先換武器，再瞄，最後才打 */
+  combo(p: Plan) {
+    if (ui.title) return kin.say('cant');
+    if (ui.on) ui.close();
+    if (map.on) map.open(false);
+    if (game.mode !== 'play' && rig.mode !== 'flight' && p.aim) return kin.say('gone');
+    if (!game.time) hud.time(hud.lastT || 1);
+    const i = p.gun?.startsWith('#') ? this.six()[+p.gun[1] - 1] : WEAPONS.findIndex(w => w.id === p.gun);
+    if (i !== undefined && i >= 0) {
+      this.prior = { gun: game.weapon, t: performance.now() };
+      this.arm(i);
+    }
+    if (!p.aim) {
+      kin.say(i !== undefined && i >= 0 ? WEAPONS[i].id : 'fire');
+      if (p.go && this.can()) this.grip('once');
+      return;
+    }
+    if (!this.can()) return kin.say('away');
+    this.loose();
+    const r = copilot.aim(p.aim, p.go);
+    kin.say(r);
+    if (p.slash && copilot.on) soon.put(() => blade.go(), 2);
   },
   /** 剛才用說的換掉的是哪一把 */
   prior: null as { gun: number; t: number } | null,
@@ -681,6 +725,9 @@ export const assist = {
       if (revert) return (kin.tell(revert()), true);
       if (this.back()) return (kin.say('back'), true);
     }
+    // 一口氣說好幾件事：「冰凍，然後閃避」。中間有目標的整句一起看（「瞄主砲然後開火」）
+    const L = final && !this.show && !plan(s)?.p.aim ? s.split(/然後|接著|再來|[，。,]/).filter(Boolean) : [];
+    if (L.length > 1 && L.every(x => verdict(x)?.how === 'do')) return (L.forEach(x => this.obey(x, true)), true);
     // 「三號」隨時是第三把；清單開著時只說「三」也行。選單開著時，數字是選單上的項目
     const num = final && !ui.on && !map.on && (/號/.test(s) || performance.now() < this.open6) ? spoken(s) : 0;
     if (num && num < 7 && !this.show && this.can() && this.pick(num - 1)) return true;
@@ -792,13 +839,36 @@ export const assist = {
       ([, x, y], i) => `<i style="left:${x.toFixed(0)}px;top:${y.toFixed(0)}px">${i + 1}</i>`,
     ).join('');
   },
+  /** 「可以說什麼」：只列現在真的做得到的 */
   help() {
-    const l = lang('say'),
-      skip = ['marks', 'clean', 'sleep', 'talk', 'quiet', 'codex', 'slow', 'gunPrev'];
-    q('#aidh').textContent = '';
-    for (const [id, o] of Object.entries(ORDERS)) if (!skip.includes(id)) q('#aidh').append(el('span', '', o[l][0]));
-    q('#aidh').append(el('span', '', l === 'zh' ? '也可以直接說武器的名字' : 'or any weapon name'));
-    setTimeout(() => (q('#aidh').textContent = ''), 12000);
+    const zh = lang('say') === 'zh',
+      o = (...L: string[]) => L.map(id => ORDERS[id][zh ? 'zh' : 'en'][0]),
+      aim = (...L: string[]) => L.map(id => (zh ? '打' + AIMS[id].zh[0] : 'hit the ' + AIMS[id].en[0]));
+    const L = ui.title
+      ? [...o('resume', 'set', 'codex'), zh ? '關閉語音' : 'voice off']
+      : ui.on
+        ? [...(zh ? ['三號', '配樂調高', '音量調低', '關掉無線電'] : ['number three']), ...o('down', 'up', 'close')]
+        : map.on
+          ? [zh ? '三號' : 'number three', ...o('next', 'close')]
+          : game.mode === 'dead' && rig.mode === 'orbit'
+            ? o('next', 'film', 'again', 'photo', 'map', 'far')
+            : [
+                ...o('fire', 'cease'),
+                ...(zh ? ['雷射', '黑洞', '三號', '清單', '不對'] : ['laser', 'black hole']),
+                ...(fort.s ? aim('core', 'gen') : []),
+                ...(foes.crew().length ? aim('foe') : []),
+                ...(univ.focus && game.mode === 'play' ? aim('city') : []),
+                ...(foes.rocks.length ? aim('rock') : []),
+                ...o('dodge', 'mech', 'view', 'map', 'next'),
+                ...(rig.mode === 'flight'
+                  ? o('ahead', 'halt', 'dash', 'left', 'low')
+                  : o('cruise', 'near', 'far', 'orbit')),
+                ...o('photo', 'set'),
+              ];
+    const e = q('#aidh');
+    e.textContent = '';
+    for (const t of L) e.append(el('span', '', t));
+    setTimeout(() => (e.textContent = ''), 12000);
   },
   /** 上方的一小行字：聽到什麼、看不看得到手 */
   pill(s = '', sec = 0) {

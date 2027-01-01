@@ -62,6 +62,11 @@ export const ORDERS: Record<string, Order> = {
       '轟炸',
       '開始轟炸',
       '打下去',
+      '轟下去',
+      '開始射擊',
+      '開始攻擊',
+      '全力開火',
+      '打死它',
       '打它',
       '轟它',
       '開打',
@@ -74,10 +79,10 @@ export const ORDERS: Record<string, Order> = {
     q: '開火',
   },
   cease: {
-    zh: ['停火', '停止', '停下', '停止開火', '停止射擊', '住手', '別打了', '不要打了', '停手', '先停'],
+    zh: ['停火', '停止', '停下', '停止開火', '停止射擊', '住手', '別打了', '不要打了', '停手'],
     en: ['cease fire', 'hold fire', 'stop firing', 'stop'],
   },
-  stop: { zh: ['停', '夠了', '停一下', '都停'], en: ['stop everything'] },
+  stop: { zh: ['停', '夠了', '停一下', '先停', '先停一下', '都停'], en: ['stop everything'] },
   pause: { zh: ['暫停', '時間停止', '等一下', '等等', '先暫停'], en: ['pause', 'freeze time'] },
   resume: {
     zh: ['繼續', '恢復', '開始', '開始遊戲', '進入遊戲', '取消暫停'],
@@ -137,7 +142,10 @@ export const ORDERS: Record<string, Order> = {
     zh: ['下一把', '換武器', '下一把武器', '換一把', '換別的武器', '換', '下一個'],
     en: ['next weapon', 'change weapon'],
   },
-  gunPrev: { zh: ['上一把', '上一把武器', '上一個', '換回來', '換回去'], en: ['previous weapon', 'last weapon'] },
+  gunPrev: {
+    zh: ['上一把', '上一把武器', '上一個', '換回來', '換回去', '換回上一把'],
+    en: ['previous weapon', 'last weapon'],
+  },
   map: {
     zh: ['星圖', '圖'],
     n: ['星圖', '地圖', '銀河星圖', '銀河地圖', '星際地圖', '宇宙地圖', '航圖', '銀河'],
@@ -157,7 +165,21 @@ export const ORDERS: Record<string, Order> = {
     zh: ['煞車', '剎車', '停住', '停在這裡', '減速', '停下來', '不要動', '別動'],
     en: ['brake', 'full stop', 'hold position'],
   },
-  dash: { zh: ['衝刺', '衝', '衝過去', '噴射', '閃', '閃開', '躲開', '閃避', '躲'], en: ['boost', 'dash', 'punch it'] },
+  dodge: { zh: ['閃避', '閃', '閃開', '躲開', '躲', '迴避', '側閃'], en: ['evade', 'dodge'] },
+  dodgeL: { zh: ['往左閃', '左閃', '向左閃', '往左躲', '左邊閃開', '往左閃避'], en: ['dodge left', 'evade left'] },
+  dodgeR: { zh: ['往右閃', '右閃', '向右閃', '往右躲', '右邊閃開', '往右閃避'], en: ['dodge right', 'evade right'] },
+  cruise: {
+    zh: ['巡航', '自動巡航', '開始巡航', '自動公轉', '繞一圈', '繞著飛', '繞著星球飛', '慢慢繞'],
+    en: ['cruise', 'circle around'],
+  },
+  low: {
+    zh: ['低空', '低空飛行', '貼地飛', '貼地飛行', '貼著地面飛', '飛低一點', '降低高度', '靠近地面', '掠地'],
+    en: ['fly low', 'low altitude'],
+  },
+  high: { zh: ['飛高一點', '拉高', '升高', '離開地面', '爬升', '往上爬升'], en: ['climb', 'fly higher'] },
+  near: { zh: ['拉近', '靠近', '靠近一點', '近一點', '放大'], en: ['zoom in', 'closer'] },
+  far: { zh: ['拉遠', '遠一點', '退後', '退後一點', '縮小'], en: ['zoom out', 'further'] },
+  dash: { zh: ['衝刺', '衝', '衝過去', '往前衝', '噴射'], en: ['boost', 'dash', 'punch it'] },
   lock: { zh: ['鎖定', '鎖定目標', '瞄準', '瞄準它', '鎖住它'], en: ['lock on', 'lock target'] },
   left: { zh: ['左轉', '往左', '向左', '往左轉', '向左轉', '左邊'], en: ['turn left', 'go left', 'left'] },
   right: { zh: ['右轉', '往右', '向右', '往右轉', '向右轉', '右邊'], en: ['turn right', 'go right', 'right'] },
@@ -173,7 +195,17 @@ export const ORDERS: Record<string, Order> = {
   talk: { zh: ['可以說話了', '跟我說話'], en: ['talk to me', 'unmute voice'] },
   sleep: { zh: ['先別聽', '休息一下'], en: ['stop listening', 'go to sleep'] },
   micOff: {
-    zh: ['關閉語音', '關掉語音', '不要聽了', '別聽了', '關麥克風', '關掉麥克風', '不要用語音'],
+    zh: [
+      '關閉語音',
+      '關掉語音',
+      '不要聽了',
+      '別聽了',
+      '關麥克風',
+      '關掉麥克風',
+      '語音關掉',
+      '麥克風關掉',
+      '不要用語音',
+    ],
     en: ['turn off voice', 'voice off', 'microphone off'],
     n: [],
     q: '關掉語音',
@@ -184,20 +216,61 @@ export const ORDERS: Record<string, Order> = {
     q: '打開手勢',
   },
   camOff: {
-    zh: ['關掉手勢', '關閉手勢', '關鏡頭', '關掉鏡頭', '關閉鏡頭'],
+    zh: ['關掉手勢', '關閉手勢', '關鏡頭', '關掉鏡頭', '關閉鏡頭', '不要用手勢', '手勢關掉'],
     en: ['camera off', 'hands off'],
     q: '關掉手勢',
   },
-  help: { zh: ['可以說什麼', '怎麼玩', '說明', '有什麼指令', '幫助', '救命'], en: ['what can i say', 'help'] },
+  help: {
+    zh: ['可以說什麼', '怎麼玩', '說明', '有什麼指令', '有哪些指令', '指令有哪些', '幫助', '救命'],
+    en: ['what can i say', 'help'],
+  },
+};
+/** 可以叫副駕瞄的東西。遊戲裡真的有的才放進來；要新增就在這裡加一列，怎麼找到它寫在 js/assist-aim.ts */
+export const AIMS: Record<string, { zh: string[]; en: string[] }> = {
+  core: { zh: ['主砲', '主砲核心', '核心', '大砲'], en: ['cannon', 'core'] },
+  gen: { zh: ['護盾', '護盾產生器', '護罩'], en: ['shield', 'shield generator'] },
+  tur: { zh: ['砲塔', '砲台'], en: ['turret'] },
+  eng: { zh: ['引擎', '推進器'], en: ['engine'] },
+  flag: { zh: ['旗艦', '母艦'], en: ['flagship'] },
+  foe: { zh: ['敵機', '敵人', '敵艦', '最近的敵機', '最近的敵人', '戰機'], en: ['enemy', 'nearest enemy'] },
+  city: { zh: ['城市', '都市', '市區', '大樓', '有人的地方'], en: ['city'] },
+  rock: { zh: ['隕石', '隕星', '石頭', '小行星', '碎石'], en: ['rock', 'asteroid'] },
+  moon: { zh: ['衛星', '月亮', '月球'], en: ['moon'] },
+  land: { zh: ['地表', '地面', '星球', '行星', '地上'], en: ['surface', 'ground', 'planet'] },
+};
+/** 配著目標說的動詞。hit 會開火，aim 只對準（使用者定的：說開火才打） */
+export const DEEDS = {
+  hit: ['開火', '攻擊', '射擊', '發射', '轟炸', '擊落', '消滅', '幹掉', '打爆', '打掉', '毀掉', '炸掉', '打', '射', '轟', '炸'], // prettier-ignore
+  aim: [
+    '瞄準',
+    '對準',
+    '對著',
+    '朝著',
+    '鎖定',
+    '鎖住',
+    '看向',
+    '看著',
+    '轉向',
+    '面向',
+    '瞄',
+    '鎖',
+    '看',
+    '盯',
+    '找',
+    '對',
+  ],
+  /** 武器的說法裡本身就是動作的：「砸城市」「吸敵機」也算開火 */
+  both: ['砸', '吸', '切', '拉', '抓', '刺', '捶', '揍', '燒', '凍', '掃射', '切割', '劃開', '切開'],
+  slash: ['砍', '斬', '揮刀'],
 };
 /** 句子裡的零件。fill 客氣話，直接忽略；其他是動詞 */
 export const WORDS: Record<'fill' | 'open' | 'shut' | 'use' | 'pick' | 'not' | 'yes' | 'no', string[]> = {
-  fill: ['來一個', '來個', '請你幫我', '請幫我', '麻煩你', '可不可以', '能不能', '我想要', '給我', '幫我', '麻煩', '可以', '我們', '我要', '我想', '現在', '馬上', '立刻', '趕快', '快點', '然後', '那個', '對它', '對著它', '朝它', '直接', '一下', '起來', '出來', '好了', '好嗎', '請', '快', '把', '再', '先', '吧', '啊', '啦', '喔', '哦', '呢', '嗎', '喵', '了', '嘛', '呀', '耶', '欸', '嗯', '給'], // prettier-ignore
+  fill: ['來一個', '來個', '請你幫我', '你先', '請幫我', '麻煩你', '可不可以', '能不能', '我想要', '給我', '幫我', '麻煩', '可以', '我們', '我要', '我想', '現在', '馬上', '立刻', '趕快', '快點', '然後', '那個', '對它', '對著它', '朝它', '直接', '一下', '起來', '出來', '好了', '好嗎', '請', '快', '把', '再', '先', '吧', '啊', '啦', '喔', '哦', '呢', '嗎', '喵', '了', '嘛', '呀', '耶', '欸', '嗯', '給'], // prettier-ignore
   open: ['打開', '開啟', '啟動', '開一下', '叫出', '顯示', '看看', '看一下', '進入', '進去', '點開', '切到', '開', '看', '去', '找'], // prettier-ignore
   shut: ['關閉', '關掉', '關上', '收起', '退出', '離開', '結束', '關'],
   use: ['發射', '射出', '射擊', '釋放', '丟出', '放出', '打出', '使出', '啟動', '丟', '放', '射', '打', '轟'],
   pick: ['切換到', '切換成', '切換', '換成', '換到', '換上', '改用', '改成', '選擇', '選取', '裝備', '拿出', '使用', '準備', '換', '選', '拿', '用'], // prettier-ignore
-  not: ['先不要', '不要', '不准', '停止', '取消', '別'],
+  not: ['先不要', '不要再', '別再', '先別', '不要', '不准', '停止', '取消', '別'],
   yes: ['對', '是', '好', '對啊', '對呀', '對對', '對對對', '是的', '是啊', '好啊', '好的', '沒錯', '可以', '要', '嗯', '沒問題', 'ok', 'yes', 'yeah'], // prettier-ignore
   no: ['不是', '不要', '不對', '不用', '算了', '取消', '沒有', '不', 'no', 'nope'],
 };
@@ -245,7 +318,10 @@ export const ARMS: Record<string, { zh: string[]; en: string[] }> = {
   blackhole: { zh: ['黑洞', '微型黑洞', '吸', '重力'], en: ['black hole'] },
   rod: { zh: ['穿甲棒', '動能穿甲棒', '釘子', '棍子', '鐵棒', '鋼釘'], en: ['kinetic rod', 'rod'] },
   cutter: { zh: ['切割環', '行星切割環', '切', '切割', '劃開', '七個'], en: ['cutter', 'planet cutter'] },
-  freeze: { zh: ['冰凍', '冰凍射線', '冷凍', '冰', '凍', '結冰', '冷'], en: ['freeze ray', 'freeze beam', 'ice'] },
+  freeze: {
+    zh: ['冰凍', '冰凍射線', '冷凍', '冷凍光束', '冰凍光束', '冰', '凍', '結冰', '冷'],
+    en: ['freeze', 'freeze ray', 'freeze beam', 'ice'],
+  },
   gatling: { zh: ['機砲', '旋管機砲', '機槍', '連發', '掃射', '機關槍'], en: ['gatling', 'machine gun'] },
   quake: { zh: ['震盪樁', '地震', '地殼震盪樁', '震動', '搖', '震盪'], en: ['quake', 'earthquake'] },
   flare: { zh: ['日冕', '太陽風', '日冕導流錨', '火', '燒', '太陽', '火焰'], en: ['solar flare', 'flare'] },
@@ -275,6 +351,21 @@ export const LINES: Record<string, [string, string, string?]> = {
   open: ['打開了，說號碼就能選。', 'Open. Say a number to choose.'],
   list: ['說號碼就換。', 'Say a number.'],
   back: ['換回來了。', 'Switched back.'],
+  aimed: ['對準了。說「開火」就打。', "Lock held. Whenever you're ready.", 'p1_target_lock'],
+  aimgo: ['對準就打。', 'On it.'],
+  shielded: ['對準主砲核心。護盾產生器還在，先打它會快很多。', 'Core in sight. Shield generator still up.'],
+  noflag: ['這裡沒有旗艦。', 'No flagship here.'],
+  nopart: ['那個部位已經打壞了。', 'Already destroyed.'],
+  nofoe: ['附近沒有敵機。', 'No hostiles nearby.'],
+  nocity: ['這附近找不到還有人的城市。', 'No living city in reach.'],
+  norock: ['附近沒有隕石。', 'No rocks nearby.'],
+  nomoon: ['這顆星球沒有衛星了。', 'No moon here.'],
+  noland: ['離星球太遠，先飛近一點。', 'Too far from the surface.'],
+  cruise: ['慢慢繞。說「停」就停下。', 'Cruising.'],
+  skim: ['貼著地面飛。說「停」就停下。', 'Going low.'],
+  high: ['拉高。', 'Climbing.'],
+  zoom: ['好。', 'Copy.'],
+  end: ['已經到底了。', 'That is the limit.'],
   nolock: ['現在沒有可以鎖定的目標。', 'Nothing to lock.'],
   noslash: ['離星球太遠，砍不到。靠近一點再說。', 'Too far to slash.'],
   nodash: ['還在喘，等一下就能再衝。', 'Thrusters recharging.'],

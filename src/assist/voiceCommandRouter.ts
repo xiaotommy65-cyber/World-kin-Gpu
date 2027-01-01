@@ -89,7 +89,7 @@ export interface VoiceRouterOptions {
 }
 
 const SAFE_COMMAND_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-const MAX_COMMANDS = 64;
+const MAX_COMMANDS = 128;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 // 常見繁簡異體字對照（涵蓋機甲／太空／武器／指令常用字）

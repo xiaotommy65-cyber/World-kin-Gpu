@@ -1,6 +1,7 @@
 /* 語音指令各自做什麼。id 在 src/data/assist.ts 的 ORDERS；回傳要說的那一句（LINES 的 id），空字串是不說話 */
 import { $, clamp } from './core';
 import { assist } from './assist';
+import { copilot } from './assist-aim';
 import { on, put } from './assist-opt';
 import { flight } from './flight';
 import { hud } from './hud';
@@ -40,13 +41,20 @@ const free = () => !ui.on && !ui.title && !map.on,
     assist.turn = { x, y, t: 1.1 };
     return '';
   };
+/** 閃避：不必說方向，左右輪流 */
+let side = 1;
+const evade = (s: number) => {
+  if (!play()) return 'cant';
+  side = s || -side;
+  return flight.dodge(side) === false ? 'nodash' : 'dodge';
+};
 export const DO: Record<string, () => string> = {
   fire() {
     // 選單、星圖開著也算數：先回到遊戲再打
     if (ui.title) return 'cant';
     if (ui.on) ui.close();
     if (map.on) map.open(false);
-    if (game.mode !== 'play') return 'gone';
+    if (game.mode !== 'play' && rig.mode !== 'flight') return 'gone';
     if (!play()) return 'away';
     if (!game.time) hud.time(hud.lastT || 1);
     assist.grip('voice');
@@ -54,11 +62,17 @@ export const DO: Record<string, () => string> = {
   },
   cease() {
     assist.loose();
+    copilot.go = false;
     return 'cease';
   },
   /** 停：正在打就停火，正在飛就停住，都沒有就暫停 */
   stop() {
-    if (assist.fire.why || input.down) return DO.cease();
+    if (assist.fire.why || input.down || copilot.go) return DO.cease();
+    if (copilot.tour || copilot.on) {
+      copilot.free();
+      latch.free();
+      if (rig.mode !== 'flight') return 'halt';
+    }
     if (play() && rig.mode === 'flight' && !flight.rest) return DO.halt();
     return game.time ? DO.pause() : 'pause';
   },
@@ -153,11 +167,36 @@ export const DO: Record<string, () => string> = {
   },
   halt() {
     if (!play() || rig.mode !== 'flight') return 'cant';
+    copilot.free();
     flight.auto = flight.keep = false;
     flight.stop();
     hud.nav(true);
     return 'halt';
   },
+  dodge: () => evade(0),
+  dodgeL: () => evade(-1),
+  dodgeR: () => evade(1),
+  cruise() {
+    if (!play()) return 'cant';
+    if (rig.mode === 'flight') return DO.ahead();
+    copilot.free();
+    copilot.tour = true;
+    return 'cruise';
+  },
+  low() {
+    if (!play()) return 'cant';
+    const r = copilot.skim(false);
+    if (r === 'skim') DO.ahead();
+    return r;
+  },
+  high() {
+    if (!play()) return 'cant';
+    const r = copilot.skim(true);
+    if (r === 'high') DO.ahead();
+    return r;
+  },
+  near: () => (play() ? copilot.zoom(0.72) : 'cant'),
+  far: () => (play() ? copilot.zoom(1.4) : 'cant'),
   dash: () => (play() && flight.burst(0, 1) !== false ? '' : play() ? 'nodash' : 'cant'),
   lock: () => (play() ? (latch.toggle(), latch.o ? 'lock' : 'nolock') : 'cant'),
   left: go(-1, 0),

@@ -368,7 +368,7 @@ export const flight: FlightShape = {
   // 滑鼠離畫面中央越遠轉越快；中間留一塊不動的區域，方便瞄準
   mouse() {
     if (input.look || input.still) this.k = 0;
-    if (input.touch || !input.over || input.look || input.still || latch.o) return [0, 0];
+    if (input.touch || !input.over || input.look || input.still || latch.o || latch.at) return [0, 0];
     const d = (v: number, z: number) => (Math.abs(v) < z ? 0 : ((Math.abs(v) - z) / (1 - z)) * Math.sign(v));
     return [-d(input.nx, 0.16) * this.k, d(input.ny, 0.18) * this.k * 0.8];
   },

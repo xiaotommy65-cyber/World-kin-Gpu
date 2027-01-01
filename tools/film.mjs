@@ -70,7 +70,7 @@ const REELS = {
 const want = av.length ? av : Object.keys(REELS); for (const n of want) if (!REELS[n]) { console.error(`沒有「${n}」，可用：${Object.keys(REELS).join(' ')}`); process.exit(1); }
 
 async function shoot(reel, size, root, tag) {
-  const g = await start({ query: `?q=${process.env.Q || 'mid'}${['dawn', 'yard', 'sunside'].includes(reel) ? '&dawn=1' : ''}`, ...SIZE[size], root, blind: true }), p = g.page, out = [];
+  const g = await start({ query: `?q=${process.env.Q || 'mid'}${['dawn', 'yard', 'sunside'].includes(reel) ? '&dawn=1&hush=1' : ''}`, ...SIZE[size], root, blind: true }), p = g.page, out = [];
   const s = { page: p, run: (f, a) => p.evaluate(f, a), go: t => p.evaluate(t => { for (let i = 0; i < t - 1e-6; i += 1 / 60) WORLDKILN.advance(1 / 60); }, t),
     till: (js, max) => p.evaluate(([js, max]) => { const f = new Function('W', 'return ' + js); let t = 0; while (!f(WORLDKILN) && t < max) { WORLDKILN.advance(1 / 60); t += 1 / 60; } return t; }, [js, max]),
     snap: async n => { const f = path.join(DIR, `${reel}_${size}_${tag}_${out.length}.jpg`); await photo(p, f); out.push([f, n]); } };

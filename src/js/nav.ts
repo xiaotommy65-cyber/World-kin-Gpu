@@ -15,6 +15,7 @@ import { input } from './input';
 import { hud } from './hud';
 import { LOW, TALL, ui } from './ui';
 import { guide } from './guide';
+import { hush } from './hush';
 import { map } from './map';
 import { course } from './course';
 import { instant } from './keys';
@@ -106,6 +107,7 @@ const NAV: Record<string, any> & ThisType<typeof hud> = {
   // 一行提示，兩秒後消失（長的照字數多留一會兒）；同一句不會連續出現
   tip(s: any, now?: boolean) {
     // now：回應玩家剛按下的操作，蓋過還在顯示的那一句
+    if (hush.film && !now) return void (this.later = s);
     if ((this.tq || guide.i >= 0) && !now) return; // 開場引導時一次只說一句
     if (now) document.querySelectorAll('.toast.tip').forEach(e => e.remove());
     clearTimeout(this.tq);
@@ -119,6 +121,12 @@ const NAV: Record<string, any> & ThisType<typeof hud> = {
     }, ms + 1800);
     setTimeout(() => e.classList.add('off'), ms);
     setTimeout(() => e.remove(), ms + 500);
+  },
+  // 看日出時攢著的那一句，停好再說
+  told() {
+    const s = this.later;
+    this.later = null;
+    if (s) this.tip(s);
   },
   jump() {
     const t = course.goal();

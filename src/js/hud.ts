@@ -67,6 +67,8 @@ interface HudShape {
   system?: any;
   nav?: any;
   tip?: any;
+  later?: any;
+  told?: any;
   jump?: any;
   slots?: any;
   hm?: any;

@@ -6,7 +6,7 @@
 import * as THREE from './three';
 import { clamp, sstep } from './core';
 import { Plating } from './armor';
-import { facet } from './facet';
+import { Basket } from './facet';
 import { mecha } from './mecha';
 import { motion } from './motion';
 import { cockpit } from './cockpit';
@@ -312,42 +312,15 @@ const OLD: Jet[] = [
   CUT = 0.42; // 變形走到這裡換零件
 type Frame = { g: Geo; jets: Jet[]; flame: any };
 const build = (): Frame => {
-  const P: number[] = [],
-    M: number[] = [],
-    B: number[] = [],
-    F = { N: [] as any[], G: [] as any[], E: [] as any[] },
+  const own = new Basket(),
     jets: Jet[] = [],
-    v = new THREE.Vector3(),
-    m4 = new THREE.Matrix4();
-  let bone = 0,
-    pn = 0;
-  const add: any = (g: any, mat: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => {
-    if (g.index) g = g.toNonIndexed();
-    m4.makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
-    const a = g.attributes.position,
-      S: number[] = [],
-      tn = facet.tone(++pn);
-    for (let i = 0; i < a.count; i++) {
-      v.fromBufferAttribute(a, i).applyMatrix4(m4);
-      S.push(v.x, v.y, v.z);
-      M.push(mat + tn);
-      B.push(bone);
-    }
-    for (const x of S) P.push(x);
-    facet.add(S, F, add.fine);
-  };
-  const K = new Yard(add);
-  K.on = i => (bone = i);
+    K = new Yard(own.add),
+    g = new THREE.BufferGeometry();
+  K.on = i => (own.bn = i);
   blade(K, jets);
   jets.forEach((j, i) => K.jet(i, j));
   K.done();
-  const g = new THREE.BufferGeometry(),
-    N = P.length / 3;
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  g.setAttribute('aM', new THREE.Float32BufferAttribute(M, 1));
-  g.setAttribute('aB', new THREE.Float32BufferAttribute(B, 1));
-  g.setAttribute('aO', new THREE.Float32BufferAttribute(new Float32Array(N).fill(1), 1));
-  facet.set(g, F);
+  own.fill(g, new Uint8Array(own.P.length / 3).fill(255));
   // 尾焰搬到新的噴口
   const f = ship.flame.geometry,
     o = f.attributes.position,

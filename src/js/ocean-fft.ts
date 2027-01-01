@@ -54,7 +54,7 @@ function buildOceanSpectrumH0(): Float32Array {
       const spread = 0.22 + 0.78 * Math.pow(Math.max(kw, 0), 2);
       const backDamp = kw < 0 ? 0.22 : 1.0;
       const kl = k * Lp;
-      const P = (A * Math.exp(-1 / (kl * kl))) / (k2 * k2) * spread * backDamp * Math.exp(-k2 * lSmall * lSmall);
+      const P = ((A * Math.exp(-1 / (kl * kl))) / (k2 * k2)) * spread * backDamp * Math.exp(-k2 * lSmall * lSmall);
       const amp = Math.sqrt(P * 0.5);
       const [gr, gi] = gauss();
       const idx = (iy * OCEAN_N + ix) * 2;

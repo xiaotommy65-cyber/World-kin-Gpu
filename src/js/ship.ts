@@ -122,7 +122,13 @@ export const ship = new (class {
         g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
         g.setAttribute('aM', new THREE.Float32BufferAttribute(M, 1));
         facet.set(g, FC);
-        g.setAttribute('aO', new THREE.Float32BufferAttribute(Float32Array.from(O, x => x / 255), 1));
+        g.setAttribute(
+          'aO',
+          new THREE.Float32BufferAttribute(
+            Float32Array.from(O, x => x / 255),
+            1,
+          ),
+        );
       };
     fill(new Uint8Array(own).fill(255));
     const spans = (n: number) => {
@@ -268,7 +274,15 @@ export const ship = new (class {
         m = new THREE.Mesh(this.hull.geometry, createShipShadowMat(this.u));
       m.frustumCulled = false;
       sc.add(m);
-      return { rt, sc, m: m.material, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1), x: new V3(), y: new V3(), z: new V3() };
+      return {
+        rt,
+        sc,
+        m: m.material,
+        cam: new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1),
+        x: new V3(),
+        y: new V3(),
+        z: new V3(),
+      };
     })());
     const z = S.z.copy(SUN).applyQuaternion(this._q.copy(this.g.quaternion).invert()).normalize(),
       x = S.x

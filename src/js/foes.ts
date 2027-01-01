@@ -841,7 +841,12 @@ export const foes = new (class extends Sim.Squad {
     // 護盾：被打中時在艦身外亮一下
     this.shell = new THREE.Mesh(
       new THREE.SphereGeometry(1, 32, 20),
-      createFoeShieldMat({ uA: { value: 0 }, uH: { value: new V3(0, 0, -1) }, uC: { value: new V3(1, 1, 1) }, uTime: U.uTime }),
+      createFoeShieldMat({
+        uA: { value: 0 },
+        uH: { value: new V3(0, 0, -1) },
+        uC: { value: new V3(1, 1, 1) },
+        uTime: U.uTime,
+      }),
     );
     this.shell.visible = false;
     this.shell.renderOrder = 7;

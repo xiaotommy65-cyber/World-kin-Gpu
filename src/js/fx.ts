@@ -492,7 +492,11 @@ export function burst(
     const i = ((fx as any).xLi = (((fx as any).xLi || 0) + 1) % cap);
     const locL = toLocal(p);
     const rL = 1.04 + 0.08 * Math.min(s, 2.0);
-    Object.assign((fx as any).xLights[i], { t: 0, d: 0.45 + 0.25 * Math.min(s, 2.0), c: [col[0] * 1.4, col[1] * 1.25, col[2] * 1.1] });
+    Object.assign((fx as any).xLights[i], {
+      t: 0,
+      d: 0.45 + 0.25 * Math.min(s, 2.0),
+      c: [col[0] * 1.4, col[1] * 1.25, col[2] * 1.1],
+    });
     aaaU.uXLA.value[i].set(locL.x * rL, locL.y * rL, locL.z * rL, 14.0);
   }
   if (fxPower >= 12) {

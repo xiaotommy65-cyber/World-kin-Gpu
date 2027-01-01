@@ -107,12 +107,15 @@ export class RenderGraph {
     const gpuStr = this.gpuMs >= 0 ? ` | GPU:${this.gpuMs.toFixed(2)}ms` : '';
     const cpuStr = this.cpuMs > 0 ? ` | CPU:${this.cpuMs.toFixed(2)}ms` : '';
     const scPct = this.fullW > 0 ? Math.round((this.w / this.fullW) * 100) : 100;
-    const resStr = scPct < 99 ? `${this.w}x${this.h}->${this.fullW}x${this.fullH} (TAAU ${scPct}%)` : `${this.w}x${this.h}`;
+    const resStr =
+      scPct < 99 ? `${this.w}x${this.h}->${this.fullW}x${this.fullH} (TAAU ${scPct}%)` : `${this.w}x${this.h}`;
     const lines = [`${isWebGPU ? 'WebGPU' : 'WebGL2'} | tier:${tier} | ${resStr}${gpuStr}${cpuStr}`];
     if (extraLine) lines.push(extraLine);
     for (const p of this.passes) {
       const ms = this.stats[p.name] || 0;
-      lines.push(`${p.stage === 'pre_overlay' ? 'W' : 'P'} ${p.name.padEnd(10)} ${ms > 0 ? ms.toFixed(2) + 'ms' : 'off'}`);
+      lines.push(
+        `${p.stage === 'pre_overlay' ? 'W' : 'P'} ${p.name.padEnd(10)} ${ms > 0 ? ms.toFixed(2) + 'ms' : 'off'}`,
+      );
     }
     this.hudEl.textContent = lines.join('\n');
   }

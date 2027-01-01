@@ -100,10 +100,7 @@ export const cockpit = new (class {
       uKeep: { value: new Float32Array(BONES) },
       uProj: { value: new THREE.Matrix4() },
     };
-    this.body = new THREE.Mesh(
-      ship.hull.geometry,
-      createShipMat(this.bu, { near: true, cockpitBody: true }),
-    );
+    this.body = new THREE.Mesh(ship.hull.geometry, createShipMat(this.bu, { near: true, cockpitBody: true }));
     this.body.frustumCulled = false;
     this.body.matrixAutoUpdate = false;
     this.scene.add(this.body);

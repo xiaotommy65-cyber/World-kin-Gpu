@@ -112,7 +112,10 @@ if (aaa.on && aaa.isWebGPU) {
   // 延遲載入 WebGPU 專屬後製／Compute／CC0 PBR 塊（WebGL2 與省電檔零下載）
   late.postAAA.load().catch(() => {});
   late.gpuFx.load().catch(() => {});
-  late.pbr.load().then(m => m.pbrPack.load()).catch(() => {});
+  late.pbr
+    .load()
+    .then(m => m.pbrPack.load())
+    .catch(() => {});
 }
 BOOT.to(0.64, '正在讀取存檔…');
 ship.init();

@@ -266,7 +266,9 @@ export const perf = {
       if (isDeskGPU && this.slowSec < 3) return;
       this.slowSec = 0;
       this.from ||= { s: scale, f: this.fps };
-      const stepDown = isDeskGPU ? clamp(Math.sqrt(this.fps / G), 0.9, 0.95) : clamp(Math.sqrt(this.fps / G), 0.72, 0.88);
+      const stepDown = isDeskGPU
+        ? clamp(Math.sqrt(this.fps / G), 0.9, 0.95)
+        : clamp(Math.sqrt(this.fps / G), 0.72, 0.88);
       scale = Math.max(minScale, scale * stepDown);
       this.due = true;
       this.wait = 2;

@@ -9,12 +9,7 @@ import { RenderGraph, RenderPassContext } from './render-graph';
 import { HUBS } from './glsl';
 import { civOf, hubsOf } from '../sim/city';
 import { createBakeMat } from '../tsl/cosmos/bake';
-import {
-  buildPostFinalNode,
-  createMeterMat,
-  createUpscaleMat,
-  worldkilnBloomHighPass,
-} from '../tsl/post/pipeline';
+import { buildPostFinalNode, createMeterMat, createUpscaleMat, worldkilnBloomHighPass } from '../tsl/post/pipeline';
 
 const HALTON_8: [number, number][] = [
   [0.0, -0.1667],

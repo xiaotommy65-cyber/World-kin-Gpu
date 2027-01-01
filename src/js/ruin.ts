@@ -57,14 +57,8 @@ export function crack(all = true) {
   swarm.follow(r.value.bits);
   return true;
 }
-export const ember = new THREE.Mesh(
-  new THREE.PlaneGeometry(2, 2),
-  createEmberMat({ uT: ruinT, uTime: U.uTime }),
-);
-export const novaRing = new THREE.Mesh(
-  new THREE.PlaneGeometry(2, 2),
-  createNovaRingMat({ uT: ruinT }),
-);
+export const ember = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), createEmberMat({ uT: ruinT, uTime: U.uTime }));
+export const novaRing = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), createNovaRingMat({ uT: ruinT }));
 novaRing.scale.setScalar(5);
 novaRing.rotation.set(-1.25, 0.25, 0);
 novaRing.renderOrder = 4;

@@ -19,6 +19,7 @@ import { facet } from './facet';
 import { hullParts } from './hull';
 import { motion } from './motion';
 import { mecha } from './mecha';
+import { ride } from './ride';
 import { range } from './range';
 import { cockpit } from './cockpit';
 import { camwork } from './camwork';
@@ -446,6 +447,13 @@ export const ship = new (class {
       ny = input.touch ? 0 : input.ny;
     const mx = c * (LOW.matches ? 0.17 : 0.27 * Math.pow(Math.min(1, camera.aspect / 1.55), 1.7)),
       I = 1 - c * 0.55;
+    // 駕駛感只給星艦：變成機甲就全部回到 1。環繞時少放大一點，不擋星球與按鈕
+    const D = ride.now,
+      own1 = (n: number) => lerp(n, 1, e),
+      big = lerp(own1(camera.aspect < 0.8 ? D.tall : D.size), 1, c * 0.5),
+      swing = own1(D.swing),
+      kick = own1(D.kick),
+      lean = own1(D.lean);
     this.fly +=
       (clamp(R.mode === 'orbit' ? 0 : R.mode === 'warp' ? 1 : 0.25 + Math.abs(thr) * 1.1, 0, 1) - this.fly) *
       (1 - Math.exp(-rd * 3));
@@ -461,18 +469,24 @@ export const ship = new (class {
     this.off
       .set(
         lerp(sx, mx, e) +
-          (y * 0.075 + v * 0.09 + wx * 0.24 + mv.x * go * (mv.x > 0 && LOW.matches ? 0.5 : 1)) * nw +
+          ((y * 0.075 + v * 0.09) * swing + wx * 0.24 + mv.x * go * (mv.x > 0 && LOW.matches ? 0.5 : 1)) * nw +
           Math.sin(t * 0.7) * 0.0025,
         lerp(-0.168 - c * 0.012, lerp(-0.135, -0.215, this.fly), e) -
           p * 0.045 -
-          flight.low * (1 - c) * lerp(0.055, 0.03, e) +
+          flight.low * (1 - c) * lerp(0.055 * Math.max(0, 2 - big), 0.03, e) +
           wy * 0.17 +
           mv.y * go * (mv.y < 0 ? c * 1.3 - 0.55 : c * 0.8 + 0.1) -
           W.coil * 0.045 +
           W.turn * 0.05 +
           Math.sin(t * 1.1) * lerp(0.002, 0.004, e) +
           spin * 0.045,
-        -1.05 - this.th * 0.05 - u * 0.055 * I - W.dash * 0.05 + W.coil * 0.12 - X.jump[2].x * 1.6 - camwork.surge(),
+        -1.05 -
+          this.th * 0.05 -
+          u * 0.055 * I * kick -
+          W.dash * 0.05 +
+          W.coil * 0.12 -
+          X.jump[2].x * 1.6 -
+          camwork.surge() * (1 - 0.6 * D.hold * (1 - e)),
       )
       .add(this._h.set(X.jump[0].x * nw, X.jump[1].x, 0));
     // 不管往哪裡噴、鏡頭轉多快，整台機體都留在畫面裡
@@ -481,12 +495,15 @@ export const ship = new (class {
         z = -o.z * 2 * Math.tan((FOV * PI) / 360),
         a = z * camera.aspect,
         lift = 0.5 - ui.lift / innerHeight,
-        h = ((s * lerp(0.26, 0.357, e)) / z) * 0.54,
+        h = ((s * big * lerp(0.26, 0.357, e)) / z) * 0.54,
         w = Math.min(0.42, (h * 1.05) / camera.aspect);
       o.x = (soft(0.5 + o.x / a, w, 1 - w) - 0.5) * a;
       o.y = (lift - soft(lift - o.y / z, h, 1 - h)) * z;
       // 直向手機毀滅後：標題在下半部，機體上移到殘骸前面當剪影
       if (TALL.matches) o.y += 0.11 * z * camwork.aside;
+      // 視野被速度撐開時鏡頭往前追：機體在畫面上維持原來的大小與位置，只有背景往後衝
+      const near = Math.max(0.5, Math.tan((FOV * PI) / 360) / Math.tan((camera.fov * PI) / 360));
+      o.z *= lerp(1, near, D.hold * (1 - e) * (1 - cockpit.k));
     }
     this.off.multiplyScalar(this.rs);
     this.g.position.copy(camera.position).add(this.off.applyQuaternion(q));
@@ -494,7 +511,7 @@ export const ship = new (class {
     const sh = X.shake.x,
       st = W.stun,
       rol =
-        (y * 0.24 + X.lean.x * 0.46 - v * 0.3) * lerp(1, 0.62, e) -
+        (y * 0.24 + X.lean.x * 0.46 - v * 0.3) * lerp(1, 0.62, e) * lean -
         sx * 0.5 * (1 - e) +
         (this.mech ? 1 : -1) * spin * 0.35 +
         X.roll * (1 - e) * (1 - cockpit.k) +
@@ -512,7 +529,7 @@ export const ship = new (class {
               u * 0.1 * (1 - e) +
               st * Math.sin(t * 2.3) * 0.5,
             lerp(sx * 1.9 - nx * 0.2, 0.34 * c + mx * 0.9 - nx * 0.08, e) -
-              y * 0.24 -
+              y * 0.24 * lean -
               wx * 0.3 +
               st * Math.sin(t * 1.7 + 1) * 0.6,
             rol,
@@ -521,7 +538,7 @@ export const ship = new (class {
         ),
       );
     // 機甲身高約占畫面的四成（電腦、環繞星球時）
-    let S = s * lerp(1, lerp(0.965, 0.84, this.fly), e);
+    let S = s * big * lerp(1, lerp(0.965, 0.84, this.fly), e);
     this.rd = rd;
     cockpit.update(rd);
     // 第一人稱：把機體往鏡頭拉，直到眼睛的位置和鏡頭重合；靠近時藏起外殼，改由座艙那一層畫
@@ -575,7 +592,7 @@ export const ship = new (class {
     this.u.uEdge.value = mecha.edge;
     this.u.uCh.value = Math.max(this.ch, laser.pow, lance.k * 0.8, fist.e * 0.3);
     this.u.uFk.value.set(lerp(1, rack.R.hot[0], this.m), lerp(1, rack.R.hot[1], this.m));
-    this.u.uTh.value = this.th * (1 + W.dash * 0.5);
+    this.u.uTh.value = this.th * (1 + W.dash * 0.5 + Math.max(0, u) * 0.16 * (kick - 1)); // 加速的瞬間尾焰拉長
     this.u.uVn.value.copy(X.vent).multiplyScalar(this.m >= 1 ? 1 : 0);
     this.u.uFt.value =
       this.m >= 1

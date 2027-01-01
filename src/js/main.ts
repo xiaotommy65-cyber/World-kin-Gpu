@@ -55,6 +55,7 @@ import { plasma, plasmaC } from './plasma';
 import { vfx } from './vfx';
 import { laser, ship } from './ship';
 import { cockpit } from './cockpit';
+import { ride } from './ride';
 import { helm } from './helm';
 import { suit } from './suit';
 import { flight } from './flight';
@@ -207,6 +208,7 @@ window.WORLDKILN = {
   detail,
   deck,
   cockpit,
+  ride,
   helm,
   suit,
   foes,

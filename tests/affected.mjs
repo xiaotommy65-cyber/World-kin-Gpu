@@ -42,6 +42,7 @@ const js = {
   suit: 'helm menu',
   hush: 'hush fit helm guide phone',
   flight: 'flight pulse latch thumbs view gyro',
+  ride: 'flight ship helm view',
   latch: 'guide latch thumbs gyro',
   // 武器與敵人
   'shot dof': 'cine lance render lean',
@@ -145,6 +146,7 @@ const data = {
   foes: 'foes fort latch',
   flagship: 'fort',
   models: 'models',
+  ride: 'flight ship helm view',
   tracks: 'music models',
   radio: 'feel',
   shots: 'photo replay camera',

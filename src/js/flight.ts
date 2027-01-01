@@ -23,6 +23,7 @@ import { comet } from './comet';
 import { moves, soon } from './moves';
 import { motion } from './motion';
 import { ship } from './ship';
+import { ride } from './ride';
 import { cockpit } from './cockpit';
 import { blade } from './blade';
 import { lance } from './lance';
@@ -829,7 +830,8 @@ export const flight: FlightShape = {
       },
       {
         fly: TUNE.fly as any,
-        heavy: TUNE.heavy as any,
+        heavy: (TUNE.heavy as any) * (ship.mech ? 1 : ride.now.heavy),
+        tilt: ship.mech ? 1 : ride.now.tilt,
         assist: lock ? 0 : (TUNE.assist as any),
         calm: CALM,
         slow: lance.slow,
@@ -865,7 +867,12 @@ export const flight: FlightShape = {
         this.fov) *
       (1 - Math.exp(-rd * 4));
     // 衝刺的推背感：視野瞬間撐開 8 度，再穩在 3 度，停下來才收回
-    const push = CALM || !on ? 0 : this.dash > 0 ? 3 + 5 * sstep(0.22, 0.48, this.dash) : 0;
+    const push =
+      CALM || !on
+        ? 0
+        : this.dash > 0
+          ? (3 + 5 * sstep(0.22, 0.48, this.dash)) * (ship.mech ? 1 : 0.6 + 0.4 * ride.now.kick)
+          : 0;
     this.shove += (push - this.shove) * (1 - Math.exp(-rd * (push > this.shove ? 26 : 7)));
     const alt = univ.focus ? camera.position.length() - 1 : 9,
       nr = clamp(alt * 0.13, 0.008, 0.05);
@@ -874,6 +881,7 @@ export const flight: FlightShape = {
       camera.updateProjectionMatrix();
     }
     if (L * v > 0.05) fx.shake = Math.max(fx.shake, Math.min(0.24, L * v * 0.15));
+    ride.tick();
     gust.update(rd, on && univ.focus ? L * clamp(v * 1.5, 0, 1.6) : 0, alt);
     const w =
       on && game.time ? Math.max(L * Math.min(1, v) * 0.5, this.burn * 0.42) : R.mode === 'warp' && game.time ? 0.3 : 0; // 躍遷途中也有航行聲

@@ -625,6 +625,11 @@ const PARTS = {
   // 飛行：衝刺、急煞、側閃、低空、武器、第一人稱、躍遷操控。手機部分用真實觸控事件
   async flight() {
     const g = await open(), { p, ev, adv, until, snap } = g, N = k => ev(k => WORLDKILN[k[0]][k[1]], k); await g.hold(); await p.mouse.move(500, 310); await adv(.3); await p.keyboard.press('f'); await adv(5);
+    // 駕駛感：選了大船，衝刺時視野撐開，機體也不會縮小；機甲的大小不受影響
+    { const r = await ev(() => { const W = WORLDKILN, c = W.camera, g = W.ship.g, was = W.ride.i, run = s => { for (let i = 0; i < s * 60; i++) W.advance(1 / 60); }, size = () => { const z = -g.position.clone().sub(c.position).applyQuaternion(c.quaternion.clone().invert()).z; return g.scale.x / (z * 2 * Math.tan(c.fov * Math.PI / 360)); }, o = [], m = [];
+      for (let i = 0; i < W.ride.list.length; i++) { W.ride.set(i); W.input.keys.w = true; run(2.5); const a = size(); W.flight.dcd = 0; W.flight.go(); let b = 9; for (let k = 0; k < 45; k++) { W.advance(1 / 60); b = Math.min(b, size()); } W.input.keys.w = false; o.push([a, b / a]); }
+      W.ship.morph(true, true); run(4); for (let i = 0; i < W.ride.list.length; i++) { W.ride.set(i); run(1.5); m.push(size()); } W.ship.morph(false, true); W.ride.set(was); run(2); return { o, m }; });
+      ok(r.o.every((x, i) => !i || (x[0] > r.o[i - 1][0] * 1.15 && x[1] > .78)) && r.m.every(x => Math.abs(x / r.m[0] - 1) < .02), '大船比原本大，衝刺時不會縮成一小點；機甲的大小不變', r.o.map(x => x.map(v => v.toFixed(2)).join('→×')).join('、') + '；機甲 ' + r.m.map(x => x.toFixed(2)).join('、')); }
     const low = await ev(() => { const W = WORLDKILN, c = W.camera, V = c.position.constructor; let a = 9, b = 0, roll = 0; for (let i = 0; i < 1200; i++) { W.advance(1 / 60); const h = c.position.length() - 1; a = Math.min(a, h); b = Math.max(b, h); if (i > 600) { const u = c.position.clone().normalize(), x = new V(1, 0, 0).applyQuaternion(c.quaternion); roll = Math.max(roll, Math.abs(x.dot(u))); } } return { a, b, roll, nf: W.rig.nf }; });
     ok(low.a >= .1099 && low.b < .16 && low.roll < .06 && low.nf > .4, '放手巡航 20 秒：貼著地面繞星球飛，不穿地、不飄走、地平線保持水平', `高度 ${low.a.toFixed(3)}–${low.b.toFixed(3)}`);
     const n0 = await N(['rig', 'nf']); await p.keyboard.press('Shift'); await adv(.3); const n1 = await N(['rig', 'nf']); await p.keyboard.press('Shift'); ok(n1 > n0 * 1.8 && await N(['flight', 'dcd']) > 1, 'Shift 衝刺，並且有冷卻', `${n0.toFixed(2)} → ${n1.toFixed(2)}`); await adv(2);

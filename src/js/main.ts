@@ -14,7 +14,7 @@ import * as Sim from '../sim/index';
 import { GFX, PLANETS, Q, TUNE } from './core';
 import { game } from './state';
 import { bake, camera, eye, post, renderer, shakeCam } from './render';
-import { U, air, deck, detail, scars, skins, surf, world, land } from './planet';
+import { U, air, deck, detail, scars, skins, surf, world, land, globe, clouds, atmo } from './planet';
 import { fx, parts, rocks, toLocal, toWorld } from './fx';
 import { swarm } from './swarm';
 import { damage } from './damage';
@@ -188,6 +188,9 @@ document.addEventListener('visibilitychange', () => {
   sfx.hide(document.hidden);
 });
 window.WORLDKILN = {
+  globe,
+  clouds,
+  atmo,
   city,
   wear,
   eroder: Sim.eroder,

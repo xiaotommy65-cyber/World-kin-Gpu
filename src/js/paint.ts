@@ -21,6 +21,7 @@ export function fill(p: Paint, C: THREE.Vector4[], P: THREE.Vector4[], E?: THREE
 }
 export const paint = {
   id: 'std',
+  u: paintU,
   /** 不認得的代號（例如更新版本才有的）一律當原廠 */
   of: (id?: string) => PAINTS.find(p => p.id === id) || PAINTS[0],
   wear(id?: string) {

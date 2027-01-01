@@ -1037,7 +1037,7 @@ function dom() {
 <div class="tag" aria-live="polite"><b></b><span></span><i></i></div>
 <div class="deck"><div class="say" aria-live="polite"><b></b><span></span></div>
 <div class="chips" role="radiogroup" aria-label="塗裝">${PAINTS.map(p => opt('chip', p.name, `<span>${p.name}</span>`)).join('')}</div>
-<div class="row"><div class="env" role="radiogroup" aria-label="試光">${ENV.map(e => opt('', e.name)).join('')}</div><button type="button" class="fire">出擊</button></div></div>
+<div class="act"><div class="env" role="radiogroup" aria-label="試光">${ENV.map(e => opt('', e.name)).join('')}</div><button type="button" class="fire">出擊</button></div></div>
 <div class="load" role="status">改裝所開門中</div>`;
   document.body.append(box);
   cards = ([...box.querySelectorAll('.chip')] as HTMLElement[]).map((e, i) => {
@@ -1080,6 +1080,9 @@ export const dock = {
   },
   G,
   PART,
+  /** 測試用：畫好的那張，與畫過幾張 */
+  rt: rtMain,
+  drawn: 0,
   async open() {
     if (this.on) return;
     this.on = true;
@@ -1140,6 +1143,7 @@ export const dock = {
     if (!this.on) return;
     hang(dt, clock);
     draw();
+    this.drawn++;
     label();
   },
   pick(i: number) {

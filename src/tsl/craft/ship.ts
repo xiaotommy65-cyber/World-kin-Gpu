@@ -273,6 +273,10 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
         coat(grain, { ...at, o: vO, w: vL.mul(50.0), st, lo, e, nv: clamp(dot(n, V), 0.0, 1.0), px }, al, ro, pm, cc);
         al.assign(min(al, vec3(0.6, 0.615, 0.63))); // 太空的陽光比改裝所強很多，白漆不壓會過曝
         F0.assign(mix(F0, 0.46, pm));
+        // 拉絲金屬迎著太陽會整片發白，看不出板塊：壓暗、弄粗一點（改裝所的燈弱，那裡不必）
+        const raw = step(1.5, at.K.w).mul(step(at.K.w, 2.5)).toVar();
+        al.mulAssign(mix(1.0, 0.42, raw));
+        ro.assign(mix(ro, max(ro, 0.5), raw));
       });
       if (own) {
         If(vC.a.greaterThan(0.25), () => {

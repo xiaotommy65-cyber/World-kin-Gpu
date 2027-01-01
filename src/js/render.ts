@@ -1,7 +1,7 @@
 /* ───────────── 渲染器與後製（Three.js r188 WebGPURenderer + RenderPipeline） ───────────── */
 import * as THREE from './three';
 import * as TSL from 'three/tsl';
-import { $, CALM, GFX, PI, Q, TUNE, V3, typeOf } from './core';
+import { $, CALM, GFX, PI, Q, TOUCH, TUNE, V3, typeOf } from './core';
 import { aaa, aaaCfg, aaaU } from './aaa';
 import { late } from './late';
 import { RenderGraph, RenderPassContext } from './render-graph';
@@ -15,6 +15,7 @@ import {
   createMeterMat,
   createUpscaleMat,
 } from '../tsl/post/pipeline';
+import { makePassMat } from '../tsl/helpers';
 
 const HALTON_8: [number, number][] = [
   [0.0, -0.1667],
@@ -53,12 +54,14 @@ quadScene.add(quad);
 
 /* 這一趟會把整張蓋掉：開頭直接清空。否則引擎會先把舊內容讀回來，或另外多開一趟只為了清空。
    手機的顯示晶片最怕搬整張圖（讀回、寫出），畫面完全相同 */
-const whole = (on: boolean, draw: () => void) => {
+export const whole = <T>(on: boolean, draw: () => T, color = true): T => {
   renderer.autoClear = on;
+  renderer.autoClearColor = color; // false＝只清深度，顏色留著疊上去
   try {
-    draw();
+    return draw();
   } finally {
     renderer.autoClear = false;
+    renderer.autoClearColor = true;
   }
 };
 
@@ -85,6 +88,22 @@ renderer.init().then(() => {
     else if (B.get(o.pipeline).programGPU) B._completeCompile(o, o.pipeline);
     return ready(o);
   };
+  if (B.isWebGPUBackend) {
+    /* 陣列型的參數（骨頭、點光、坑洞……）引擎每張畫面都整份重送，不管有沒有變；一張畫面三十幾份，手機每送一份都要過一次瀏覽器。
+       和上次送的一模一樣就不送。記在顯示卡那一塊上面：它重建的話自然會重送 */
+    const sent = new WeakMap<object, Uint32Array>(),
+      send = B.updateBinding.bind(B);
+    B.updateBinding = (b: any) => {
+      if (b.updateRanges.length || b.isUniformsGroup) return send(b);
+      const at = B.get(b).buffer,
+        a = b.buffer,
+        now = new Uint32Array(a.buffer || a, a.byteOffset || 0, a.byteLength >> 2),
+        was = sent.get(at);
+      if (was?.length === now.length && was.every((v, i) => v === now[i])) return;
+      was?.length === now.length ? was.set(now) : sent.set(at, now.slice());
+      send(b);
+    };
+  }
 });
 // 送去背景編，用的就是之後要畫的那張四方形與畫布格式，編好的才接得上
 export const cook = (mat: any, rt: any): Promise<void> => {
@@ -158,6 +177,9 @@ export function bake(rt: any, p: any, k: any, s = 0, n = 1, layer = 0, er: any =
   // WebGPU 不可在 s===0 時把 generateMipmaps 設為 false，否則 GPUTexture 會永久鎖死 mipLevelCount=1（殺死 4K 各向異性過濾、Cavity AO、山影與 3D 地形 LOD）！
   // 必須永久維持 generateMipmaps=true，改用 Three.js r188 原生 mipmapsAutoUpdate 延後到最後一條才一次生成完整 Mipmap 金字塔
   T.mipmapsAutoUpdate = mip && s === n - 1;
+  // 遠方行星十二顆擠在同一疊貼圖裡：只縮這一顆的，不然每烤一張都把整疊重縮一次（一百趟），進新恆星系會頓
+  if (layer >= 0 && rt.depth > 1 && (renderer as any).backend.isWebGPUBackend)
+    (renderer as any).backend.get(T).mipmapLayers = new Set([layer]);
   blit(bakeMat(typeOf(p).surface, k), rt, layer);
   T.mipmapsAutoUpdate = mip;
   rt.scissorTest = false;
@@ -220,8 +242,8 @@ export const post = new (class {
   declare full: RT;
   declare pic: RT;
   declare mips: RT[];
-  declare down: ShaderMat;
-  declare up: ShaderMat;
+  declare down: ShaderMat[];
+  declare up: ShaderMat[];
   declare comp: ShaderMat;
   declare ldr: RT;
   declare upx: ShaderMat;
@@ -229,6 +251,8 @@ export const post = new (class {
   declare ei: number;
   declare meter: ShaderMat;
   declare pipeline: THREE.RenderPipeline;
+  /** 調色的精簡版：平常、轉鏡頭時各一支，編好才換上 */
+  declare calm: { mats: any[]; ok: boolean };
   declare sceneTexNode: any;
   declare pq: Quat;
   declare m3: M4;
@@ -240,7 +264,7 @@ export const post = new (class {
 
   // 保留與上層（lab.ts / fx.ts / swarm.ts / verify.mjs）相容的公開屬性
   toss = true;
-  over: { k: number; ready: boolean; prep(cam: any): void; draw(): void; top(): void } = {
+  over: { k: number; ready: boolean; prep(cam: any): boolean | void; draw(): void; top(): void } = {
     k: 0,
     ready: false,
     prep() {},
@@ -370,14 +394,24 @@ export const post = new (class {
     this.meter = createMeterMat({ t: { value: null }, uPrev: { value: null }, uRate: { value: 1 } });
 
     // 光暈照原版的做法：六層、越大層越淡。換成 Three.js 的 BloomNode 會把光攤得太開，整個畫面蒙一層霧
-    this.down = createBloomDownMat({ t: { value: null }, px: { value: new THREE.Vector2() }, th: { value: 0 } });
-    this.up = createBloomUpMat({ t: { value: null }, px: { value: new THREE.Vector2() }, k: { value: 0.82 } });
+    // 一層一份材質：共用的話每畫一層都要改寫參數，一張畫面多送十一次
+    this.down = this.mips.map((_, i) =>
+      createBloomDownMat({
+        t: { value: null },
+        px: { value: new THREE.Vector2() },
+        th: { value: i ? 0 : 0.95 },
+      }),
+    );
+    this.up = this.mips
+      .slice(1)
+      .map(() => createBloomUpMat({ t: { value: null }, px: { value: new THREE.Vector2() }, k: { value: 0.82 } }));
 
     // 輸出已含 AgX gamma，關閉預設色彩轉換
     this.sceneTexNode = texture(this.rt.texture);
     this.pipeline = new THREE.RenderPipeline(renderer);
     this.pipeline.outputColorTransform = false;
     this.pipeline.outputNode = buildPostFinalNode(this.sceneTexNode, texture(this.mips[0].texture), postU);
+    this.calm = { mats: [], ok: false };
 
     this.pq = new THREE.Quaternion();
     this.m3 = new THREE.Matrix4();
@@ -818,11 +852,8 @@ export const post = new (class {
 
     // 1. 繪製主世界（若在座艙中先由 prep() 壓入座艙遮罩深度 0.0，確保主世界與空間場皆準確被座艙框遮蔽）
     renderer.setRenderTarget(target);
-    if (this.over.k > 0) {
-      renderer.clear();
-      this.over.prep(cam);
-      renderer.render(scene, cam);
-    } else whole(true, () => renderer.render(scene, cam));
+    const masked = this.over.k > 0 && whole(true, () => this.over.prep(cam)); // 座艙先畫的話，由它那一趟清
+    whole(!masked, () => renderer.render(scene, cam));
 
     if (doJitter) {
       cam.projectionMatrix.elements[8] = p8;
@@ -894,14 +925,12 @@ export const post = new (class {
     this.mark('調色');
 
     if (!this.big) {
-      renderer.setRenderTarget(null);
-      whole(true, () => this.pipeline.render());
+      this.tone(null);
       this.endGpuTimer(timingThis);
       this.over.top();
       return this.mark();
     }
-    renderer.setRenderTarget(this.ldr);
-    whole(true, () => this.pipeline.render());
+    this.tone(this.ldr);
     this.upx.uniforms.t.value = this.ldr.texture;
     blit(this.upx, null);
     this.endGpuTimer(timingThis);
@@ -911,20 +940,19 @@ export const post = new (class {
 
   /** 把 src 的亮部收成一張光暈，結果在 mips[0] */
   glow(src: RT) {
-    const D = this.down.uniforms,
-      U = this.up.uniforms;
     this.mips.forEach((m, i) => {
+      const D = this.down[i].uniforms;
       D.t.value = src.texture;
       D.px.value.set(1 / src.width, 1 / src.height);
-      D.th.value = i ? 0 : 0.95;
-      blit(this.down, m);
+      blit(this.down[i], m);
       src = m;
     });
     for (let i = this.mips.length - 1; i > 0; i--) {
-      const s = this.mips[i];
+      const s = this.mips[i],
+        U = this.up[i - 1].uniforms;
       U.t.value = s.texture;
       U.px.value.set(1 / s.width, 1 / s.height);
-      blit(this.up, this.mips[i - 1]);
+      blit(this.up[i - 1], this.mips[i - 1]);
     }
   }
 
@@ -942,6 +970,45 @@ export const post = new (class {
       rehearse = null;
     }
     return Promise.allSettled(jobs);
+  }
+
+  /** 編好調色的精簡版 */
+  async simmer() {
+    const U = this.comp.uniforms;
+    this.calm.mats = [false, true].map(blur =>
+      makePassMat(
+        buildPostFinalNode(this.sceneTexNode, texture(this.mips[0].texture), U, { shock: false, blur, near: !TOUCH }),
+        U,
+      ),
+    );
+    await Promise.all(this.calm.mats.flatMap(m => [cook(m, this.ldr), cook(m, null)]));
+    this.calm.ok = true;
+  }
+  /** 這一幀沒有任何特殊效果時，用精簡版調色（算出來的顏色相同）；有的話回傳 null，用什麼都會畫的那支 */
+  mood(): any {
+    if (!this.calm.ok) return null;
+    const U = this.comp.uniforms,
+      v = (k: string) => U[k].value,
+      shock =
+        v('uCut').w > 0 ||
+        v('uGlass').y > 0 ||
+        v('uPinch').w !== 0 ||
+        v('uCA') > 0 ||
+        v('uDof').x > 0 ||
+        v('uHush').z > 0 ||
+        v('uInk').z > 0.5 ||
+        v('uFlash').lengthSq() > 0 ||
+        aaaU.uSplit.value > 0.005 ||
+        v('uLens').some((l: any) => l.w > 0),
+      near = aaaU.uLook.value > 0.5 || v('uAOOn') || v('uRaysOn') || v('uSSROn') || v('uSSGIOn');
+    return shock || (near && TOUCH) ? null : this.calm.mats[v('uMB') > 0 ? 1 : 0];
+  }
+  /** 調色：把這一幀收成螢幕上的顏色 */
+  tone(rt: RT | null) {
+    const m = this.mood();
+    if (m) return blit(m, rt);
+    renderer.setRenderTarget(rt);
+    whole(true, () => this.pipeline.render());
   }
 
   endGpuTimer(timingThis: boolean) {

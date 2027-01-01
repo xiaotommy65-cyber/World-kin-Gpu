@@ -142,6 +142,7 @@ export const gpu = {
       }
       await post.rehearse();
     }
+    if (aaa.isWebGPU) await post.simmer().catch(e => console.warn('調色精簡版編譯失敗', e));
     await Promise.allSettled([
       this.send([...scene.children]),
       this.send([g]),

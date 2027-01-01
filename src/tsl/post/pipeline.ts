@@ -149,8 +149,16 @@ export function createMeterMat(U: Record<string, any>) {
   return makePassMat(frag(), U);
 }
 
-/** 2. 完整後製合成節點（1:1 對應 post-final.frag，直接接入 RenderPipeline.outputNode） */
-export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Record<string, any>) {
+/** 2. 完整後製合成節點（1:1 對應 post-final.frag，直接接入 RenderPipeline.outputNode）。
+    has 說明這一支要不要編進特殊效果：數值是 0 的段落雖然不會跑，仍會佔住顯示卡的暫存空間，手機特別明顯。
+    shock＝斬擊、玻璃、黑洞、震波、色散、蓄力、閃光、黑白閃、景深、分割對照；blur＝動態模糊；near＝貼地與電腦才有的那幾層。
+    沒有編進去的效果，數值必須是 0，由 render.ts 的 mood() 把關 */
+export function buildPostFinalNode(
+  sceneTexNode: any,
+  bloomTexNode: any,
+  U: Record<string, any>,
+  has = { shock: true, blur: true, near: true },
+) {
   const uBloom = refU(U.uBloom, 'float');
   const uSharp = refU(U.uSharp, 'float');
   const uGrade = refU(U.uGrade, 'vec2');
@@ -213,8 +221,12 @@ export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Reco
     const rim = float(0.0).toVar();
     const frg = float(0.0).toVar();
 
+    // 特殊效果整段：精簡的那幾支不編
+    const when = (on: boolean, cond: any, fn: () => void) => {
+      if (on) If(cond, fn);
+    };
     // 次元斬錯位與碎玻璃 Voronoi 折射
-    If(uCut.w.greaterThan(0.0).or(uGlass.y.greaterThan(0.0)), () => {
+    when(has.shock, uCut.w.greaterThan(0.0).or(uGlass.y.greaterThan(0.0)), () => {
       const T = vec2(cos(uCut.z), sin(uCut.z));
       const N = vec2(T.y.negate(), T.x);
       const d = uv.sub(uCut.xy).mul(A);
@@ -276,7 +288,7 @@ export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Reco
     // 3 格黑洞引力透鏡扭曲（B3 AAA 升級：非對稱多普勒愛因斯坦光子環 ＋ 引力透鏡光學色散）
     const lensGlow = vec3(0.0).toVar();
     const lensCA = vec2(0.0).toVar();
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; has.shock && i < 3; i++) {
       const L = uLens.element(i);
       If(L.w.greaterThan(0.0), () => {
         const d = uv.sub(L.xy).mul(A).toVar();
@@ -306,7 +318,7 @@ export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Reco
     }
 
     // 衝擊捏縮（B3 AAA 升級：雙環超音速折射震波與稜鏡邊緣色散）
-    If(uPinch.w.notEqual(0.0), () => {
+    when(has.shock, uPinch.w.notEqual(0.0), () => {
       const d = uv.sub(uPinch.xy).mul(A).toVar();
       const rLen = length(d).toVar();
       const r = rLen.div(uPinch.z).toVar();
@@ -334,17 +346,22 @@ export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Reco
     });
 
     // 色散取樣（融合原版色散 + B3 引力透鏡與震波光學色散）
-    const o = uv.sub(0.5).mul(uCA).add(vec2(cos(uCut.z), sin(uCut.z)).mul(frg)).add(lensCA);
-    const c = vec3(
-      sceneTexNode.sample(toRT(uv.add(o))).level(0.0).r,
-      sceneTexNode.sample(toRT(uv)).level(0.0).g,
-      sceneTexNode.sample(toRT(uv.sub(o))).level(0.0).b,
-    ).toVar();
+    const c = vec3(0.0).toVar();
+    if (has.shock) {
+      const o = uv.sub(0.5).mul(uCA).add(vec2(cos(uCut.z), sin(uCut.z)).mul(frg)).add(lensCA);
+      c.assign(
+        vec3(
+          sceneTexNode.sample(toRT(uv.add(o))).level(0.0).r,
+          sceneTexNode.sample(toRT(uv)).level(0.0).g,
+          sceneTexNode.sample(toRT(uv.sub(o))).level(0.0).b,
+        ),
+      );
+    } else c.assign(sceneTexNode.sample(toRT(uv)).level(0.0).rgb);
     c.addAssign(lensGlow);
 
     // 動態模糊（鏡頭旋轉 + 衝刺放射模糊）
     const bl = float(0.0).toVar();
-    If(uMB.greaterThan(0.0), () => {
+    when(has.blur, uMB.greaterThan(0.0), () => {
       const q = uMV.mul(vec4(uv.mul(2.0).sub(1.0), 1.0, 1.0));
       const v0 = uv.sub(q.xy.div(q.w).mul(0.5).add(0.5)).add(uv.sub(0.5).mul(uRush.w));
       const e = uv.sub(uRush.xy).mul(A);
@@ -366,7 +383,7 @@ export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Reco
     });
 
     // 景深合成
-    If(uDof.x.greaterThan(0.0), () => {
+    when(has.shock, uDof.x.greaterThan(0.0), () => {
       const q = tDof.sample(toRT(uv)).level(0.0);
       const s = smoothstep(0.25, 0.75, q.a);
       const blended = select(uDof.y.greaterThan(0.5), mix(q.rgb, c, s), q.rgb.add(c.mul(float(1.0).sub(q.a))));
@@ -399,7 +416,7 @@ export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Reco
     });
 
     // AAA 半解析 GTAO 接觸環境光遮蔽合成（高發光體自動免受遮蔽，保護恆星、霓虹、熔岩與爆炸火光）
-    If(uAOOn.greaterThan(0.5), () => {
+    when(has.near, uAOOn.greaterThan(0.5), () => {
       const aoVal = tAO.sample(toRT(uv)).level(0.0).r;
       const lum = max(c.r, max(c.g, c.b));
       const emissiveGuard = float(1.0).div(float(1.0).add(lum.mul(lum).mul(0.95)));
@@ -419,7 +436,7 @@ export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Reco
     If(uVolOn.greaterThan(0.5), () => {
       c.addAssign(tVol.sample(toRT(uv)).level(0.0).rgb.mul(flareGuard).mul(core));
     });
-    If(uRaysOn.greaterThan(0.5), () => {
+    when(has.near, uRaysOn.greaterThan(0.5), () => {
       // 4 點旋轉交叉雙線性濾波：完全融化半解析丁達爾光柱的 IGN 抖動點陣，避免 CAS 銳化出太陽周圍圓盤網格
       const rOffA = vec2(uPx.x.mul(1.8), uPx.y.mul(0.9));
       const rOffB = vec2(uPx.x.mul(-0.9), uPx.y.mul(1.8));
@@ -436,11 +453,11 @@ export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Reco
       c.addAssign(tAna.sample(toRT(uv)).level(0.0).rgb.mul(uBloom.mul(0.28).add(0.14)).mul(flareGuard).mul(core));
     });
     // D4 半解析螢幕空間反射合成（火光／雷射／切割環／日光倒映於海面、機甲與座艙）
-    If(uSSROn.greaterThan(0.5), () => {
+    when(has.near, uSSROn.greaterThan(0.5), () => {
       c.addAssign(tSSR.sample(toRT(uv)).level(0.0).rgb.mul(0.42).mul(flareGuard).mul(core));
     });
     // Phase 2E #2：半解析螢幕空間全域光照間接反彈（高發光體自動豁免，防止火焰／太陽二次增亮）
-    If(uSSGIOn.greaterThan(0.5), () => {
+    when(has.near, uSSGIOn.greaterThan(0.5), () => {
       const lC = max(c.r, max(c.g, c.b));
       const giGuard = float(1.0).div(float(1.0).add(lC.mul(lC).mul(0.85)));
       c.addAssign(tSSGI.sample(toRT(uv)).level(0.0).rgb.mul(0.38).mul(giGuard).mul(flareGuard).mul(core));
@@ -455,15 +472,15 @@ export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Reco
     c.mulAssign(expoMul);
 
     // 蓄力暗角壓暗
-    If(uHush.z.greaterThan(0.0), () => {
+    when(has.shock, uHush.z.greaterThan(0.0), () => {
       c.mulAssign(mix(vec3(1.0), vec3(0.24, 0.29, 0.38), uHush.z.mul(smoothstep(0.07, 0.45, length(vUv.sub(uHush.xy).mul(A))))));
     });
 
     // 全域閃光
     const v = vUv.sub(0.5);
     const qF = dot(v.mul(A), v.mul(A));
-    c.mulAssign(vec3(1.0).add(uFlash.mul(1.15)));
-    c.addAssign(uFlash.mul(float(0.1).add(exp(qF.mul(-9.0)).mul(0.95)).add(max(max(uFlash.r, uFlash.g).sub(0.55), 0.0).mul(3.0))));
+    if (has.shock) c.mulAssign(vec3(1.0).add(uFlash.mul(1.15)));
+    if (has.shock) c.addAssign(uFlash.mul(float(0.1).add(exp(qF.mul(-9.0)).mul(0.95)).add(max(max(uFlash.r, uFlash.g).sub(0.55), 0.0).mul(3.0))));
 
     // AgX 色調曲線 + 鏡頭暗角 + 對比與飽和
     c.assign(agxToneMap(c).mul(float(1.0).sub(dot(v, v).mul(mix(0.27, 0.34, uLook)))));
@@ -472,7 +489,7 @@ export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Reco
 
     // A4 電影級深空高反差調色（暗部壓黑 Toe Compression + 電影冷暗/暖亮分離調色 Split Toning + 選擇性自然飽和度）
     // 預設關（?look=film 打開）：它疊在原版調好的 AgX 上，會把天空染藍、雲染黃
-    If(uLook.greaterThan(0.5), () => {
+    when(has.near, uLook.greaterThan(0.5), () => {
       const l0 = dot(c, vec3(0.2126, 0.7152, 0.0722));
       // 深邃太空暗部壓實，同時保持高光區絲滑通透
       const toe = mix(float(0.82), float(1.04), smoothstep(0.02, 0.42, l0));
@@ -503,7 +520,7 @@ export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Reco
     });
 
     // 黑白閃（滿三段蓄力命中瞬間的兩格極端過曝／剪影）
-    If(uInk.z.greaterThan(0.5), () => {
+    when(has.shock, uInk.z.greaterThan(0.5), () => {
       const r = length(vUv.sub(uInk.xy).mul(A)).div(sqrt(min(uAsp, 1.0)));
       const V0 = dot(sceneTexNode.sample(toRT(vUv)).level(0.0).rgb, vec3(0.3, 0.59, 0.11));
       const M = float(0.0).toVar();
@@ -524,7 +541,7 @@ export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Reco
     });
 
     // 即時前後分割對比模式（?compare=1 或按 \ 鍵：左半原版 1:1 WebGPU，右半 AAA 次世代 WebGPU）
-    If(uSplit.greaterThan(0.005).and(uSplit.lessThan(0.995)), () => {
+    when(has.shock, uSplit.greaterThan(0.005).and(uSplit.lessThan(0.995)), () => {
       const cmpCol = tCmp.sample(toRT(vUv)).level(0.0).rgb;
       const onLeft = step(vUv.x, uSplit);
       const lineDist = abs(vUv.x.sub(uSplit));

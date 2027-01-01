@@ -422,8 +422,10 @@ function frame(now: number) {
   }
   shakeCam.updateMatrixWorld();
   const C = post.comp.uniforms;
+  // 閃光與色散是慢慢淡掉的，淡到看不出來（不到千分之一、不到十分之一個像素）就當作沒有，調色才換得回精簡版
   C.uFlash.value.copy(fx.flash);
-  C.uCA.value = fx.ca;
+  if (Math.max(...fx.flash) < 8e-4) C.uFlash.value.set(0, 0, 0);
+  C.uCA.value = fx.ca < 1.5e-4 ? 0 : fx.ca;
   C.uTime.value = clock % 10;
   C.uBloom.value = 0.55 * (TUNE.bloom as any);
   C.uExpo.value = TUNE.expo;

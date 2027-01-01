@@ -6,7 +6,7 @@ import * as THREE from './three';
 import * as Sim from '../sim/index';
 import { CALM, GFX, PI, TAU, TUNE, V3, clamp, lerp, rnd, rvec, sstep, typeOf } from './core';
 import { game, pilot } from './state';
-import { SUN, camera, eye, fxTex, renderer, scene, setStage } from './render';
+import { SUN, camera, eye, fxTex, renderer, scene, setStage, whole } from './render';
 import { U, scars } from './planet';
 import { lightU, worldLight } from './space';
 import { K, fx, parts, rocks, toLocal, toWorld } from './fx';
@@ -296,8 +296,7 @@ export const ship = new (class {
     this.u.tSh.value = null;
     pike.cast(S.sc, S.m);
     renderer.setRenderTarget(S.rt);
-    renderer.clear();
-    renderer.render(S.sc, S.cam);
+    whole(true, () => renderer.render(S.sc, S.cam));
     renderer.setRenderTarget(null);
     this.u.tSh.value = S.rt.texture;
   }

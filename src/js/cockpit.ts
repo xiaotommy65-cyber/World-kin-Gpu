@@ -11,7 +11,7 @@ import { createShipMat } from '../tsl/craft/ship';
 import { CALM, PI, TUNE, V3, clamp, lerp, sstep } from './core';
 import { game } from './state';
 import { spring, sprung } from './spring';
-import { SUN, camera, post, renderer } from './render';
+import { SUN, camera, post, renderer, whole } from './render';
 import { fx } from './fx';
 import { store } from './store';
 import { rig, univ } from './universe';
@@ -725,15 +725,15 @@ export const cockpit = new (class {
     g.updateMatrixWorld();
     this.mask.matrixWorld.copy(g.matrixWorld);
     this.mask.matrixWorldAutoUpdate = false;
-    if (hel) return; // 頭盔幾乎不擋視線，不值得先佔深度
+    if (hel) return false; // 頭盔幾乎不擋視線，不值得先佔深度
     // depthNode = 0.0 已在 TSL 階段壓在最近深度面，無需呼叫 gl.depthRange
     renderer.render(this.mask, this.cam);
+    return true;
   }
   // 疊在主畫面上
   draw() {
     if (!this.ready) return;
-    renderer.clearDepth();
-    renderer.render(this.scene, this.cam);
+    whole(true, () => renderer.render(this.scene, this.cam), false);
   }
   top() {
     helm.draw();

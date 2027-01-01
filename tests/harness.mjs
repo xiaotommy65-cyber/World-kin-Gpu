@@ -33,18 +33,37 @@ const READ = blind => {
 };
 const BLIND = () => {
   // 只清畫布，不用 R.clear()：在 WebGL 2 備援上它清的是「上一張畫過的貼圖」，剛烤好的那一條地表會被擦掉（時有時無，看兩件事誰先）
-  const wipe = gl => { const fb = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), sc = gl.isEnabled(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.disable(gl.SCISSOR_TEST); gl.clear(gl.COLOR_BUFFER_BIT); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb); if (sc) gl.enable(gl.SCISSOR_TEST); };
   Object.defineProperty(window, 'WORLDKILN', { configurable: true, set(W) {
     Object.defineProperty(window, 'WORLDKILN', { value: W, writable: true, configurable: true });
-    window.READS?.(W); const P = W.post, R = W.renderer, gl = R.getContext(), draw = P.render, rt = R.readRenderTargetPixels, px = gl.readPixels, bad = () => window.DRAW || console.error('關掉繪圖時讀了畫面，這項測試要先開 DRAW');
+    window.READS?.(W); const P = W.post, R = W.renderer, gl = R.backend.isWebGLBackend ? R.getContext() : {}, draw = P.render, rt = R.readRenderTargetPixels, px = gl.readPixels, bad = () => window.DRAW || console.error('關掉繪圖時讀了畫面，這項測試要先開 DRAW');
     // 畫布還是清一次，讓瀏覽器照常更新畫面；完全不更新時，手指放開後的下一個點擊有時會消失
     P.render = function (...a) { if (window.DRAW === 'still') return; if (window.DRAW) return draw.apply(this, a); R.setRenderTarget(null); const S = R.backend.state; /* 引擎清畫布時不會自己切回畫布，會把上一張畫的（例如烤到一半的地表那一條）清成空白 */ S?.bindFramebuffer?.(gl.FRAMEBUFFER, null); S?.setScissorTest?.(false); R.clear(); };
     R.readRenderTargetPixels = function (t, ...a) { if (t === P.rt || t === P.ldr || P.mips.includes(t) || P.eye.includes(t)) bad(); return rt.call(this, t, ...a); };
-    gl.readPixels = function (...a) { if (!gl.getParameter(gl.READ_FRAMEBUFFER_BINDING)) bad(); return px.apply(this, a); };
+    if (px) gl.readPixels = function (...a) { if (!gl.getParameter(gl.READ_FRAMEBUFFER_BINDING)) bad(); return px.apply(this, a); };
     const D = CanvasRenderingContext2D.prototype, di = D.drawImage, C = HTMLCanvasElement.prototype;
     D.drawImage = function (s, ...a) { if (s === R.domElement) bad(); return di.call(this, s, ...a); };
     for (const n of ['toBlob', 'toDataURL']) { const f = C[n]; C[n] = function (...a) { if (this === R.domElement) bad(); return f.apply(this, a); }; }
   } });
+};
+
+// WGPU=1：跑真的 WebGPU（一樣是軟體算）。平常的測試走 WebGL 2 備援，抓不到只有 WebGPU 才有的錯。
+// 這種環境把畫布送上螢幕會卡死，所以讓遊戲畫到自己準備的貼圖，拍照前再讀回來貼在原本的位置。慢三四倍，只拿來拍照
+export const WGPU = !!process.env.WGPU;
+const SHIM = () => {
+  let dev = null, tex = null, fmt = '';
+  const C = GPUCanvasContext.prototype;
+  C.configure = function (o) { dev = o.device; fmt = o.format; tex = null; dev.addEventListener('uncapturederror', e => console.error('WebGPU：' + e.error.message)); };
+  C.unconfigure = () => {};
+  C.getCurrentTexture = function () { const { width, height } = this.canvas; if (!tex || tex.width !== width || tex.height !== height) tex = dev.createTexture({ size: [width, height], format: fmt, usage: 1 | 2 | 4 | 16 }); return tex; };
+  window.SHOW = async () => {
+    const { width: w, height: h } = tex, row = Math.ceil(w * 4 / 256) * 256, b = dev.createBuffer({ size: row * h, usage: 1 | 8 }), e = dev.createCommandEncoder();
+    e.copyTextureToBuffer({ texture: tex }, { buffer: b, bytesPerRow: row }, [w, h]); dev.queue.submit([e.finish()]); await b.mapAsync(1);
+    const s = new Uint8Array(b.getMappedRange()), o = new ImageData(w, h), [r, k] = fmt.startsWith('bgra') ? [2, 0] : [0, 2];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * row + x * 4, j = (y * w + x) * 4; o.data[j] = s[i + r]; o.data[j + 1] = s[i + 1]; o.data[j + 2] = s[i + k]; o.data[j + 3] = 255; }
+    b.destroy(); const v = document.querySelector('#view'); let c = document.querySelector('#copy');
+    if (!c) { c = document.createElement('canvas'); c.id = 'copy'; c.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none'; v.after(c); }
+    c.width = w; c.height = h; c.getContext('2d').putImageData(o, 0, 0);
+  };
 };
 
 // 遊戲裡的亂數每次執行都不同，才碰得到各種情況；但種子會印出來，失敗時用 WK_SEED=種子 就能重來一次同樣的亂數
@@ -56,7 +75,7 @@ const PAWS = () => { const L = window.PAWS = []; for (const t of ['pointerdown',
 
 /** 用 blind 開的網頁拍一張：只畫這一張，其餘時間不畫，所以快很多。拍照用的工具都走這裡 */
 export async function photo(p, file) {
-  await p.evaluate(() => { window.DRAW = 1; return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => { window.DRAW = 'still'; r(); }))); });
+  await p.evaluate(() => { window.DRAW = 1; return new Promise(r => requestAnimationFrame(() => requestAnimationFrame(async () => { window.DRAW = 'still'; await window.SHOW?.(); r(); }))); });
   await p.screenshot({ path: file, ...file.endsWith('.jpg') ? { type: 'jpeg', quality: 88 } : {} }); await p.evaluate(() => { window.DRAW = 0; });
 }
 
@@ -68,8 +87,8 @@ export async function start({ query = '?q=low', width = 960, height = 600, sfxDi
   if (!query.includes('dawn=')) query += '&dawn=0'; // 預設抵達就停好，不演日出；測它時明寫 dawn=1
   if (!query.includes('wear=')) query += '&wear=' + (process.env.WEAR || 0); // 預設不做地形沖刷：背景算好的時間不固定，畫面就不可重現。wear=2 當場算完
   // 預設用軟體渲染，每台電腦結果一致；設 GPU=1 會打開看得見的視窗、改用真的顯示卡（桌機量效能、拍圖鑑時用）
-  const gpu = !!process.env.GPU, browser = await chromium.launch({ headless: !gpu, args: [...gpu ? [] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'], '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
-  const cache = blind && !real && !file && !gpu && !process.env.NOCACHE && store(path.join(ROOT, '.cache', 'bakes'), browser.version());
+  const gpu = !!process.env.GPU, browser = await chromium.launch({ headless: !gpu, args: [...gpu ? [] : WGPU ? ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-webgpu-adapter=swiftshader'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'], '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+  const cache = blind && !WGPU && !real && !file && !gpu && !process.env.NOCACHE && store(path.join(ROOT, '.cache', 'bakes'), browser.version());
   const server = http.createServer((q, r) => {
     if (cache && q.url.startsWith(URL_AT)) return cache(q, r);
     const p = decodeURIComponent(q.url.split('?')[0]);
@@ -88,6 +107,7 @@ export async function start({ query = '?q=low', width = 960, height = 600, sfxDi
   const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: sw ? 'allow' : 'block', ...ctxOpt });
   const page = await ctx.newPage();
   await ctx.addInitScript(DICE, SEED);
+  if (WGPU) await ctx.addInitScript(SHIM);
   await ctx.addInitScript(READ, blind);
   if (blind) await ctx.addInitScript(BLIND); // 掛在 ctx：同一段另外開的分頁也適用
   if (cache) await ctx.addInitScript(BAKES, URL_AT);

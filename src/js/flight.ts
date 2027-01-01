@@ -15,7 +15,7 @@ import { game, pilot } from './state';
 import { spring, sprung } from './spring';
 import { camera, level, roam, setStage } from './render';
 import { createGustMat, createLaneMat } from '../tsl/craft/flight';
-import { quadGeo } from './space';
+import { quadGeo, viewU } from './space';
 import { K, fx, parts } from './fx';
 import { G2W, LY, W2G, info, rig, stars, univ } from './universe';
 import { belt } from './belt';
@@ -955,11 +955,12 @@ export const lane = new (class {
   declare vd: V3;
   declare u: any;
   declare m: Mesh3;
-  constructor(n = GFX === QUALITY.low ? 90 : 200) {
+  constructor(n = GFX === QUALITY.low ? 110 : 300) {
     const g = quadGeo(n),
       a = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
-      a[i * 4] = Math.random() * TAU;
+      // 一半聚成幾束、一半散開：有疏有密，才像氣流，不像下雨
+      a[i * 4] = i % 2 ? Math.random() * TAU : (Math.floor(Math.random() * 11) + 0.5 * Math.random() ** 2) * (TAU / 11);
       a[i * 4 + 1] = Math.sqrt(Math.random());
       a[i * 4 + 2] = Math.random();
       a[i * 4 + 3] = Math.random();
@@ -976,6 +977,7 @@ export const lane = new (class {
       uO: { value: new THREE.Vector2() },
       uT: { value: 0 },
       uLen: { value: 1 },
+      uRes: viewU.uRes,
       uA: { value: 0 },
     };
     this.m = new THREE.Mesh(g, createLaneMat(this.u));
@@ -999,7 +1001,7 @@ export const lane = new (class {
     }
     this.sp += (0.12 + x * 1.5 - this.sp) * (1 - Math.exp(-rd * 4));
     u.uT.value = this.z = (this.z + this.sp * rd) % 1e3;
-    u.uLen.value = (CALM ? 0.4 : 1) * (0.35 + x * 4.2);
+    u.uLen.value = (CALM ? 0.4 : 1) * (0.9 + x * 9);
     u.uA.value = this.a * (CALM ? 0.35 : 0.8);
     u.uO.value.set((R.wx || 0) * 0.85, (R.wy || 0) * 0.6);
   }

@@ -13,7 +13,7 @@ import { createAuroraMat } from '../tsl/cosmos/aurora';
 import { createRingMat } from '../tsl/cosmos/ring';
 import { aaa, aaaCfg } from './aaa';
 
-// 低空立體雲只給精緻以上的畫質：VOL 是沿視線分幾段
+// 低空立體雲只給精緻以上的畫質：VOL 是沿視線分幾段。舊引擎標準檔也開（4 段），這裡等真顯示卡的數字再決定
 const VOL = GFX === QUALITY.high ? 6 : GFX.real ? 8 : 0;
 export const vec4s = (n: number) => Array.from({ length: n }, () => new THREE.Vector4(0, 0, 0, 0)); // w 預設是 1，會被當成啟用中
 // 地表三層：顏色與高度、燈火與水面、雲與坡度
@@ -346,8 +346,12 @@ export const deck = {
 };
 if (VOL)
   clouds.onBeforeRender = () => {
+    // 氣態星整顆就是雲，地平線上再長一排白雲牆反而假
     const d = U.uCam.value.length();
-    U.uVol.value = U.uCloud.value > 0.01 ? deck.k * sstep(1.7, 1.3, d) * sstep(1.035, 1.08, d) : 0;
+    U.uVol.value =
+      U.uCloud.value > 0.01 && Math.abs(U.uLook.value.w - 4) > 0.5
+        ? deck.k * sstep(1.7, 1.3, d) * sstep(1.035, 1.08, d)
+        : 0;
   };
 // 位置在 limb.vert 裡算；網格切得密，環的內外緣才夠圓。排在雲之前：雲自己已經套過大氣
 export const atmo = new THREE.Mesh(new THREE.PlaneGeometry(1, PI * 2, 6, 192).translate(0.5, PI, 0), atmoMat);

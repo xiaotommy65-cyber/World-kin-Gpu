@@ -46,14 +46,18 @@ const measure = () => {
     ].join();
   const now = performance.now();
   if (k === boxKey && now < again) return;
-  const was = k === boxKey ? boxes.join() : ''; // 前後兩次一樣才算定位了：慢的裝置滑動還沒開始就過了半秒
+  const fresh = k !== boxKey;
   boxKey = k;
   boxes = [...document.querySelectorAll<HTMLElement>(BLOCKS)]
     .filter(e => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
     .map(e => e.getBoundingClientRect())
     .filter(r => r.width)
     .map(r => [r.left, r.top, r.right, r.bottom]);
-  again = was && was === boxes.join() ? Infinity : now + 500;
+  // 還在滑就晚點再量：慢的裝置半秒內常常還沒滑到定位
+  const moving = document
+    .getAnimations()
+    .some(a => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity);
+  again = fresh || moving ? now + 500 : Infinity;
 };
 const block = (x0: number, x1: number, y: number) =>
   boxes.find(b => x1 > b[0] - 4 && x0 < b[2] + 4 && y + 12 > b[1] && y - 12 < b[3]);

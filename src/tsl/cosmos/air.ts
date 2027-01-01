@@ -4,7 +4,7 @@ import * as TSL from 'three/tsl';
 import { GFX } from '../../js/core';
 import { aaaU } from '../../js/aaa';
 import { DENSE, GRID, RELIEF } from '../../js/glsl';
-import { makeNodeMat, makePassMat, passUV, refArr, refTex2D, refTex3D, refU } from '../helpers';
+import { makeNodeMat, makePassMat, passUV, positionLocal, refArr, refTex2D, refTex3D, refU } from '../helpers';
 import { hot } from '../lib/ramp';
 
 const {
@@ -38,7 +38,6 @@ const {
   mix,
   smoothstep,
   select,
-  positionLocal,
   modelViewMatrix,
   cameraProjectionMatrix,
   varying,
@@ -501,8 +500,8 @@ export function createAtmoViewMat(U: Record<string, any>) {
     const fog = float(1.0).sub(exp(od.negate().mul(22.0)));
     col.addAssign(vec3(1.6, 0.6, 0.2).mul(ctx.uCrit).mul(fog).mul(1.4));
     // B4 AAA 低空平流層深邃漸層：壓實原本泛灰白的低空天穹，拉出深鈷藍太空過渡與清爽地平線，不增加泛白霧氣
-    const uAAA = refU(aaaU.uAAA, 'float');
-    const skyCurve = select(hit, float(0.0), low.mul(uAAA));
+    const uLook = refU(aaaU.uLook, 'float');
+    const skyCurve = select(hit, float(0.0), low.mul(uLook));
     const zenithDeep = mix(vec3(0.74, 0.82, 1.06), vec3(0.2, 0.34, 0.78), smoothstep(0.01, 0.28, x));
     col.assign(mix(col, col.mul(zenithDeep), skyCurve));
     const alpha = float(1.0)

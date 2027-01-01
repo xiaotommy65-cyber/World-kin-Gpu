@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { aaaU } from '../../js/aaa';
 import { NL, NW } from '../../js/glsl';
-import { makeNodeMat, refArr, refTex2D, refU } from '../helpers';
+import { makeNodeMat, modelWorldMatrix, normalLocal, positionLocal, refArr, refTex2D, refU } from '../helpers';
 import { sampleSpaceIBL } from '../craft/ibl';
 import { fbm, h31, h33, vn } from '../lib/noise';
 import { hot } from '../lib/ramp';
@@ -55,14 +55,11 @@ const {
   attribute,
   storage,
   uv,
-  positionLocal,
-  normalLocal,
   instanceIndex,
   cameraPosition,
   cameraViewMatrix,
   cameraProjectionMatrix,
   modelViewMatrix,
-  modelWorldMatrix,
   screenCoordinate,
   varying,
 } = TSL as any;

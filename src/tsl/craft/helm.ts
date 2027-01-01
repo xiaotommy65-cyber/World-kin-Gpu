@@ -1,7 +1,7 @@
 /* ───────────── 機甲頭盔內部顯示（M3 TSL 轉譯：helm.vert + helm.frag） ───────────── */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { makeNodeMat, refArr, refU } from '../helpers';
+import { makeNodeMat, positionLocal, refArr, refU } from '../helpers';
 
 const {
   Fn,
@@ -31,7 +31,6 @@ const {
   smoothstep,
   select,
   attribute,
-  positionLocal,
   screenCoordinate,
   fwidth,
   varying,

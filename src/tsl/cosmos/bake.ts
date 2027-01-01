@@ -120,7 +120,9 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
   const er: any = Fn(([p]: any) => {
     const a = abs(p);
     const m = max(a.x, max(a.y, a.z));
-    return tE.sample(atan(p.div(m)).mul(1.2732395));
+    // 這個引擎取一般立方體貼圖時會把左右對調，先反過來，河谷才長在算出來的位置
+    const q = atan(p.div(m)).mul(1.2732395);
+    return tE.sample(vec3(q.x.negate(), q.yz));
   });
 
   const cell: any = (p: any) => {

@@ -1,7 +1,7 @@
 /* ───────────── 粒子、碎岩、電漿帶、32K 碎屑群與星球崩解（M4 TSL 轉譯） ───────────── */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { makeNodeMat, refArr, refTex2D, refU } from '../helpers';
+import { makeNodeMat, modelWorldMatrix, positionLocal, refArr, refTex2D, refU } from '../helpers';
 import { aaaU } from '../../js/aaa';
 import { fbm, vn } from '../lib/noise';
 import { hot } from '../lib/ramp';
@@ -45,13 +45,11 @@ const {
   bitXor,
   shiftRight,
   attribute,
-  positionLocal,
   instanceIndex,
   cameraPosition,
   cameraViewMatrix,
   cameraProjectionMatrix,
   modelViewMatrix,
-  modelWorldMatrix,
   dFdx,
   dFdy,
   fwidth,

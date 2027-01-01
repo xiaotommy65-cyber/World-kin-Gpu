@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { aaaU } from '../../js/aaa';
-import { makeNodeMat, refU } from '../helpers';
+import { makeNodeMat, modelWorldMatrix, positionLocal, refU } from '../helpers';
 import { h31, vn } from '../lib/noise';
 
 const {
@@ -26,8 +26,6 @@ const {
   smoothstep,
   select,
   fwidth,
-  positionLocal,
-  modelWorldMatrix,
   cameraViewMatrix,
   cameraProjectionMatrix,
   cameraPosition,

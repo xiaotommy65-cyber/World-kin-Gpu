@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { aaaU } from '../../js/aaa';
-import { makeNodeMat, refU } from '../helpers';
+import { makeNodeMat, positionLocal, refU } from '../helpers';
 import { fbm, vn } from '../lib/noise';
 
 const {
@@ -33,7 +33,6 @@ const {
   mix,
   smoothstep,
   fract,
-  positionLocal,
   modelViewMatrix,
   cameraProjectionMatrix,
   screenCoordinate,

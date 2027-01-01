@@ -2,7 +2,18 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 
-const { reference, texture, cubeTexture, texture3D, uniform, uniformArray, uv, vec2, float } = TSL as any;
+const { reference, referenceAttribute, texture, cubeTexture, texture3D, uniform, uniformArray, uv, vec2, float, Fn } = TSL as any;
+
+/* 頂點的三個起點，一律從這裡拿，不要用 three/tsl 的同名節點。
+   InstancedMesh 在引擎裡會先把 positionLocal、normalLocal 乘上 instanceMatrix，拿它當「物件自己的座標」
+   花紋、關節與法線就全錯；這裡給的是網格原本的座標，instanceMatrix 併在 modelWorldMatrix 裡，和原版的寫法一樣 */
+export const positionLocal = (TSL as any).positionGeometry;
+export const normalLocal = (TSL as any).normalGeometry;
+export const modelWorldMatrix = Fn(([_]: any, builder: any) =>
+  builder.object?.isInstancedMesh
+    ? (TSL as any).modelWorldMatrix.mul(referenceAttribute('instanceMatrix', 'mat4'))
+    : (TSL as any).modelWorldMatrix,
+)(float(0));
 
 /** 全螢幕 RenderTarget Pass 的標準化 UV（y=0 在上方、y=1 在下方，對齊 Three.js r188 WebGPU / WebGL2 取樣慣例） */
 export const passUV = () => {
@@ -10,11 +21,19 @@ export const passUV = () => {
   return vec2(u.x, float(1.0).sub(u.y));
 };
 
-// 1×1 安全佔位貼圖：WebGPU 不允許 null 貼圖綁定（即使在未走到的 if 分支內）
-export const DUMMY_2D = (() => {
-  const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
+// 1×1 安全佔位貼圖：WebGPU 不允許 null 貼圖綁定（即使在未走到的 if 分支內）。
+// 取樣方式在編著色器當下就照佔位圖定死了，之後換上真的貼圖也不會改。所以佔位圖一定要設成平滑、可重複：
+// 預設的「最近點」會讓晚一步才到的貼圖（熔岩餘熱、岩石、金屬、海浪、立體雲）變成一格一格，左右接縫外也讀不到
+const soft = <T extends THREE.Texture>(t: T): T => {
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  if ('wrapR' in t) (t as any).wrapR = THREE.RepeatWrapping;
   t.needsUpdate = true;
   return t;
+};
+export const DUMMY_2D = (() => {
+  const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1);
+  return soft(t);
 })();
 
 export const DUMMY_CUBE = (() => {
@@ -24,20 +43,17 @@ export const DUMMY_CUBE = (() => {
     return f;
   });
   const t = new THREE.CubeTexture(faces as any);
-  t.needsUpdate = true;
-  return t;
+  return soft(t);
 })();
 
 export const DUMMY_3D = (() => {
   const t = new THREE.Data3DTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, 1);
-  t.needsUpdate = true;
-  return t;
+  return soft(t);
 })();
 
 export const DUMMY_ARRAY = (() => {
   const t = new THREE.DataArrayTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, 1);
-  t.needsUpdate = true;
-  return t;
+  return soft(t);
 })();
 
 /** 將 TextureNode 設為獨立不可合併，並以即時 getter 追蹤 box.value（避免同用 DUMMY 造成綁定合併或延遲一幀） */
@@ -126,6 +142,7 @@ export function makePassMat(
   mat.depthTest = false;
   mat.depthWrite = false;
   mat.fragmentNode = fragmentNode;
+  mat.forceSinglePass = true; // 和 ShaderMaterial 一樣：半透明的雙面只畫一次，不設會前後各畫一次，又慢又疊兩層
   mat.uniforms = uniforms;
   if (defines) mat.defines = defines;
   Object.assign(mat, rest);
@@ -148,6 +165,7 @@ export function makeNodeMat(opts: {
   if (positionNode) mat.positionNode = positionNode;
   mat.fragmentNode = fragmentNode;
   if (depthNode) mat.depthNode = depthNode;
+  mat.forceSinglePass = true; // 同上
   mat.uniforms = uniforms;
   if (defines) mat.defines = defines;
   Object.assign(mat, rest);

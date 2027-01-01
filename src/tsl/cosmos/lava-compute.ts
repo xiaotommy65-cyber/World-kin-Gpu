@@ -29,7 +29,6 @@ const {
   max,
   min,
   clamp,
-  fract,
   smoothstep,
   dot,
   atan,
@@ -110,8 +109,9 @@ export function createLavaCompute(texA: any, texB: any, width: number, height: n
 
             If(nDist.lessThan(2.6), () => {
               const ang = atan(pd.y, pd.x);
-              const crackWave = fract(sin(ang.mul(7.0).add(h.x.mul(91.3))).mul(43758.5453));
-              const rays = smoothstep(float(0.35), float(0.92), cos(ang.mul(11.0).add(crackWave.mul(6.283))).mul(0.5).add(0.5));
+              // 裂縫只能用平滑的波：這張圖一格有0.012 弧度，用逐格亂數會在低空放大成一塊塊發亮的方塊
+              const sway = sin(ang.mul(3.0).add(h.x.mul(91.3))).mul(1.7).add(sin(ang.mul(5.0).sub(h.y.mul(57.1))).mul(0.9));
+              const rays = smoothstep(float(0.35), float(0.92), cos(ang.mul(7.0).add(sway)).mul(0.5).add(0.5));
 
               const core = exp(nDist.mul(nDist).negate().mul(2.4)).mul(h.w);
               const ringRim = exp(nDist.sub(0.92).mul(5.2).mul(nDist.sub(0.92).mul(5.2)).negate()).mul(h.w.mul(0.9));

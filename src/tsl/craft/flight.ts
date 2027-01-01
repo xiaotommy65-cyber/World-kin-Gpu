@@ -1,7 +1,7 @@
 /* ───────────── 自由飛行：掠地氣流與躍遷航道光條（M3 TSL 轉譯：flight.ts） ───────────── */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { makeNodeMat, refU } from '../helpers';
+import { makeNodeMat, positionLocal, refU } from '../helpers';
 
 const {
   Fn,
@@ -21,7 +21,6 @@ const {
   smoothstep,
   select,
   attribute,
-  positionLocal,
   cameraPosition,
   cameraViewMatrix,
   cameraProjectionMatrix,

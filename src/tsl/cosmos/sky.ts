@@ -4,7 +4,7 @@ import * as TSL from 'three/tsl';
 import { GFX } from '../../js/core';
 import { aaaU } from '../../js/aaa';
 import * as Sim from '../../sim/index';
-import { makeNodeMat, makePassMat, passUV, refArr, refTex2D, refTexArray, refTexCube, refU } from '../helpers';
+import { makeNodeMat, makePassMat, modelWorldMatrix, passUV, positionLocal, refArr, refTex2D, refTexArray, refTexCube, refU } from '../helpers';
 import { makeHeavenLib } from '../lib/heaven';
 import { makeNebulaLib } from '../lib/nebula';
 import { fbm, glMat3, h31, h33, rdg, vn } from '../lib/noise';
@@ -50,13 +50,11 @@ const {
   select,
   attribute,
   uv,
-  positionLocal,
   cameraPosition,
   cameraViewMatrix,
   cameraWorldMatrix,
   cameraProjectionMatrix,
   modelViewMatrix,
-  modelWorldMatrix,
   screenCoordinate,
   varying,
 } = TSL as any;
@@ -201,6 +199,7 @@ export function createSkyBakeMat(U: Record<string, any>, isPlate = false) {
 export function createSkyDetailMat(U: Record<string, any>) {
   const uFace = refU(U.uFace, 'int');
   const uW = refU(U.uW, 'mat3');
+  const uGL = refU(U.uGL, 'float');
 
   const v3: any = Fn(([p]: any) => vec3(vn(p), vn(p.zxy.add(17.3)), vn(p.yzx.add(41.7))).sub(0.5));
 
@@ -230,7 +229,9 @@ export function createSkyDetailMat(U: Record<string, any>) {
   const R = glMat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6);
 
   const frag = Fn(() => {
-    const q = passUV().mul(2.0).sub(1.0);
+    // 立方體的面：WebGL 存的列是從下往上；WebGPU 取樣時引擎會把左右對調，這裡先反過來
+    const q0 = passUV().mul(2.0).sub(1.0);
+    const q = vec2(q0.x, q0.y.mul(mix(1.0, -1.0, uGL)));
     const w0 = select(
       uFace.equal(int(0)),
       vec3(1.0, q.y.negate(), q.x.negate()),
@@ -248,7 +249,7 @@ export function createSkyDetailMat(U: Record<string, any>) {
         ),
       ),
     );
-    const w = normalize(w0);
+    const w = normalize(w0.mul(vec3(mix(-1.0, 1.0, uGL), 1.0, 1.0)));
     const d = uW.mul(w).mul(vec3(1.0, 2.1, 1.0));
     const a = v3(d.mul(3.1));
     const b = v3(d.mul(8.0).add(a.mul(2.2)));

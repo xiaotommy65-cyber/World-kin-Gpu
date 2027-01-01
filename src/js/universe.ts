@@ -384,9 +384,10 @@ export const heaven = {
     minFilter: THREE.LinearMipmapLinearFilter,
     magFilter: THREE.LinearFilter,
   }),
-  m: createSkyDetailMat({ uFace: { value: 0 }, uW: { value: W2G } }),
+  m: createSkyDetailMat({ uFace: { value: 0 }, uW: { value: W2G }, uGL: { value: 0 } }),
   bake() {
     const T = this.rt.texture as any;
+    this.m.uniforms.uGL.value = (renderer as any).backend?.isWebGPUBackend ? 0 : 1;
     for (let i = 0; i < 6; i++) {
       // 同 render.ts：必須保持 generateMipmaps=true 讓 WebGPU 第 0 面即配置完整 mipLevelCount，改以 mipmapsAutoUpdate 延後到第 6 面才一次生成
       T.mipmapsAutoUpdate = i === 5;

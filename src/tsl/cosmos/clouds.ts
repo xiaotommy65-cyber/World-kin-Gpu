@@ -3,7 +3,7 @@ import * as TSL from 'three/tsl';
 import { aaaU } from '../../js/aaa';
 import { GFX } from '../../js/core';
 import { NL, NW } from '../../js/glsl';
-import { makeNodeMat, refArr, refTex3D, refU } from '../helpers';
+import { makeNodeMat, positionLocal, refArr, refTex3D, refU } from '../helpers';
 import { makeGrainLib } from '../lib/grain';
 import { seep } from '../lib/ramp';
 import { AIR_H, bindPlanetU } from './air';
@@ -43,7 +43,6 @@ const {
   dFdy,
   fwidth,
   uv,
-  positionLocal,
   modelViewMatrix,
   cameraProjectionMatrix,
   varying,
@@ -54,6 +53,7 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
   const REAL = !!GFX.real;
   const ctx = bindPlanetU(U);
   const uAAA = refU(aaaU.uAAA, 'float');
+  const uLook = refU(aaaU.uLook, 'float');
   const tCloud3D = refTex3D(aaaU.tCloud3D);
   const uCloud3D = refU(aaaU.uCloud3D, 'float');
   const uXLA = refArr(aaaU.uXLA, 'vec4');
@@ -392,7 +392,7 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
 
         const scLegacy = mix(vec3(1.1, 0.52, 0.3), vec3(1.3, 1.28, 1.25), smoothstep(-0.05, 0.3, sd)).mul(ctx.uSunC);
         const scAAA = mix(vec3(1.55, 0.54, 0.22), vec3(1.18, 1.18, 1.2), smoothstep(-0.06, 0.26, sd)).mul(ctx.uSunC);
-        const sc = mix(scLegacy, scAAA, uAAA);
+        const sc = mix(scLegacy, scAAA, uLook);
         const base = mix(mix(vec3(0.72, 0.73, 0.75), vec3(0.3, 0.22, 0.2), ctx.uLava), vec3(0.09, 0.08, 0.08), ash.div(ash.add(cov.mul(ctx.uCloud)).add(0.001)));
         dif.mulAssign(float(1.0).add(nr.mul(tx.sub(0.45).mul(1.5).sub(0.22))));
         if (VOL) {
@@ -417,7 +417,7 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
         }
         dif.addAssign(smoothstep(-0.12, 0.5, sd).mul(clamp(dot(bTilt, ctx.uSun).negate().mul(0.7), -0.45, 0.3)));
         const c = base
-          .mul(sc.mul(max(dif, 0.0)).add(cloudSkyFill).add(vec3(0.008, 0.012, 0.02).mul(mix(float(1.0).add(nr.mul(2.0)), float(0.35), uAAA))))
+          .mul(sc.mul(max(dif, 0.0)).add(cloudSkyFill).add(vec3(0.008, 0.012, 0.02).mul(mix(float(1.0).add(nr.mul(2.0)), float(0.35), uLook))))
           .toVar();
         If(ctx.uAny.w.greaterThan(0.5), () => {
           Loop(NL, ({ i }: any) => {

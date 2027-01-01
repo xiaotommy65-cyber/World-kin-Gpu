@@ -1,7 +1,7 @@
 /* ───────────── 景深遮罩與 22 點黃金角模糊（M4 TSL 轉譯：dof.ts / dof.frag） ───────────── */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { makeNodeMat, makePassMat, passUV, refArr, refTex2D, refU } from '../helpers';
+import { makeNodeMat, makePassMat, modelWorldMatrix, passUV, positionLocal, refArr, refTex2D, refU } from '../helpers';
 
 const {
   Fn,
@@ -19,10 +19,8 @@ const {
   min,
   select,
   attribute,
-  positionLocal,
   cameraViewMatrix,
   cameraProjectionMatrix,
-  modelWorldMatrix,
   screenCoordinate,
   uniform,
 } = TSL as any;

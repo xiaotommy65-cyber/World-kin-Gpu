@@ -93,7 +93,8 @@ export const lavaCompute = {
     if (!this.ready || !this.nodes) return;
     if (!this.needClear && !this.queue.length && performance.now() > this.activeUntil) return;
 
-    const n = Math.min(this.queue.length, MAX_LAVA_HITS);
+    // 這一幀要清空的話，剛打的先留著下一幀再寫：不留，每顆星球的第一波轟炸就沒有餘熱
+    const n = this.needClear ? 0 : Math.min(this.queue.length, MAX_LAVA_HITS);
     this.nodes.uHitCount.value = n;
     for (let i = 0; i < n; i++) {
       const h = this.queue.shift()!;

@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { GFX } from '../../js/core';
 import { aaaU } from '../../js/aaa';
-import { makeNodeMat, refArr, refTex2D, refU } from '../helpers';
+import { makeNodeMat, modelWorldMatrix, positionLocal, refArr, refTex2D, refU } from '../helpers';
 import { vn } from '../lib/noise';
 import { ggxDirAlbedo, worldEnv, worldGain } from '../lib/worldlight';
 import { edgeD, edgeL, edgeN, edgeW, eyeLight, ggx, glint, makeMetalLib, specA } from '../lib/metal';
@@ -41,12 +41,10 @@ const {
   select,
   attribute,
   uv,
-  positionLocal,
   cameraPosition,
   cameraViewMatrix,
   cameraProjectionMatrix,
   modelViewMatrix,
-  modelWorldMatrix,
   frontFacing,
   dFdx,
   dFdy,
@@ -146,6 +144,7 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
   });
 
   const { envLight, selfSh, envRough, iblIrradiance, worldDiffuse, uE, uSunW, uSunC, uAAA } = makeMetalLib(U);
+  const uLook = refU(aaaU.uLook, 'float');
   const uCh = refU(U.uCh, 'float');
   const uTh = refU(U.uTh, 'float');
   const uTime = refU(U.uTime, 'float');
@@ -395,8 +394,8 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
       const mBump = vec3(mSample.x.sub(0.5), mSample.y.sub(0.5), float(0.0)).mul(mix(float(0.08), float(0.18), met));
       n.assign(normalize(n.add(mBump)));
     });
-    const aoEff = pow(max(ao, 0.01), mix(1.0, 1.85, uAAA));
-    const alEff = mix(al, pow(max(al, vec3(0.0)), vec3(1.14)).mul(0.84), uAAA);
+    const aoEff = pow(max(ao, 0.01), mix(mix(1.0, 1.35, uAAA), 1.85, uLook));
+    const alEff = mix(al, pow(max(al, vec3(0.0)), vec3(1.14)).mul(0.84), uLook);
     const mRoughDelta = mSample.b.sub(0.5).mul(0.2).mul(uMetalPBR).mul(uAAA);
     const roEff = mix(ro, clamp(ro.mul(0.78).add(mRoughDelta), 0.1, 0.85), uAAA.mul(met.add(0.45)));
 
@@ -416,10 +415,10 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
     const e2 = ggxDirAlbedo(nv, roEff);
     const spA = specA(n, roEff);
     const spACc = specA(n, mix(0.2, 0.085, uAAA));
-    const keyEff = float(KEY).mul(mix(1.0, 1.24, uAAA));
+    const keyEff = float(KEY).mul(mix(1.0, 1.24, uLook));
     const glintEff = float(GLINT).mul(mix(1.0, 1.85, uAAA));
-    const fillEff = float(FILL).mul(mix(1.0, 0.28, uAAA));
-    const eyeEff = float(EYE).mul(mix(1.0, 0.06, uAAA));
+    const fillEff = float(FILL).mul(mix(1.0, 0.28, uLook));
+    const eyeEff = float(EYE).mul(mix(1.0, 0.06, uLook));
     const gs = glint(f0, worldGain(f0, e2.x), nh, nl, nv, max(dot(V, h), 0.0), spA).mul(0.76).mul(keyEff).mul(sh);
     const fe = worldEnv(f0, e2);
 
@@ -430,7 +429,7 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
       .add(vec3(0.15, 0.155, 0.16).mul(eyeEff).mul(nv));
     const specEnv = envRough(R, E, roEff)
       .mul(mix(1.0, 1.15, uAAA))
-      .add(eyeLight(R, V).mul(met).mul(mix(1.6, 0.35, uAAA)));
+      .add(eyeLight(R, V).mul(met).mul(mix(1.6, 0.35, uLook)));
 
     const c = alEff
       .mul(float(1.0).sub(met))
@@ -448,7 +447,7 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
           uSunC
             .mul(min(ggx(nh, spACc).mul(nl).mul(sh).mul(mix(0.42, 0.88, uAAA)), 12.0))
             .mul(glintEff)
-            .add(mix(E, EClear.mul(1.12), uAAA).add(eyeLight(R, V).mul(mix(1.0, 0.15, uAAA))).mul(aoEff))
+            .add(mix(E, EClear.mul(1.12), uAAA).add(eyeLight(R, V).mul(mix(1.0, 0.15, uLook))).mul(aoEff))
             .mul(fc),
         ),
     );

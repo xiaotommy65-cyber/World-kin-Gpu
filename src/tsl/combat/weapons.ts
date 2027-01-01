@@ -1,7 +1,7 @@
 /* ───────────── 17 種武器彈體、傳送門、衝擊球、黑洞吸積盤、機砲曳光、日冕導流繩、獵機、光刃與準星（M4 TSL 轉譯） ───────────── */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { makeNodeMat, refArr, refTex2D, refTex3D, refU } from '../helpers';
+import { makeNodeMat, modelWorldMatrix, normalLocal, positionLocal, refArr, refTex2D, refTex3D, refU } from '../helpers';
 import { fbm, vn } from '../lib/noise';
 import { makeGrainLib } from '../lib/grain';
 import { hot } from '../lib/ramp';
@@ -37,13 +37,10 @@ const {
   select,
   attribute,
   uv,
-  positionLocal,
-  normalLocal,
   cameraPosition,
   cameraViewMatrix,
   cameraProjectionMatrix,
   modelViewMatrix,
-  modelWorldMatrix,
   frontFacing,
   dFdx,
   dFdy,

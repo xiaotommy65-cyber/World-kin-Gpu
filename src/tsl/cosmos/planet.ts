@@ -3,7 +3,7 @@ import * as TSL from 'three/tsl';
 import { aaaU } from '../../js/aaa';
 import { GFX } from '../../js/core';
 import { NL, NW } from '../../js/glsl';
-import { makeNodeMat, refArr, refTex2D, refTexArray, refU } from '../helpers';
+import { makeNodeMat, modelWorldMatrix, positionLocal, refArr, refTex2D, refTexArray, refU } from '../helpers';
 import { sampleSpaceIBL } from '../craft/ibl';
 import { makeGrainLib } from '../lib/grain';
 import { glMat3, h33 } from '../lib/noise';
@@ -47,9 +47,7 @@ const {
   select,
   BRDF_EON,
   fwidth,
-  positionLocal,
   modelViewMatrix,
-  modelWorldMatrix,
   cameraProjectionMatrix,
   varying,
 } = TSL as any;
@@ -99,6 +97,7 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
 
   const ctx = bindPlanetU(U);
   const uAAA = refU(aaaU.uAAA, 'float');
+  const uLook = refU(aaaU.uLook, 'float');
   const tIBL = refTex2D(aaaU.tIBL);
   const uIBL = refU(aaaU.uIBL, 'float');
   // D1 WebGPU Compute 2D FFT 物理海洋 + D2 Poly Haven CC0 實拍掃描 PBR 多生態微材質陣列
@@ -825,17 +824,17 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
       const suncAAA = vec3(1.48, 1.42, 1.34)
         .mul(ctx.uSunC)
         .mul(select(ctx.uAir.greaterThan(0.1), ctx.sunT(float(1.0), sd).mul(termWarm), termWarm));
-      const sunc = mix(suncLegacy, suncAAA, uAAA);
-      const skyl = airTex.rgb.mul(ctx.airB()).mul(AIR_H * 3.2).mul(ctx.uSunC).mul(mix(1.0, 0.62, uAAA));
+      const sunc = mix(suncLegacy, suncAAA, uLook);
+      const skyl = airTex.rgb.mul(ctx.airB()).mul(AIR_H * 3.2).mul(ctx.uSunC).mul(mix(1.0, 0.62, uLook));
       const ambLegacy = REAL ? float(0.35) : float(1.0).add(nr.mul(1.6));
-      const amb = mix(ambLegacy, float(0.14), uAAA);
+      const amb = mix(ambLegacy, float(0.14), uLook);
 
       // AAA 深邃衛星反照率：深鈷藍海洋＋翡翠珊瑚淺礁＋濃郁翠綠/赭石陸地，保留淺海藍綠通透感
       const alRich = pow(max(al, vec3(0.0)), vec3(1.22)).mul(0.88);
       const alEff = mix(
         al,
         mix(alRich, alRich.mul(vec3(0.52, 0.84, 1.06)), water.mul(0.72)),
-        uAAA.mul(float(1.0).sub(ctx.uLava)).mul(float(1.0).sub(gas)),
+        uLook.mul(float(1.0).sub(ctx.uLava)).mul(float(1.0).sub(gas)),
       );
 
       // Phase 2E #1：Three.js r188 BRDF_EON 能量守恆粗糙漫反射（夾上限並依 nd 柔合，防掠射輪廓 s/max(NL,NV) 奇異值爆亮）
@@ -854,7 +853,7 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
       const c = alSun
         .mul(
           sunc
-            .mul(nd.mul(sh).mul(mix(1.9, 1.78, uAAA)).add(nr.mul(0.07).mul(smoothstep(-0.05, 0.6, sd)).mul(open))),
+            .mul(nd.mul(sh).mul(mix(1.9, 1.78, uLook)).add(nr.mul(0.07).mul(smoothstep(-0.05, 0.6, sd)).mul(open))),
         )
         .add(
           alEff.mul(
@@ -1119,14 +1118,16 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
         });
         // D6 GPU Compute 零延遲熔岩熱擴散脈紋與白熱彈坑餘輝（純視覺疊加，100% 保留原版確定性傷痕）
         If(uAAA.greaterThan(0.5).and(uLavaGPU.greaterThan(0.5)), () => {
-          const lv = tLava.sample(vUv).level(0.0);
+          // 這張圖一格在低空有好幾公尺寬：取樣位置用近看的雜訊推歪，邊緣才像岩漿而不是一格一格
+          const lu = vUv.add(vec2(m1.sub(0.5), m2.sub(0.5)).mul(vec2(0.0035, 0.007)));
+          const lv = tLava.sample(vec2(fract(lu.x), lu.y)).level(0.0);
           If(lv.a.greaterThan(0.01), () => {
             const veinMask = smoothstep(0.08, 0.65, lv.g).mul(float(1.0).sub(smoothstep(0.05, 0.35, ck)));
             const tCore = clamp(lv.r.mul(1.15), 0.0, 1.8);
             const tRim = clamp(lv.b.mul(0.95), 0.0, 1.6);
-            e.addAssign(hot(tCore).mul(min(tCore, 1.0)).mul(0.95));
-            e.addAssign(hot(float(0.45).add(lv.g.mul(0.55))).mul(veinMask).mul(0.85));
-            e.addAssign(hot(tRim).mul(min(tRim, 1.0)).mul(0.55));
+            e.addAssign(hot(tCore).mul(min(tCore, 1.0)).mul(0.22));
+            e.addAssign(hot(float(0.45).add(lv.g.mul(0.55))).mul(veinMask).mul(0.45));
+            e.addAssign(hot(tRim).mul(min(tRim, 1.0)).mul(0.16));
           });
         });
         const man = smoothstep(0.62, 1.0, d.g).mul(float(1.0).sub(smoothstep(0.0, 0.3, ck.add(n1.mul(0.12))))).mul(uFrac);

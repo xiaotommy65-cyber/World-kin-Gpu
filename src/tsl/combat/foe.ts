@@ -1,7 +1,7 @@
 /* ───────────── 敵艦、旗艦、敵彈、護盾與斬擊刀光（M4 TSL 轉譯：foe.frag / foes.ts / fort.ts） ───────────── */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { makeNodeMat, refArr, refTex2D, refU } from '../helpers';
+import { makeNodeMat, modelWorldMatrix, normalLocal, positionLocal, refArr, refTex2D, refU } from '../helpers';
 import { glMat3, vn } from '../lib/noise';
 import { ggxDirAlbedo, worldEnv, worldGain } from '../lib/worldlight';
 import { edgeD, edgeL, edgeN, edgeW, eyeLight, glint, makeMetalLib, specA } from '../lib/metal';
@@ -36,13 +36,10 @@ const {
   select,
   attribute,
   uv,
-  positionLocal,
-  normalLocal,
   cameraPosition,
   cameraViewMatrix,
   cameraProjectionMatrix,
   modelViewMatrix,
-  modelWorldMatrix,
   frontFacing,
   dFdx,
   dFdy,

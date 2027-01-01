@@ -19,10 +19,22 @@ export const singleFile = async () => { const f = path.join(ROOT, '.cache', 'sin
 
 // 關掉繪圖：遊戲照常計算，只是不把 3D 畫出來，軟體渲染的電腦會快很多。window.DRAW = 1 時恢復，= 'still' 時停在上一張（拍照用）。
 // 這時去讀畫面只會讀到空白或舊的內容，結論不可信，所以記成錯誤，讓那一段失敗
+// WebGPURenderer 沒有當場讀回像素的函式（只有要等的版本）。測試跑在 WebGL 2 備援上，直接跟它的 gl 拿，才能在同一幀裡比前後兩張
+const READ = blind => {
+  const on = W => { const R = W.renderer, B = R.backend; if (!B?.isWebGLBackend || R.readRenderTargetPixels) return;
+    R.readRenderTargetPixels = (t, x, y, w, h, b, face) => { const gl = R.getContext(), was = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), pb = gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING), fb = gl.createFramebuffer(), tex = B.get(t.texture).textureGPU;
+      if (!tex) throw new Error('這張貼圖還沒有畫過，讀不到'); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      if (t.texture.isArrayTexture || t.texture.isDataArrayTexture || t.texture.isData3DTexture) gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tex, 0, face || 0);
+      else gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, t.texture.isCubeTexture ? gl.TEXTURE_CUBE_MAP_POSITIVE_X + (face || 0) : gl.TEXTURE_2D, tex, 0);
+      gl.readPixels(x, y, w, h, gl.RGBA, b instanceof Uint8Array ? gl.UNSIGNED_BYTE : b instanceof Float32Array ? gl.FLOAT : gl.HALF_FLOAT, b);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, was); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pb); gl.deleteFramebuffer(fb); }; };
+  if (blind) { window.READS = on; return; }
+  Object.defineProperty(window, 'WORLDKILN', { configurable: true, set(W) { Object.defineProperty(window, 'WORLDKILN', { value: W, writable: true, configurable: true }); on(W); } });
+};
 const BLIND = () => {
   Object.defineProperty(window, 'WORLDKILN', { configurable: true, set(W) {
     Object.defineProperty(window, 'WORLDKILN', { value: W, writable: true, configurable: true });
-    const P = W.post, R = W.renderer, gl = R.getContext(), draw = P.render, rt = R.readRenderTargetPixels, px = gl.readPixels, bad = () => window.DRAW || console.error('關掉繪圖時讀了畫面，這項測試要先開 DRAW');
+    window.READS?.(W); const P = W.post, R = W.renderer, gl = R.getContext(), draw = P.render, rt = R.readRenderTargetPixels, px = gl.readPixels, bad = () => window.DRAW || console.error('關掉繪圖時讀了畫面，這項測試要先開 DRAW');
     // 畫布還是清一次，讓瀏覽器照常更新畫面；完全不更新時，手指放開後的下一個點擊有時會消失
     P.render = function (...a) { if (window.DRAW === 'still') return; if (window.DRAW) return draw.apply(this, a); R.setRenderTarget(null); R.clear(); };
     R.readRenderTargetPixels = function (t, ...a) { if (t === P.rt || t === P.ldr || P.mips.includes(t) || P.eye.includes(t)) bad(); return rt.call(this, t, ...a); };
@@ -71,6 +83,7 @@ export async function start({ query = '?q=low', width = 960, height = 600, sfxDi
   const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: sw ? 'allow' : 'block', ...ctxOpt });
   const page = await ctx.newPage();
   await ctx.addInitScript(DICE, SEED);
+  await ctx.addInitScript(READ, blind);
   if (blind) await ctx.addInitScript(BLIND); // 掛在 ctx：同一段另外開的分頁也適用
   if (cache) await ctx.addInitScript(BAKES, URL_AT);
   await ctx.addInitScript(PAWS);

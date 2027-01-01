@@ -91,6 +91,7 @@ export const bench = {
   wait: '',
   was: '',
   play: 0,
+  most: 240, // 遊玩部分最久幾秒；檢查時放寬，慢機器才走得完
   mem: undefined as any,
   z0: undefined as any,
   home: undefined as any,
@@ -173,7 +174,7 @@ export const bench = {
     this.f.push([ph, ms, c, this.all, renderer.info.render.drawCalls, (renderer.info.memory as any).programs || 0, W]);
     renderer.info.reset();
     if (!this.ph.endsWith('實測')) this.play += ms / 1000; // 慢的機器光是實測就要好幾分鐘，不算進時限
-    if (this.play > 240) return this.end('測試超時，已取消');
+    if (this.play > this.most) return this.end('測試超時，已取消');
     if (this.ph === '靜止') {
       if (this.t > 5) {
         this.bare = true;

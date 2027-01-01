@@ -179,7 +179,7 @@ export const pace = {
     this.was = hz;
   },
   skip(now: number) {
-    this.rest = !map.on && !benching() && (ui.on || (!game.time && now - this.act > 1200));
+    this.rest = !map.on && !late.dock.now?.dock.on && !benching() && (ui.on || (!game.time && now - this.act > 1200));
     const n = this.div(this.rest);
     if (n > 1 && now - this.last < ((n - 0.5) * 1000) / this.hz) return true;
     this.last = now;
@@ -387,6 +387,11 @@ function frame(now: number) {
   if (perf.due) {
     perf.due = false;
     resize();
+  }
+  const Y = late.dock.now?.dock; // 改裝所開著：遊戲停住，整張畫面歸它
+  if (Y?.on) {
+    Y.frame(WORLDKILN.hold ? 0 : rd);
+    return Y.ready ? perf.tick(raw, performance.now() - c0) : perf.relax();
   }
   if (!WORLDKILN.hold) advance(rd);
   shakeCam.copy(camera);

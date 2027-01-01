@@ -58,7 +58,7 @@ export function coat(noise: (p: any) => any, i: CoatIn, al: any, ro: any, met: a
     .ElseIf(fx.greaterThan(1.5), () => {
       al.mulAssign(float(0.8).add(i.st.mul(0.4)));
       ro.addAssign(i.st.sub(0.5).mul(0.14));
-      const t = smoothstep(0.0056, 0.0, i.e)
+      const t = smoothstep(0.0042, 0.0, i.e)
         .mul(float(0.2).add(i.lo.mul(0.8)))
         .toVar();
       al.assign(mix(al, al.mul(vec3(1.35, 0.92, 0.5)), smoothstep(0.15, 0.5, t)));

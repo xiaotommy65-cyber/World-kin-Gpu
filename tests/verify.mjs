@@ -1367,6 +1367,23 @@ const PARTS = {
     ok(await ev(() => { const S = WORLDKILN.store, a = localStorage.getItem('worldkiln.data'); S.s.guide = 5; S.mark = ''; S.save(); return !!a && S.off && !S.pl.size && localStorage.getItem('worldkiln.data') === a; }), '一鍵測試不讀也不寫存檔'); await p.click('#lab [data-a=quit]'); await p.waitForFunction(() => !document.querySelector('#lab') && window.WORLDKILN?.game.mode === 'play', null, { timeout: 90000 }); ok(await ev(() => !WORLDKILN.store.off), '結束後回到自己的進度'); await g.close('效能測試段');
   },
 
+  // 改裝所：從選單進去、換漆、看細節、出擊，重開後塗裝還在。自己有一套場景，要看像素就直接讀它那張
+  async dock() {
+    const g = await open({ query: '?q=low', width: 393, height: 852, hasTouch: true, isMobile: true }), { p, ev } = g; await g.hold(); await g.adv(.5); ok(await ev(() => WORLDKILN.paint.id === 'std' && WORLDKILN.paint.u.uPaint.value === 0), '沒選過塗裝時是原廠，走原本的畫法');
+    const gun = await ev(() => WORLDKILN.game.weapon), ready = () => p.waitForFunction(() => WORLDKILN.late.dock.now?.dock.ready, null, { timeout: 240000 }), run = (s, js = '') => ev(([s, js]) => { const D = WORLDKILN.late.dock.now.dock; if (js) new Function('D', js)(D); for (let i = 0; i < s * 30 && D.on; i++) D.step(1 / 30); }, [s, js]);
+    // 胸口一小塊的平均顏色。同一張貼圖等它真的畫過三次再讀
+    const chest = () => ev(async () => { const D = WORLDKILN.late.dock.now.dock, n = D.drawn; while (D.drawn < n + 3) await new Promise(r => requestAnimationFrame(r)); const t = D.rt, b = new Uint16Array(4 * 64 * 24), h = v => (v >> 15 ? -1 : 1) * (v >> 10 & 31 ? 2 ** ((v >> 10 & 31) - 25) * (1024 + (v & 1023)) : (v & 1023) * 2 ** -24), s = [0, 0, 0]; WORLDKILN.renderer.readRenderTargetPixels(t, t.width / 2 - 32 | 0, t.height * .78 | 0, 64, 24, b); for (let i = 0; i < b.length; i++) if (i % 4 < 3) s[i % 4] += h(b[i]) / 1536; return s; });
+    await ev(() => WORLDKILN.ui.open('set')); await p.tap('#bDock'); await ready(); ok(await ev(() => !WORLDKILN.ui.on && WORLDKILN.game.time === 0 && document.querySelector('#dock .chip').getAttribute('aria-checked') === 'true'), '選單點「改裝所」：選單收起、遊戲停住、現在這套是選取的');
+    const box = await ev(() => [...document.querySelectorAll('#dock button')].map(b => { const r = b.getBoundingClientRect(); return [b.textContent, Math.round(r.width), Math.round(r.height), r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight]; })); ok(box.length === 11 && box.every(b => b[2] >= 48 && b[3]), '按鈕都在畫面內、夠大好按', box.map(b => `${b[0]} ${b[1]}×${b[2]}${b[3] ? '' : '（超出）'}`).join('、'));
+    await run(4); const a = await chest(); await p.locator('#dock .chip').nth(4).tap(); await run(.5); ok(await ev(() => WORLDKILN.late.dock.now.dock.st.scan > 0 && WORLDKILN.paint.id === 'kiln' && WORLDKILN.store.meta.paint === 'kiln'), '點漆片就開始掃描，當下就穿上並存檔');
+    await run(12); const b = await chest(); ok(a.every(v => v > .02) && b[2] / b[0] > a[2] / a[0] * 1.5, '掃完機體真的換成窯變的青藍色', `${a.map(v => v.toFixed(2))} → ${b.map(v => v.toFixed(2))}`);
+    await p.touchscreen.tap(196, 330); await run(1.5); const part = await p.textContent('#dock .tag'); ok(await ev(() => !!WORLDKILN.late.dock.now.dock.st.part) && /\d+ 片板件/.test(part), '點機甲會推近看那個部位', part);
+    await p.keyboard.press('1'); await p.keyboard.press('Escape'); ok(await ev(() => WORLDKILN.late.dock.now.dock.on && !WORLDKILN.late.dock.now.dock.st.part), 'Esc 先退回全身'); await run(1.5);
+    await p.locator('#dock .fire').tap(); await run(7); ok(await ev(w => !WORLDKILN.late.dock.now.dock.on && WORLDKILN.game.time === 1 && WORLDKILN.game.weapon === w && document.querySelector('#dock').hidden && WORLDKILN.paint.id === 'kiln', gun), '出擊演完回到遊戲，在裡面按的鍵沒有漏出去');
+    await ev(() => WORLDKILN.ui.open('set')); await p.tap('#bDock'); await ready(); await run(1); await p.locator('#dock .bye').tap(); await run(1); ok(await ev(() => !WORLDKILN.late.dock.now.dock.on && WORLDKILN.game.time === 1), '可以再進去，也可以直接離開');
+    await p.waitForTimeout(300); await p.reload(); await p.waitForFunction(() => window.WORLDKILN?.game.mode === 'play', null, { timeout: 240000 }); ok(await ev(() => WORLDKILN.paint.id === 'kiln' && WORLDKILN.paint.u.uPaint.value === 1), '重開遊戲，塗裝還在'); await ev(() => { WORLDKILN.paint.wear('沒有這套'); }); ok(await ev(() => WORLDKILN.paint.id === 'std'), '不認得的塗裝當成原廠');
+  },
+
   // 執行效率的底線：繪圖指令數、換恆星系不重編著色器、記憶體不會一直長
   async lean() {
     const g = await open({ query: '?q=high&foes=1', width: 320, height: 200 }), { ev } = g; await g.hold(); await ev(async () => { const u = WORLDKILN.univ; WORLDKILN.store.s.guide = 99; await WORLDKILN.gpu.warm(true); for (let i = 0; i < 600 && (u.job || u.low.length); i++) u.step(true); });

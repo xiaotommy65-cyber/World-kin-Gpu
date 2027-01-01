@@ -43,6 +43,10 @@ const measure = () => {
     .filter(r => r.width)
     .map(r => [r.left, r.top, r.right, r.bottom]);
 };
+// 轉向或換模式時按鍵會滑到新位置；裝置太忙時半秒還沒滑完，量到的是半路上的。滑完再補量一次
+addEventListener('transitionend', e => {
+  if (!(e.target as Element).closest?.('#marks')) again = Math.min(again, performance.now() + 60);
+});
 const block = (x0: number, x1: number, y: number) =>
   boxes.find(b => x1 > b[0] - 4 && x0 < b[2] + 4 && y + 12 > b[1] && y - 12 < b[3]);
 

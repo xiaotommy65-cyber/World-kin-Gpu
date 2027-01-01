@@ -49,25 +49,18 @@ export const gpu = {
     if (b?.gl) return b.gl.getParameter(b.gl.MAX_TEXTURE_SIZE) || 4096;
     return 4096;
   },
-  compiled: new WeakSet<object>(),
+  // 把這些物件的著色器送去背景編譯。物件留在原本的場景裡：搬進別的群組會從畫面上消失
   send(list: any[]) {
-    const g = new THREE.Group();
-    const mats: any[] = [];
+    const rt = renderer.getRenderTarget();
+    renderer.setRenderTarget(post.rt);
     for (const o of list) {
-      if (o?.material) {
-        this.compiled.add(o.material);
-        mats.push(o.material);
-      }
-      if (o?.isObject3D) g.add(o);
+      const was = [o.visible, o.frustumCulled];
+      o.visible = true;
+      o.frustumCulled = false;
+      renderer.compileAsync(o, camera, scene).catch(() => {});
+      [o.visible, o.frustumCulled] = was;
     }
-    if (g.children.length) renderer.compileAsync(g, camera).catch(() => {});
-    return mats;
-  },
-  has(m: any) {
-    return this.compiled.has(m);
-  },
-  ready(m: any) {
-    return this.compiled.has(m);
+    renderer.setRenderTarget(rt);
   },
   cooking: new Map<object, Promise<void>>(),
   done: new WeakSet<object>(),
@@ -98,7 +91,6 @@ export const gpu = {
     const B = [0, 1, 2, 3].map(k => this.cook(bakeMat(typeOf(p).surface, k)));
     const group = new THREE.Group();
     for (const o of L) {
-      if (o?.material) this.compiled.add(o.material);
       group.add(o);
     }
     BOOT.to(0.75, '正在準備畫面…');

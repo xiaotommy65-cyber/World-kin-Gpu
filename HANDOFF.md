@@ -14,6 +14,19 @@
 
 **整體沒驗證過**（下面各段只另寫特別要注意的）：真手機的手感、流暢度、發熱、震動；聲音的實際聽感與戴耳機的立體感；m4a 在真的 iPhone 上能不能播；旗艦與敵人的難度；Safari 與 Firefox。真顯示卡只量過 UHD 770 的部分場景，數字在 `RENDERING.md`。
 
+## 搬到 WebGPU 版的清單（2027-01-01 自由打磨；那邊搬完就刪掉這一段）
+完整差異：`git diff 1e58bb7 49bbf47 -- src`。斜線右邊是 WebGPU 儲存庫 `src/tsl/` 的對應處（只用搜尋找過位置，沒有試搬）。前四項直接套用差異，不必翻譯著色器。
+1. **有環的星球站高一點**：`universe.ts` 的 `niceDir()` 一行，仰角橫向 0.42、直向 0.36，其餘維持 0.17。
+2. **日出時介面退場**：`hush.ts` 的 `film`、`live()`，`nav.ts` 的 `tip()`、`told()`，`hud.ts`、兩個 css。整包搬，`camera` 分段會檢查。
+3. **標準檔開立體雲**：`planet.ts` 的 `VOL`，標準 4 段；氣態星（`uLook.w` 是 4）的 `uVol` 要是 0，不然地平線長出一排假的白雲牆。
+4. **爆炸時機**：`ruin.ts` 的 `burst()` 拿掉兩個粉紅 `shell`，改成 `wave(4.2, 2.4)`；`weapons.ts` 加 `waves`、`wave()` 與 96×64 的球。
+5. **立體雲明暗**：`clouds.frag` 的 `uVol` 那一行／`cosmos/clouds.ts`。係數：底光 .12、雲內高低 .34 加 .74、雲團紋理 .50 加 .92。
+6. **衝擊波與爆心**：`weapons.ts` 的 `vK==3`／`combat/weapons.ts` 的 `createBlastShellMat`；`ruin.ts` 的 `ember`、`novaRing`／`combat/vfx.ts`；`ruin.frag` 的白熱核心；`swarm.vert` 碎屑由粉紅改藍。重點是中間要空、只亮邊緣：掠射角的 18 次方是白線、7 次方是藍暈。
+7. **躍遷光絲**：`flight.ts` 的 `lane`／`craft/flight.ts` 的 `createLaneMat`；`stars.vert` 的 `vL` 與 `universe.ts` 的星星片段／`cosmos/sky.ts` 的 `createStarsMat`。300 條（省電 110），一半聚成 11 束；比兩個像素細的畫成兩個像素並變暗，否則斷成虛線。
+8. **超新星殘骸**（最費工，只有附近有殘骸時看得到，可以最後搬）：`universe.ts` 的 `husk`、`sky-husk.frag`，加上 `lib-nebula.glsl` 的 `else` 段／`lib/nebula.ts`、`lib-heaven.glsl` 的 `husk()`／`lib/heaven.ts`。768 見方加 mipmap，看過去偏三度重烤，2.6 到 1.7 個半徑之間交還底圖。貼圖多一張，留意取樣器上限。
+- **試過不要再試**：在平的雲層上畫假明暗（像地衣或迷彩）；把殘骸畫成實心發光球（像玻璃彈珠）。
+- 成本（軟體渲染、標準檔、對舊版）：軌道與星球之間不變，低空多 16%，海洋低空多 14%。真顯示卡與真手機沒量。
+
 ## 等使用者
 - 在手機重跑「測試這台裝置」（設定 → 畫面；直拿、精緻，才能和上一份比）。看「最大的卡頓」寫在等什麼，確認換星系的停頓修好沒；看「完整色彩」「特效不分段」是不是真的比「全部」慢。
 - 直向手機試玩兩項改動（隨時可退）：抵達特殊恆星改看亮面（`universe.ts` 的 `niceDir()`）、有敵人時成就等打完才跳（`ui.ts` 的 `pop()`）。

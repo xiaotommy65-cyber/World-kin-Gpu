@@ -75,7 +75,10 @@ export async function start({ query = '?q=low', width = 960, height = 600, sfxDi
     if (p.startsWith('/sfx/') && !sfxDir && root === DIST) { r.writeHead(404); return r.end(); } // 預設不給錄音檔，測的是合成音
     const f = p.startsWith('/sfx/') && sfxDir ? path.join(sfxDir, p.slice(5)) : path.join(root, p === '/' ? 'index.html' : p);
     if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end('not found'); }
-    r.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r);
+    r.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' });
+    // 固定亂數的測試：Three.js 每建一個物件都用 Math.random 取編號，背景建東西的快慢每台不同，會偷走遊戲的亂數。編號改用另一條
+    if (init && f.endsWith('.js')) return r.end(fs.readFileSync(f, 'utf8').replace(/Math\.random\(\)\s*\*\s*(4294967295|0xffffffff)/g, '(globalThis.ids=(globalThis.ids||1)*48271%2147483647)*2'));
+    fs.createReadStream(f).pipe(r);
   });
   // 系統隨機給的連接埠偶爾是瀏覽器禁用的，換一個再試
   const banned = [1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080];

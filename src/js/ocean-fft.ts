@@ -1,6 +1,6 @@
 /* ───────────── D1：WebGPU Compute Shader 2D FFT 物理海洋控制器 ─────────────
    CPU 端僅在啟動時生成一次 Phillips/JONSWAP 初始頻譜 h0（< 3ms），
-   每幀透過 gpuCompute.dispatch 執行 16 道 Compute Pass，輸出可無縫平鋪的 128×128 RGBA16Float 動態海浪場。
+   每幀把 16 步併成一道 Compute Pass 送出（沒有水的星球不算），輸出可無縫平鋪的 128×128 RGBA16Float 動態海浪場。
    WebGL2 降級後端或 ?legacy=1 時完全不啟動，維持零額外開銷。 */
 import * as THREE from './three';
 import { GFX } from './core';
@@ -138,8 +138,6 @@ export const oceanFFT = {
     this.lastTime = t;
     this.nodes.uTime.value = t * 1.15;
     this.nodes.uDt.value = Math.max(0.0, Math.min(dt || 0.016, 0.1));
-    for (let i = 0; i < this.nodes.passes.length; i++) {
-      gpuCompute.dispatch(this.nodes.passes[i]);
-    }
+    gpuCompute.dispatch(this.nodes.passes); // 十六步裝成一批送：分開送的話每一步都要重開一次運算通道
   },
 };

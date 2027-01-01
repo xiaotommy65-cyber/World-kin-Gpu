@@ -27,7 +27,7 @@ export const gpuCompute = {
     return { attr, array, count, itemSize };
   },
 
-  /** 安全派發 Compute 節點（非 WebGPU 後端靜默略過，不拋錯） */
+  /** 派發一個 Compute 節點，或一整批（陣列要固定同一個，引擎拿它當快取的鑰匙）（非 WebGPU 後端靜默略過，不拋錯） */
   dispatch(computeNode: any): boolean {
     if (!this.supported || !computeNode) return false;
     (renderer as any).compute(computeNode);

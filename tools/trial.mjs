@@ -21,7 +21,17 @@ if (twin.length) die('這些錄音只有 .m4a、沒有 .ogg：' + twin.join('、
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(path.join(OUT, 'sfx'), { recursive: true });
 const html = (await single()).replace(/<title>.*?<\/title>/, () => `<title>${title.replace(/[<&]/g, c => ({ '<': '&lt;', '&': '&amp;' })[c])}</title>`);
-fs.writeFileSync(path.join(OUT, 'index.html'), panel ? html.replace('<script>', () => `<script>try{const u=new URL(location.href);for(const k in {q:1,start:1,foes:1})u.searchParams.set(k,k==='q'?'high':'0');history.replaceState(null,'',u)}catch{}</script><script>`) + `<script>${fs.readFileSync(path.join(ROOT, 'tools', 'trial-panel.js'), 'utf8')}</script>` : html);
+// 試玩頁要先問過主機才拿得到陀螺儀：同意後頁面會重新載入一次，遊戲記得開關、下一次點擊會再要一次
+const tilt = () => {
+  const D = window.DeviceMotionEvent; if (!D) return;
+  const own = D.requestPermission?.bind(D), host = Promise.resolve(window.claude?.use?.('permissions')).catch(() => null);
+  D.requestPermission = () => {
+    const mine = own ? own().catch(() => 'denied') : Promise.resolve('granted');
+    return (async () => { const h = await Promise.race([host, new Promise(r => setTimeout(r, 1500))]); if (h?.request) await h.request(['motion']).catch(() => {}); return mine; })();
+  };
+};
+const page = html.replace('<script>', () => `<script>(${tilt})()</script><script>`);
+fs.writeFileSync(path.join(OUT, 'index.html'), panel ? html.replace('<script>', () => `<script>try{const u=new URL(location.href);for(const k in {q:1,start:1,foes:1})u.searchParams.set(k,k==='q'?'high':'0');history.replaceState(null,'',u)}catch{}</script><script>`) + `<script>${fs.readFileSync(path.join(ROOT, 'tools', 'trial-panel.js'), 'utf8')}</script>` : page);
 for (const f of have) fs.copyFileSync(path.join(src, f), path.join(OUT, 'sfx', f));
 
 // 手勢與語音要的檔案：單檔版裡用沒有雜湊的名字

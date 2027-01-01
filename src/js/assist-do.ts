@@ -110,7 +110,8 @@ export const DO: Record<string, () => string> = {
   orbit: () => (play() ? (univ.toggle(), 'orbit') : 'cant'),
   ahead() {
     if (!play()) return 'cant';
-    input.touch = false; // 手機放開搖桿就會停住，用說的要一直飛
+    input.touch = false;
+    flight.keep = true; // 手機放開搖桿就會停住，用說的要一直飛，直到說停或自己去推搖桿
     if (rig.mode === 'orbit') univ.toggle();
     else {
       flight.rest = false;
@@ -121,7 +122,7 @@ export const DO: Record<string, () => string> = {
   },
   halt() {
     if (!play() || rig.mode !== 'flight') return 'cant';
-    flight.auto = false;
+    flight.auto = flight.keep = false;
     flight.stop();
     hud.nav(true);
     return 'halt';

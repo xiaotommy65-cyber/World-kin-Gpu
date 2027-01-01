@@ -4,9 +4,10 @@
 import { HandLandmarker } from '@mediapipe/tasks-vision';
 import { MultiHandArbitrator } from '../assist/arbitrator';
 import { ForegroundSaliencyAutoLocker } from '../assist/foregroundAutoLock';
-import type { HandObservation } from '../assist/hands';
+import { palmScale2D, type HandObservation } from '../assist/hands';
 import { extractLumaGridAndLighting, PatchBridgeTracker } from '../assist/patchTracker';
 import { adaptMediaPipeHandResult } from '../assist/visionAdapter';
+import { Sway } from '../sim/assist';
 
 type Ask =
   | { go: 'init'; part: number; js: string; wasm: string; model: string }
@@ -23,9 +24,26 @@ let part = 0,
 const pick = new MultiHandArbitrator(),
   find = new ForegroundSaliencyAutoLocker(4),
   track = new PatchBridgeTracker(),
+  sway = new Sway(),
   ctx = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true })!,
   send = (m: unknown) => postMessage(m);
 
+/** 縮成小張的黑白圖：看手機晃多少、跟著身體部位走都用它 */
+function gray(pic: ImageBitmap) {
+  ctx.drawImage(pic, 0, 0, W, H);
+  return extractLumaGridAndLighting(ctx.getImageData(0, 0, W, H).data, W, H).grid;
+}
+/** 扣掉手機自己晃的份 */
+function calm(o: HandObservation): HandObservation {
+  const off = (p: { x: number; y: number }) => ({ x: p.x - sway.x, y: p.y - sway.y });
+  return {
+    ...o,
+    wrist2D: off(o.wrist2D),
+    middleMcp2D: off(o.middleMcp2D),
+    indexMcp2D: off(o.indexMcp2D),
+    pinkyMcp2D: off(o.pinkyMcp2D),
+  };
+}
 function hand(pic: ImageBitmap, t: number): HandObservation | null {
   if (!eyes) return null;
   const r = eyes.detectForVideo(pic, t * 1000),
@@ -42,9 +60,7 @@ function hand(pic: ImageBitmap, t: number): HandObservation | null {
   }
   return o;
 }
-function anything(pic: ImageBitmap, t: number): HandObservation | null {
-  ctx.drawImage(pic, 0, 0, W, H);
-  const { grid } = extractLumaGridAndLighting(ctx.getImageData(0, 0, W, H).data, W, H);
+function anything(grid: Uint8Array, t: number): HandObservation | null {
   if (track.isAnyPartLocked()) {
     const r = track.trackDropout(grid, W, H, t);
     if (r.obs) return { ...r.obs, confidence: 0.9 };
@@ -67,13 +83,16 @@ onmessage = async (e: MessageEvent<Ask>) => {
   try {
     if (m.go === 'see') {
       const c0 = performance.now(),
-        obs = part === 2 ? anything(m.pic, m.t) : hand(m.pic, m.t);
+        g = gray(m.pic),
+        o = part === 2 ? anything(g, m.t) : hand(m.pic, m.t);
       m.pic.close();
-      return send({ obs, t: m.t, ms: performance.now() - c0 });
+      sway.step(g, W, H, m.t, o && { ...o.middleMcp2D, r: Math.max(0.12, palmScale2D(o) * 1.3) });
+      return send({ obs: o && calm(o), t: m.t, sway: sway.rate, ms: performance.now() - c0 });
     }
     part = m.part;
     track.reset();
     find.reset();
+    sway.reset();
     if (m.go === 'init') {
       if (m.part !== 2) await start(m);
       send({ ready: true });

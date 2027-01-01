@@ -14,11 +14,124 @@ export interface Reach {
 export const REACH: Reach = { x: 0.5, y: 0.5, sx: 0.16, sy: 0.13 };
 export interface CareOpts {
   steady: boolean;
+  /** 手機拿在手上：濾得重一點 */
+  held?: boolean;
   spasm: boolean;
   drift: boolean;
   /** 放大倍率：越大，動一點點就走越遠 */
   reach: number;
 }
+
+/** 手機自己晃：比對前後兩張畫面的背景，背景一起往哪跑，就是手機往反方向動了多少。
+   只看手以外的格子，而且要過半的格子說法一致才算數；手在動、背景沒動時是零。單位和手的座標一樣（0…1，原始方向） */
+export class Sway {
+  static R = 4; // 每格 9×9
+  static FAR = 9; // 前後兩張最多找幾格遠
+  static LEAK = 2.5; // 慢慢轉手機是故意的，幾秒內就忘掉
+  /** 背景累積跑了多少 */
+  x = 0;
+  y = 0;
+  /** 晃得多厲害：每秒移動幾成畫面 */
+  rate = 0;
+  private old: Uint8Array | null = null; // 比對用的那一張。拍得快時每張只差一點點，和上一張比會看不出來，所以隔一段才換
+  private from = 0;
+  private d = [0, 0];
+  private t = 0;
+  reset() {
+    this.old = null;
+    this.x = this.y = this.rate = 0;
+  }
+  /** hand：手的中心與大小，那一帶不看 */
+  step(g: Uint8Array, W: number, H: number, t: number, hand: { x: number; y: number; r: number } | null) {
+    const a = this.old,
+      dt = t - this.t;
+    this.t = t;
+    if (!a || a.length !== g.length || dt <= 0 || dt > 0.6) return this.key(g, t);
+    const R = Sway.R,
+      F = Sway.FAR,
+      e = R + F,
+      got: [number, number][] = [];
+    for (let j = 0; j < 5; j++)
+      for (let i = 0; i < 6; i++) {
+        const cx = Math.round(e + ((W - 1 - 2 * e) * i) / 5),
+          cy = Math.round(e + ((H - 1 - 2 * e) * j) / 4);
+        if (hand && Math.abs(cx / W - hand.x) < hand.r && Math.abs(cy / H - hand.y) < hand.r * 1.3) continue;
+        const d = this.find(a, g, W, cx, cy);
+        if (d) got.push(d);
+      }
+    if (got.length < 4) return (this.key(g, t), this.rest(dt, 0));
+    const mid = (k: 0 | 1) => got.map(d => d[k]).sort((p, q) => p - q)[got.length >> 1],
+      mx = mid(0),
+      my = mid(1),
+      near = got.filter(d => Math.hypot(d[0] - mx, d[1] - my) < 1.2).length,
+      far = Math.hypot(mx, my);
+    if (near < got.length * 0.5) return (this.key(g, t), this.rest(dt, 0));
+    const [dx, dy] = far < 0.2 ? [0, 0] : [mx, my],
+      vx = (dx - this.d[0]) / W,
+      vy = (dy - this.d[1]) / H;
+    this.x += vx;
+    this.y += vy;
+    this.d = [dx, dy];
+    this.rest(dt, Math.hypot(vx, vy) / dt);
+    if (far > 3 || t - this.from > 0.5) this.key(g, t);
+  }
+  private key(g: Uint8Array, t: number) {
+    this.old = g.slice();
+    this.from = t;
+    this.d = [0, 0];
+  }
+  private rest(dt: number, v: number) {
+    const k = Math.exp(-dt / Sway.LEAK);
+    this.x *= k;
+    this.y *= k;
+    this.rate = v + (this.rate - v) * k;
+  }
+  /** 這一格跑到哪去了（像素，含小數）。太平的地方、跑太遠的不算 */
+  private find(a: Uint8Array, b: Uint8Array, W: number, cx: number, cy: number): [number, number] | null {
+    const R = Sway.R,
+      F = Sway.FAR,
+      N = (2 * R + 1) ** 2;
+    let lo = 255,
+      hi = 0;
+    for (let y = -R; y <= R; y++)
+      for (let x = -R; x <= R; x++) {
+        const v = a[(cy + y) * W + cx + x];
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+    if (hi - lo < 24) return null;
+    const cost = (dx: number, dy: number, cap = Infinity) => {
+      let s = 0;
+      for (let y = -R; y <= R && s < cap; y++) {
+        const p = (cy + y) * W + cx,
+          q = (cy + y + dy) * W + cx + dx;
+        for (let x = -R; x <= R; x++) s += Math.abs(a[p + x] - b[q + x]);
+      }
+      return s;
+    };
+    let best = cost(0, 0) - N * 0.5, // 差不多的話當作沒動
+      bx = 0,
+      by = 0;
+    for (let dy = -F; dy <= F; dy++)
+      for (let dx = -F; dx <= F; dx++) {
+        const c = cost(dx, dy, best) + N * 0.15 * (Math.abs(dx) + Math.abs(dy)); // 直線滑著看都一樣：選最近的
+        if (c < best) ((best = c), (bx = dx), (by = dy));
+      }
+    if (Math.abs(bx) === F || Math.abs(by) === F || best > N * 14) return null;
+    const c = cost(bx, by),
+      sub = (l: number, r: number) =>
+        l + r - 2 * c > 0 ? Math.max(-0.5, Math.min(0.5, (l - r) / (2 * (l + r - 2 * c)))) : 0;
+    return [bx + sub(cost(bx - 1, by), cost(bx + 1, by)), by + sub(cost(bx, by - 1), cost(bx, by + 1))];
+  }
+}
+/** 手還能往這一邊走多遠。手靠近畫面邊緣時，那一邊的行程縮短，才碰得到螢幕的邊；縮到剩四成為止，再不夠就把中央往回推。
+    回傳 [中央, 往小的那邊, 往大的那邊] */
+export const fit = (c: number, span: number, pad: number): [number, number, number] => {
+  const least = span * 0.4,
+    m = Math.min(pad, Math.max(0, 0.5 - least)),
+    o = Math.min(1 - m - least, Math.max(m + least, c));
+  return [o, Math.min(span, o - m), Math.min(span, 1 - m - o)];
+};
 
 /** 抽動：0.12 秒內位移超過 far（1 是半個螢幕）就鎖住，靜下來 0.25 秒才放開 */
 export class Jolt {
@@ -71,21 +184,30 @@ export class Pointer {
     this.core.hotUpdateConfig({
       enableIntentSeparator: o.steady,
       enableLivingAnchor: o.drift,
-      minCutoff: o.steady ? 1.2 : 6,
+      minCutoff: o.steady ? (o.held ? 0.8 : 1.2) : 6,
       beta: o.steady ? 0.08 : 0.6,
       maxJerk: Infinity, // 抽動交給 Jolt：每秒拍幾張都一樣準，而且能單獨開關
     });
     this.span();
   }
+  private size = 0;
   private span(size?: number) {
     const b = this.base,
-      c = this.core.calibration;
+      c = this.core.calibration,
+      s = (this.size = size || this.size),
+      // 手掌露出大半就認得：左右留半個手掌，上下留八成
+      [x, x0, x1] = fit(b.x, Math.max(0.015, b.sx / this.o.reach), s * 0.5),
+      [y, y0, y1] = fit(b.y, Math.max(0.015, b.sy / this.o.reach), s * 0.8);
     this.core.setCalibration({
       ...c,
-      centerX: b.x,
-      centerY: b.y,
-      halfSpanX: Math.max(0.015, b.sx / this.o.reach),
-      halfSpanY: Math.max(0.015, b.sy / this.o.reach),
+      centerX: x,
+      centerY: y,
+      halfSpanX: Math.max(x0, x1),
+      halfSpanY: Math.max(y0, y1),
+      spanNegX: x0,
+      spanPosX: x1,
+      spanNegY: y0,
+      spanPosY: y1,
       baseScale: size || c.baseScale,
     });
   }

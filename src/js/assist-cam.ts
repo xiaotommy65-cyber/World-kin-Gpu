@@ -12,6 +12,7 @@ export const cam = {
   state: '' as CamState,
   video: document.createElement('video'),
   ms: 0,
+  sway: 0, // 手機自己晃得多厲害
   stream: null as MediaStream | null,
   worker: null as Worker | null,
   busy: false,
@@ -89,6 +90,7 @@ export const cam = {
     w.onmessage = e => {
       this.busy = false;
       if (e.data.ms) this.ms += (e.data.ms - this.ms) * 0.1;
+      this.sway = e.data.sway || 0;
       if (this.state === 'live' && 'obs' in e.data) this.see(e.data.obs, e.data.t);
     };
   },

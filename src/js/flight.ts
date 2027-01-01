@@ -73,6 +73,7 @@ interface FlightShape {
   own: number[];
   auto: boolean;
   still(): boolean;
+  keep: boolean; // 用說的叫它前進：放開螢幕也繼續飛
   drive(rd: any): void;
   burst(x?: number, z?: number): any;
   pilot(): any;
@@ -170,7 +171,8 @@ export const flight: FlightShape = {
   own: [0, 0],
   auto: false,
   // 有搖桿的手機放手就停在原地，不自動巡航
-  still: () => input.touch && FAN.matches,
+  keep: false,
+  still: () => input.touch && FAN.matches && !flight.keep,
   ig: 0,
   pulse: false,
   eye: null,

@@ -24,6 +24,7 @@ export interface Feature {
 }
 export const FEATURES: Feature[] = [
   { id: 'part', of: 'hand', name: '用哪裡控制', on: 0, pick: ['手掌', '一根手指', '身體任何部位'] },
+  { id: 'hold', of: 'hand', name: '手機怎麼擺', on: 0, pick: ['架著', '拿在手上'] },
   { id: 'edge', of: 'hand', name: '推到畫面邊緣就轉視角', on: 1 },
   { id: 'reach', of: 'hand', name: '動一點點就走很遠', on: 1, lo: 0.5, hi: 4, unit: '倍' },
   { id: 'dwell', of: 'press', name: '停著不動就是按下', on: 1 },
@@ -150,6 +151,11 @@ export const LINES: Record<string, [string, string, string?]> = {
   ],
   calm: ['穩定下來了。控制權交還給你。不用急。', 'Steady now. Handing it back to you. No rush.', 'p0_safety_restored'],
   found: ['看到你了。', 'I see you.'],
+  handy: [
+    '手機拿在手上的話，用說的加上傾斜手機會更輕鬆。設定裡可以換。',
+    'Holding the phone? Talking and tilting is easier.',
+  ],
+  tilt: ['好。用說的下令，傾斜手機瞄準。', 'Talk to command, tilt to aim.'],
   help: ['這些都可以說。', 'You can say any of these.'],
   cant: ['現在還不行。', 'Not right now.'],
   deep: [

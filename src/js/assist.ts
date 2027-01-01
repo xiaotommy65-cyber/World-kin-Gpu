@@ -23,6 +23,7 @@ import { store } from './store';
 import { game } from './state';
 import { stick } from './touch';
 import { flip, ui } from './ui';
+import { flight } from './flight';
 import { rig } from './universe';
 import { charger, unwind, WEAPONS } from './weapons';
 
@@ -115,6 +116,7 @@ export const assist = {
       cam.note = ear.note = () => this.notes();
       ear.text = (s, f) => this.hear(s, f);
       puff.hit = () => this.blip();
+      addEventListener('resize', () => this.spin());
       addEventListener('blur', () => this.loose());
       addEventListener('pagehide', () => this.off());
       document.addEventListener('visibilitychange', () => (document.hidden ? this.off() : this.sync()));
@@ -138,9 +140,10 @@ export const assist = {
     if (!this.live || document.hidden) return;
     const s = store.s.aid;
     this.ptr.set(
-      { steady: on('steady'), spasm: on('spasm'), drift: on('drift'), reach: val('reach') },
+      { steady: on('steady'), held: on('hold'), spasm: on('spasm'), drift: on('drift'), reach: val('reach') },
       s.sx ? { sx: s.sx, sy: s.sy } : {},
     );
+    this.tall ??= tall();
     if (on('cam'))
       cam.state && cam.state !== 'no' && cam.state !== 'bad' ? cam.use(val('part')) : cam.open(val('part'));
     else if (cam.state) cam.stop();
@@ -187,7 +190,7 @@ export const assist = {
         Object.assign(store.s.aid, { sx: c.halfSpanX * 0.85, sy: c.halfSpanY * 0.85 });
         store.mark = '';
         this.ptr.set(
-          { steady: on('steady'), spasm: on('spasm'), drift: on('drift'), reach: val('reach') },
+          { steady: on('steady'), held: on('hold'), spasm: on('spasm'), drift: on('drift'), reach: val('reach') },
           { x: c.centerX, y: c.centerY, sx: store.s.aid.sx, sy: store.s.aid.sy },
         );
         kin.say('tuned');
@@ -322,6 +325,19 @@ export const assist = {
     else if (this.seen) this.seen = false;
     this.steer(rd);
     this.shoot(rd);
+    if (flight.keep && (stick.id !== null || rig.mode !== 'flight')) flight.keep = false;
+    // 晃個不停：多半是拿在手上
+    if (
+      coarse.matches &&
+      cam.state === 'live' &&
+      !on('hold') &&
+      !this.handy &&
+      cam.sway > 0.12 &&
+      (this.wob += rd) > 6
+    ) {
+      this.handy = true;
+      kin.say('handy');
+    } else if (cam.sway < 0.06) this.wob = 0;
     kin.tick(rd);
     if (this.show && (this.tagT -= rd) < 0) this.paint();
     if (this.heard > 0 && (this.heard -= rd) <= 0) this.pill();
@@ -416,15 +432,19 @@ export const assist = {
     }
   },
   turned: false,
+  wob: 0,
+  handy: false,
+  asking: false, // 手機第一次開鏡頭：先問架著還是拿著
   /** 替玩家按住開火。要蓄力的武器：蓄滿就放，收好再來一次 */
   shoot(rd: number) {
     if (!fire.why) return;
     if (!this.can()) return this.loose();
     if (!this.seen) {
-      // 只用語音：朝畫面中央
+      // 只用語音：朝畫面中央。拿著手機時照手機的規矩，準心在中央，傾斜手機就是瞄準
       [input.x, input.y] = mid();
-      input.touch = false;
-      input.over = true;
+      input.nx = input.ny = 0;
+      input.touch = coarse.matches;
+      input.over = !input.touch;
     }
     if (fire.left && (fire.left -= rd) <= 0) return this.loose();
     if ((fire.wait -= rd) > 0) return;
@@ -440,6 +460,22 @@ export const assist = {
   },
 
   /* ── 話 ── */
+  /** 手機轉向：鏡頭畫面的長寬跟著對調，動作範圍換算過去，再把手現在的位置當中央 */
+  tall: undefined as boolean | undefined,
+  spin() {
+    if (!coarse.matches || this.tall === undefined || tall() === this.tall) return;
+    this.tall = tall();
+    const s = store.s.aid,
+      v = cam.video,
+      k = v.videoWidth && v.videoHeight ? Math.max(v.videoWidth, v.videoHeight) / Math.min(v.videoWidth, v.videoHeight) : 4 / 3; // prettier-ignore
+    if (s.sx) {
+      s.sx *= this.tall ? k : 1 / k;
+      s.sy *= this.tall ? 1 / k : k;
+      store.mark = '';
+    }
+    this.ptr.center();
+    this.sync();
+  },
   words() {
     const l = lang('say');
     this.router.setCommands([
@@ -564,12 +600,26 @@ export const assist = {
         return this.panel();
       }
     }
-    this.ask = false;
+    if (id === 'cam' && !on('cam') && coarse.matches && !this.asking) {
+      this.asking = true;
+      return this.panel();
+    }
+    this.ask = this.asking = false;
     put(id, on(id) ? 0 : 1);
     if (id === 'cam' && on('cam')) this.ptr.center();
     if (on(id)) kin.warm();
     this.sync();
     this.panel();
+  },
+  /** 手機架著還是拿著。拿著時一隻手要扶手機，鏡頭又跟著晃：改用說的加傾斜手機 */
+  how(k: 'stand' | 'tilt' | 'hand') {
+    put('hold', k === 'stand' ? 0 : 1);
+    if (k !== 'tilt') return this.flip('cam');
+    this.asking = false;
+    if (!store.s.gyro) $('#bGyro').click(); // iPhone 要在點擊的當下問權限，前面不能等
+    if (!on('mic')) this.flip('mic');
+    else this.panel();
+    kin.say('tilt');
   },
   notes() {
     this.pill();
@@ -589,6 +639,18 @@ export const assist = {
       want = (f: Feature) =>
         f.of === 'voice' ? on('mic') : f.of === 'press' ? on('cam') || (on('mic') && !!f.note) : on('cam');
     P.textContent = '';
+    if (this.asking && !on('cam')) {
+      const d = el('div', 'aidq', '<p>手機現在怎麼擺？</p>');
+      for (const [k, n, s] of [
+        ['stand', '架著或放在桌上', '用鏡頭看手'],
+        ['tilt', '拿在手上', '用說的下令，傾斜手機瞄準（建議）'],
+        ['hand', '拿在手上，還是想用鏡頭', '會濾掉手機的晃動'],
+      ] as const) {
+        const b = d.appendChild(el('button', '', `<b>${n}</b><small>${s}</small>`));
+        b.onclick = () => this.how(k);
+      }
+      P.append(d);
+    }
     for (const f of FEATURES) {
       if (!want(f)) continue;
       if (f.pick || f.hi) {
@@ -652,7 +714,9 @@ export const assist = {
     if (['hear', 'speak', 'loud'].includes(id) && v) kin.say('hello');
   },
 };
-const menuish = () => ui.on || ui.title || map.on,
+const coarse = matchMedia('(pointer:coarse)'),
+  tall = () => innerHeight > innerWidth,
+  menuish = () => ui.on || ui.title || map.on,
   tagName = (e: Element) =>
     normalizeVoiceText(
       (e.querySelector('b,span')?.textContent || e.textContent || e.getAttribute('aria-label') || '').trim(),

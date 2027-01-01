@@ -451,13 +451,10 @@ export function createStarsMat(U: Record<string, any>) {
     });
     const c = vC.mul(exp(r.negate().mul(4.0)).sub(0.018)).toVar();
     If(vL.greaterThan(0.0), () => {
-      // 高速時是一根光絲：頭端冷白、往尾巴變細變藍
-      const h = vQ.x.mul(0.5).add(0.5).toVar();
-      const h2 = h.mul(h).toVar();
-      const y = vQ.y.div(mix(0.1, 0.42, h2)).toVar();
-      const l = dot(vC, vec3(0.3, 0.5, 0.2)).toVar();
-      const tint = mix(mix(vec3(l), vC, 0.25).mul(vec3(0.55, 0.85, 1.45)), vec3(l).mul(1.25), h2.mul(h));
-      const line = tint.mul(exp(y.mul(y).negate())).mul(h2).mul(float(1.0).sub(pow(h, 14.0))).mul(1.15);
+      // 高速時是一根細絲：整根一樣亮、兩端淡掉，沒有亮頭，才不會像一顆顆飛過來的珠子
+      const y = vQ.y.div(0.3).toVar();
+      const l = dot(vC, vec3(0.3, 0.5, 0.2));
+      const line = mix(vec3(l), vC, 0.35).mul(vec3(0.72, 0.88, 1.15)).mul(exp(y.mul(y).negate())).mul(float(1.0).sub(vQ.x.mul(vQ.x))).mul(0.6);
       c.assign(mix(c, line, vL));
     });
     return vec4(c, 1.0);

@@ -12,7 +12,7 @@ import { K, fx, parts, phys, rocks } from './fx';
 import { swarm } from './swarm';
 import { store } from './store';
 import { rig, univ } from './universe';
-import { missiles, wave } from './weapons';
+import { missiles } from './weapons';
 import { fort } from './fort';
 import { moon } from './moon';
 import { sfx } from './sound';
@@ -257,7 +257,6 @@ export const ruin = new (class extends Sim.Ruin {
     fx.punch(1.7, 0.16, 2, [1, 0.96, 0.9]);
     fx.nova = 1;
     swarm.nova();
-    wave(4.2, 2.4);
     for (let i = 0; i < 1500; i++) {
       const w = rvec(rnd(0.55, 1.05)),
         s = w.length(),

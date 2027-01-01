@@ -12,7 +12,7 @@
   - 量速度的三個辦法：① 試玩頁上方「開始量」（只在試玩頁，固定精緻畫質與解析度，自動飛到熔岩星低空連打 20 秒再到遠景 12 秒，可複製結果；修改前 https://claude.ai/artifact/EUap24HCJnJGRERBQt91Zr 、修改後 https://claude.ai/artifact/57uWoqtzpdRkJVce4wfHVF ，要登入本人帳號才開得了）。② 網址加 `?prof=1`，左上角有每一段的顯示卡毫秒；新版的「開始量」也會把分段與逐層的毫秒一起放進結果（`npm run trial -- --panel 標題`）。③ `tools/gpu-layers.js` 貼進主控台，逐層開關交錯量。逐項開關是 `?fx=ssgi,-gtao`。
   - 各層佔比（雲端軟體顯示卡，低空，誤差約 ±5%，**不是真顯示卡**）：480×270 時整個場景約一半，其中地表約兩到三成半、機體 5～7%、雲 5～9%；後製 `taa` 5～10%、`ssr` 與 `gtao` 各約 4%、體積光與光柱 3% 以下。解析度放大到 960×540，地表升到約 47%，所以像素越多越是地表在吃。不畫場景時也還有約一半的固定開銷，還沒拆開（光暈、調色、每張都要換的畫布都在裡面）。低空立體雲要貼近雲才重，這次的鏡位沒量到。沒量到計算著色器（海浪、餘熱、火雨、立體雲），它們在 `gpuFx.update`，不在這支工具裡。
   - **效能第一批（2027-01-01）**：修掉兩個只有真 WebGPU 才會出現的壞掉（碎屑、敵機沒畫出來，原因見「星球、天空與光」前兩條）；沒有水的星球不算海浪、火雨只算活著的、看不見的樓不畫、反射圖有變才重畫；預先編的著色器原本全部對不上、第一次開火與換星球時當場重編，現在對上了；前幾名的迴圈攤開（`helpers.ts` 的 `each`）。
-  - 雲端測真的 WebGPU：Chromium 加 `--enable-features=Vulkan --use-vulkan=swiftshader --use-webgpu-adapter=swiftshader`，而且**不能讓畫布送上螢幕**（會卡死），要把 `GPUCanvasContext.getCurrentTexture` 換成自己的貼圖再讀回來。一次約兩分鐘。平常的測試跑的是 WebGL2 備援，抓不到只有 WebGPU 才有的錯。
+  - 雲端測真的 WebGPU：Chromium 加 `--enable-features=Vulkan --use-vulkan=swiftshader --use-webgpu-adapter=swiftshader`，而且**不能讓畫布送上螢幕**（會卡死），要把 `GPUCanvasContext.getCurrentTexture` 換成自己的貼圖再讀回來。現成的做法是 `tests/harness.mjs` 的 `WGPU=1`，搭配 `photo()` 或 `tools/film.mjs`：一張一兩分鐘，所以尺寸縮小、只拍要看的那幾張，並先把 `gpu.warm`、`gpu.stock` 換成空的，不然會和背景編譯搶處理器。平常的測試跑的是 WebGL2 備援，抓不到只有 WebGPU 才有的錯。
   - 查過、不照清單做的：抗鋸齒裡的邊緣平滑不關（沒有動態向量，會動的東西靠它）。
   - 還欠：`taa.ts` 沒有動態向量；`pipeline.ts` 的遮蔽乘在整張圖上，雲與光暈也被壓暗一點；`lava-compute.ts` 在兩極會變形；手機版原本「色彩減半、特效分段」的做法在新引擎沒有，要先在真手機量過才知道要不要補。
   - 真地形起伏、立體碎石、1024 材質、兩層海浪：等能守住 60 FPS，開工前先問使用者。
@@ -142,6 +142,8 @@
 - 佔滿畫面的大星球很吃顯示卡，精緻與極致的內部解析度先降最多一成八（`loop.ts` 的 `vast`），再不夠才輪到自動解析度。
 
 **星球照傷勢裂開**：切法在 `src/sim/crack.ts`，警報響時分三步重切。`burst()` 裡 `crack()` 那行要留在 `scars.flush()` 後面、只切一次，重播不會再切；切完用 `swarm.follow()` 告訴爆炸碎屑現在是哪些碎塊。
+
+**毀滅的爆炸**：不要畫清楚的圈或球殼。粉紅泡泡、湛藍薄殼與藍色光環都試過，使用者覺得突兀；現在只有白熱爆心、餘燼塵（`createNovaRingMat`）與散開的碎屑。
 
 **爆炸碎屑**：`swarm.ts`，做法在 `RENDERING.md` 第 10 節。只有精緻畫質；衛星裂開、敵機爆炸還是原本的粒子，碎屑不會被黑洞吸走。
 

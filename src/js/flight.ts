@@ -993,7 +993,7 @@ export const lane = new (class {
     }
     this.sp += (0.12 + x * 1.5 - this.sp) * (1 - Math.exp(-rd * 4));
     u.uT.value = this.z = (this.z + this.sp * rd) % 1e3;
-    u.uLen.value = (CALM ? 0.4 : 1) * (0.35 + x * 4.2);
+    u.uLen.value = (CALM ? 0.4 : 1) * (0.9 + x * 9);
     u.uA.value = this.a * (CALM ? 0.35 : 0.8);
     u.uO.value.set((R.wx || 0) * 0.85, (R.wy || 0) * 0.6);
   }

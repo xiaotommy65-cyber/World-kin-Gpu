@@ -170,7 +170,7 @@ export const bench = {
     // 實測的最後一次會算進下一幀，那不是卡頓，記在實測頭上
     const ph = this.was.endsWith('實測') ? this.was : this.ph;
     this.was = this.ph;
-    this.f.push([ph, ms, c, this.all, renderer.info.render.calls, (renderer.info as any).programs?.length || 0, W]);
+    this.f.push([ph, ms, c, this.all, renderer.info.render.drawCalls, (renderer.info.memory as any).programs || 0, W]);
     renderer.info.reset();
     if (!this.ph.endsWith('實測')) this.play += ms / 1000; // 慢的機器光是實測就要好幾分鐘，不算進時限
     if (this.play > 240) return this.end('測試超時，已取消');

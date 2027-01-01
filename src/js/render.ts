@@ -98,10 +98,13 @@ const bakeU = {
   uToneB: { value: new V3() },
 };
 
+/** 新的二維色盤，等使用者挑過才換：網址加 ?pal=1 打開 */
+export const hues = { on: Q.get('pal') === '1' };
 const bakeMats: Record<string, any> = {};
 export function bakeMat(t: any, k: any) {
   if (k === 2) t = t === 8 || t === 10 ? 3 : [3, 5, 9, 11].includes(t) ? t : 0;
-  return (bakeMats[t + '.' + k] ||= createBakeMat(t, k, bakeU));
+  const pal = k === 0 && hues.on; // 色盤只管地表顏色那一層
+  return (bakeMats[t + '.' + k + (pal ? 'p' : '')] ||= createBakeMat(t, k, bakeU, pal));
 }
 
 // 統一 WebGPU（top-down）與 WebGL2（bottom-up）的 RenderTarget 非同步回讀，一律回傳 top-down Uint8Array（第 0 列對應 passUV.y=0）

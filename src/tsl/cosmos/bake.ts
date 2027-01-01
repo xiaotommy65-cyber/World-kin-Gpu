@@ -1,5 +1,7 @@
 /* ───────────── 4K 行星地表／水域／雲圖／人口烘焙（src/shaders/bake.frag 原味 TSL 轉譯） ───────────── */
 import * as TSL from 'three/tsl';
+import * as THREE from 'three/webgpu';
+import { PALETTES, spread, type PaletteId } from '../../data/palettes';
 import { aaaU } from '../../js/aaa';
 import { GFX } from '../../js/core';
 import { HUBS } from '../../js/glsl';
@@ -39,6 +41,7 @@ const {
   smoothstep,
   select,
   screenCoordinate,
+  texture: tex2,
 } = TSL as any;
 
 const dirOf: any = /*@__PURE__*/ Fn(([u]: any) => {
@@ -102,8 +105,22 @@ const puffs3: any = /*@__PURE__*/ Fn(([p]: any) => {
   inputs: [{ name: 'p', type: 'vec3' }],
 });
 
+/** 每種地表用哪張色盤；同一張給幾種用時，各取橫軸不同的一段，顏色才不會撞 */
+const PAL: PaletteId[] = ['terra', 'volcanic_kiln', 'europa_cryo', 'mars_arid', 'gas_giant', 'terra', 'europa_cryo', 'iceland_nordic', 'iceland_nordic', 'mars_arid', 'mars_arid', 'iceland_nordic'];
+const sheets: Partial<Record<PaletteId, THREE.DataTexture>> = {};
+const sheet = (id: PaletteId) =>
+  (sheets[id] ||= (() => {
+    const f = spread(PALETTES[id]),
+      t = new THREE.DataTexture(Uint16Array.from(f, v => THREE.DataUtils.toHalfFloat(v)), 256, 256, THREE.RGBAFormat, THREE.HalfFloatType);
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
+    return t;
+  })());
+
 /** 依照 (surfaceType, passIndex) 建立獨立編譯的 4K 行星烘焙 TSL 材質 */
-export function createBakeMat(uType: number, uPass: number, bakeU: Record<string, any>) {
+export function createBakeMat(uType: number, uPass: number, bakeU: Record<string, any>, pal = false) {
+  const dye = pal && uPass === 0; // 用二維色盤上色；地形、水、城市完全不受影響
+  const hue = (u: any, v: any) => tex2(sheet(PAL[uType]), clamp(vec2(u, v), 0.002, 0.998)).level(0).rgb;
   const uSeed = refU(bakeU.uSeed, 'vec3');
   const uTint = refU(bakeU.uTint, 'vec3');
   const uVar = refU(bakeU.uVar, 'float');
@@ -555,6 +572,26 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
         });
       });
       h.assign(mix(h, float(0.42).add(fbm(p.mul(20.0), int(4)).mul(0.05)).add(select(wr, rl.mul(0.5), float(0.0))), ice));
+      if (dye) {
+        const n4 = fbm(p.mul(50.0), int(4));
+        const zone = mo.add(0.12).sub(abs(lat.sub(0.38)).mul(0.8));
+        const wet = clamp(smoothstep(0.64, 0.44, zone).add(desN.sub(0.5).mul(0.5)), 0.0, 1.0);
+        const u = clamp(wet.mul(mix(1.0, 0.66, smoothstep(0.12, 0.62, lat))).add(vl.mul(0.25)), 0.0, 1.0);
+        const hi = select(wr, smoothstep(0.02, 0.27, rl.add(foldRidge.mul(0.08))), smoothstep(0.1, 0.8, mt.mul(e).mul(1.7).add(foldRidge.mul(0.45))));
+        const v = mix(mix(0.5, 0.84, hi), 0.82, st.mul(0.8));
+        const snow = select(
+          wr,
+          smoothstep(0.19, 0.29, rl.add(foldRidge.mul(0.08)).add(lat.mul(0.12)).add(n4.sub(0.5).mul(0.12))).mul(float(1.0).sub(st.mul(0.55))),
+          smoothstep(0.72, 0.93, mt.mul(e.add(0.5)).add(foldRidge.mul(0.45)).add(lat.mul(0.35))),
+        );
+        const g0 = mix(hue(u, v), hue(u, 0.42), smoothstep(0.512, 0.503, c.add(desN.sub(0.5).mul(0.012))).mul(0.55));
+        const l0 = mix(g0, hue(u, 0.99), snow).mul(float(0.72).add(n4.mul(0.5))).mul(ao);
+        const shelf = smoothstep(0.37, 0.502, c.add(fbm(p.mul(28.0).add(uSeed), int(3)).sub(0.5).mul(0.05)));
+        const s0 = hue(float(1.0).sub(lat.mul(0.9)), pow(max(shelf, 0.0), 1.8).mul(0.36));
+        al.assign(mix(s0, l0, land));
+        al.assign(mix(al, hue(0.7, 0.3), rv.mul(land)));
+        al.assign(mix(al, hue(0.5, 0.99).mul(float(0.98).add(fbm(p.mul(30.0), int(3)).mul(0.2))), ice));
+      }
       wat.assign(float(1.0).sub(land.mul(float(1.0).sub(rv))).mul(float(1.0).sub(ice)));
       const liv = land.mul(float(1.0).sub(ice)).mul(float(1.0).sub(dry.mul(0.75))).mul(exp(e.negate().mul(1.1))).toVar();
       if (uPass === 1 || uPass === 3) {
@@ -594,6 +631,13 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
         wat.assign(max(sea.mul(float(0.55).add(smoothstep(0.12, 0.0, ck).mul(0.45))), max(rv.mul(0.95), riv.mul(0.45).mul(smoothstep(0.62, 0.45, c)))));
         h.assign(float(0.3).add(float(0.045).add(rl).mul(float(1.0).sub(sea))));
       });
+      if (dye) {
+        // 只取冷掉的殼與剛冷的紅邊（縱軸 0.45 以下）：發光的岩漿由地表著色器照溫度畫，寫進底色會變成不會冷的火
+        const f = fbm(q.mul(2.4).add(9.0), int(6));
+        const near = smoothstep(0.16, 0.02, ck.add(mt.sub(0.4).mul(0.3))).mul(smoothstep(0.64, 0.46, c));
+        al.assign(hue(smoothstep(0.34, 0.68, f), mix(mix(0.06, 0.34, smoothstep(0.35, 0.85, mt)), 0.45, near.mul(0.7))));
+        al.mulAssign(float(0.7).add(fbm(p.mul(42.0), int(4)).mul(0.9)).mul(ao).mul(float(1.0).add(st.mul(0.6))));
+      }
       const liv = float(1.0).sub(sea).mul(float(1.0).sub(riv)).mul(smoothstep(0.5, 0.75, c));
       pop.assign(liv.mul(float(0.05).add(clus)));
       city.assign(liv.mul(clus).mul(pts.mul(1.2).add(road.mul(0.4))));
@@ -616,6 +660,14 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
         al.mulAssign(ao);
         h.assign(float(0.3).add(f.mul(0.12)).add(rl).sub(float(1.0).sub(smoothstep(0.0, 0.1, ck)).mul(0.05)));
       });
+      if (dye) {
+        const salt = smoothstep(0.72, 0.92, rdg(q.mul(1.7).add(w.mul(2.6)), int(5)));
+        const gap = float(1.0).sub(smoothstep(0.0, 0.08, ck));
+        const u = mix(smoothstep(0.3, 0.7, fbm(q.mul(1.1).add(17.0), int(4))).mul(0.5), 0.92, salt.mul(0.6));
+        const v0 = mix(0.4, 0.97, smoothstep(0.35, 0.63, f)).sub(st.mul(0.28)).sub(max(rv, vl.mul(0.45)).mul(0.25));
+        al.assign(hue(u, mix(v0, 0.26, gap.mul(0.75))));
+        al.mulAssign(float(0.55).add(fbm(p.mul(36.0), int(4)).mul(0.3)).mul(ao));
+      }
       const liv = smoothstep(0.75, 0.35, lat).mul(smoothstep(0.42, 0.55, f));
       pop.assign(liv.mul(float(0.05).add(clus)));
       city.assign(liv.mul(clus).mul(pts.mul(1.3).add(road.mul(0.45))));
@@ -645,6 +697,14 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
         al.mulAssign(ao.mul(mix(1.0, 0.82, st)));
         h.assign(clamp(float(0.36).add(rl).add(k.mul(0.75)), 0.0, 1.0));
       });
+      if (dye) {
+        // 只取偏暗的赤鐵玄武岩那一段：再往右就是亮橘色的火星
+        const r = smoothstep(0.62, 0.85, rdg(q.mul(2.0).add(w), int(6)));
+        const v = float(0.1).add(f.mul(0.5)).sub(m.mul(0.16)).add(r.mul(0.12)).add(vl.mul(0.08));
+        al.assign(hue(smoothstep(0.35, 0.7, fbm(q.mul(1.3).add(23.0), int(4))).mul(0.28), v));
+        al.mulAssign(float(1.0).add(clamp(k.mul(2.2), -0.55, 0.8)).mul(float(0.72).add(fbm(p.mul(50.0), int(4)).mul(0.5))));
+        al.mulAssign(ao.mul(mix(1.0, 0.82, st)));
+      }
       const liv = float(1.0).sub(m.mul(0.6)).mul(smoothstep(0.55, 0.7, fbm(q.mul(2.0).add(3.0), int(4))));
       pop.assign(liv.mul(float(0.02).add(clus)));
       city.assign(liv.mul(clus).mul(pts).mul(0.5));
@@ -686,6 +746,16 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
           ),
         );
       });
+      if (dye) {
+        const warm = float(1.0).sub(lat.mul(0.7));
+        const reef = fbm(p.mul(32.0).add(uSeed), int(3)).sub(0.5);
+        const deep = smoothstep(0.3, 0.72, cu).mul(0.17);
+        al.assign(hue(warm, mix(deep, 0.355, smoothstep(0.0, 1.0, sh.add(reef.mul(0.25))))));
+        const top = select(wr, max(st.mul(0.9), smoothstep(0.08, 0.34, rl)), smoothstep(0.64, 0.76, pk));
+        const isle = mix(hue(warm, 0.42), hue(warm, mix(0.5, 0.82, top)), smoothstep(0.612, 0.632, pk));
+        al.assign(mix(al, isle.mul(float(0.7).add(fbm(p.mul(60.0), int(3)).mul(0.5))).mul(ao), land));
+        al.assign(mix(al, hue(0.6, 0.97).mul(float(0.72).add(fbm(p.mul(26.0), int(4)).mul(0.4))), ice));
+      }
       h.assign(float(0.3).add(cu.mul(0.012)).add(select(wr, land.mul(rl.add(0.03)), max(pk.sub(0.6), 0.0).mul(1.6))));
       h.assign(mix(h, float(0.37).add(fbm(p.mul(20.0), int(3)).mul(0.04)), ice));
       wat.assign(float(1.0).sub(land).mul(float(1.0).sub(ice)));
@@ -726,6 +796,12 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
         ),
       );
       al.assign(mix(ro, cr, fld));
+      if (dye) {
+        const vein = smoothstep(0.5, 0.66, fbm(q.mul(1.2).sub(4.0), int(3)).add(a.v.z.mul(0.14)).sub(0.07));
+        const c0 = hue(mix(0.05, 0.66, vein), mix(0.12, 0.86, fc.mul(fc))).mul(float(0.4).add(b.v.y)).mul(float(0.7).add(e.v.y.mul(0.6))).toVar();
+        c0.addAssign(hue(0.2, 0.8).mul(smoothstep(0.04, 0.0, a.v.w).mul(0.3).add(smoothstep(0.05, 0.0, b.v.w).mul(0.24)).add(smoothstep(0.05, 0.0, e.v.w).mul(0.1))));
+        al.assign(mix(hue(0.95, fbm(p.mul(13.0).add(w.mul(2.0)), int(6)).mul(0.2)), c0, fld));
+      }
       al.assign(mix(al, vec3(0.006, 0.012, 0.022), rvC.mul(0.92)));
       h.assign(
         clamp(
@@ -850,6 +926,12 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
       al.assign(mix(al, uToneA.mul(0.55), roadC.mul(0.8)));
       const sea = mix(vec3(0.003, 0.01, 0.021), vec3(0.01, 0.036, 0.048), sh.mul(sh));
       al.assign(mix(sea.mul(float(0.8).add(n5.mul(0.4))), al, land));
+      if (dye) {
+        // 樓與路的顏色是各個文明自己的，不動；只換海、綠地與工業區的底色
+        const own = mix(al, hue(0.5, mix(0.56, 0.72, fbm(p.mul(40.0), int(4)))).mul(float(0.5).add(bLot.y.mul(0.4))), gr.mul(0.9));
+        const soil = mix(own, hue(0.9, mix(0.4, 0.62, bLot.z)).mul(float(0.7).add(bLot.y.mul(0.6))), ind.mul(0.45));
+        al.assign(mix(hue(0.3, sh.mul(sh).mul(0.2)).mul(float(0.8).add(n5.mul(0.4))), soil, land));
+      }
       al.assign(mix(al, uToneB.mul(0.55), hy.mul(float(1.0).sub(land)).mul(0.9)));
       al.assign(mix(al, uToneA.mul(0.6), hy.mul(land).mul(0.7)));
       wat.assign(float(1.0).sub(land).mul(float(1.0).sub(hy)));
@@ -910,6 +992,13 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
       al.mulAssign(float(1.0).add(clamp(k.mul(1.9), -0.62, 0.75)));
       al.assign(mix(al, vec3(0.34, 0.35, 0.37), smoothstep(0.7, 0.92, sc).mul(0.4).mul(m)));
       al.mulAssign(float(0.76).add(fbm(p.mul(70.0), int(4)).mul(0.4)));
+      if (dye) {
+        const rust = smoothstep(0.52, 0.7, fbm(q.mul(2.3).sub(8.0), int(6))).mul(float(1.0).sub(m));
+        // 兩端各查一次再混：橫軸中間是苔綠，鐵核不該長苔
+        const lv = mix(0.38, 0.86, clamp(m.mul(float(0.25).add(f.mul(0.9))).add(smoothstep(0.7, 0.92, sc).mul(0.35).mul(m)), 0.0, 1.0));
+        al.assign(mix(hue(0.02, lv), hue(0.98, mix(0.5, 0.58, f)), rust));
+        al.mulAssign(float(0.7).add(gr.mul(0.55)).mul(float(1.0).add(clamp(k.mul(1.9), -0.62, 0.75))).mul(float(0.76).add(fbm(p.mul(70.0), int(4)).mul(0.4))).mul(1.5));
+      }
       h.assign(clamp(float(0.42).add(f.sub(0.5).mul(0.16)).add(k.mul(0.62)).add(smoothstep(0.55, 0.62, sc).mul(0.055)), 0.0, 1.0));
       wat.assign(0.0);
       const liv = smoothstep(-0.02, -0.09, k).mul(float(0.4).add(clus.mul(0.6)));
@@ -928,6 +1017,12 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
       al.mulAssign(float(0.66).add(n4.mul(0.62)));
       al.assign(mix(al, vec3(0.44, 0.38, 0.3), smoothstep(0.7, 0.9, mt).mul(smoothstep(0.52, 0.64, el)).mul(0.5)));
       al.assign(mix(al, vec3(0.095, 0.052, 0.024), smoothstep(0.485, 0.468, el).mul(float(1.0).sub(be)).mul(0.5)));
+      if (dye) {
+        const up = smoothstep(0.42, 0.66, el.add(mt.sub(0.5).mul(0.1)));
+        const v0 = mix(mix(0.24, 0.66, up), float(0.1).add(du.mul(0.1)), be.mul(0.88));
+        al.assign(hue(mix(0.45, 0.8, smoothstep(0.35, 0.65, fbm(q.mul(1.2).add(5.0), int(4)))), v0.add(smoothstep(0.7, 0.9, mt).mul(smoothstep(0.52, 0.64, el)).mul(0.14))));
+        al.mulAssign(float(0.66).add(n4.mul(0.62)));
+      }
       wat.assign(max(lk, rvM.mul(0.8)));
       al.assign(mix(al, vec3(0.004, 0.006, 0.008), wat));
       h.assign(
@@ -963,6 +1058,11 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
       const fl = smoothstep(0.28, 0.6, dp);
       al.assign(mix(al, al.mul(vec3(0.36, 0.3, 0.27)), smoothstep(0.06, 0.4, dp)));
       al.assign(mix(al, vec3(0.02, 0.014, 0.011).mul(n4.add(0.6)), fl.mul(0.92)));
+      if (dye) {
+        const v0 = mix(0.82, 0.94, f).add(clamp(rm, 0.0, 1.0).mul(0.08).mul(float(1.0).sub(dp)));
+        al.assign(hue(mix(0.9, 0.55, smoothstep(0.35, 0.65, fbm(q.mul(1.1).add(3.0), int(4)))), mix(v0, 0.06, smoothstep(0.06, 0.5, dp))));
+        al.mulAssign(float(0.5).add(n4.mul(0.55)).mul(mix(1.0, 0.6, fl)));
+      }
       h.assign(clamp(float(0.52).add(f.sub(0.5).mul(0.12)).add(rm.mul(0.035)).sub(dp.mul(0.42)), 0.0, 1.0));
       wat.assign(0.0);
       pop.assign(fl.mul(float(0.35).add(clus)).add(0.01));
@@ -998,6 +1098,17 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
       const cr = float(1.0).sub(smoothstep(0.0, 0.075, ck)).mul(ic);
       al.assign(mix(al, mix(vec3(0.5, 0.63, 0.7), vec3(0.8, 0.87, 0.91), smoothstep(0.4, 0.62, el)).mul(float(0.74).add(n4.mul(0.36))), ic));
       al.assign(mix(al, vec3(0.1, 0.27, 0.36), cr.mul(0.75)));
+      if (dye) {
+        const grain = float(0.62).add(n4.mul(0.72));
+        const hot = smoothstep(0.33, 0.56, A.add(mt.sub(0.5).mul(0.16)));
+        const up = smoothstep(0.42, 0.66, el);
+        al.assign(hue(mix(0.1, mix(1.0, 0.72, smoothstep(0.62, 1.12, A)), hot), mix(mix(0.36, 0.44, up), mix(0.46, 0.58, up), hot)).mul(grain));
+        al.mulAssign(float(1.0).sub(max(cn, cf.mul(0.75)).mul(0.74).mul(smoothstep(1.2, 1.0, A))));
+        al.assign(mix(al, hue(mix(0.42, 0.62, fbm(p.mul(21.0), int(4))), mix(0.58, 0.84, smoothstep(0.5, 0.85, mt).mul(up))).mul(grain), rg));
+        al.assign(mix(al, hue(0.8, mix(0.05, 0.22, smoothstep(0.44, 0.49, el))), max(se, mr.mul(0.7))));
+        al.assign(mix(al, hue(0.0, mix(0.96, 1.0, up)).mul(float(0.84).add(n4.mul(0.36))), ic));
+        al.assign(mix(al, hue(0.9, 0.24), cr.mul(0.7)));
+      }
       h.assign(
         float(0.33)
           .add(el.sub(0.47).mul(0.34).mul(float(1.0).sub(ic)))
@@ -1044,6 +1155,26 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
         );
         al.mulAssign(float(1.0).sub(exp(pow(r.sub(1.05).mul(6.0), 2.0).negate()).mul(0.3)));
       });
+      if (dye) {
+        const jet = fbm(vec3(p.x.mul(7.5), t.add(sw.sub(0.5).mul(0.085)).mul(18.0), p.z.mul(7.5)).add(w.mul(3.6)).add(uSeed), int(4));
+        const spot = float(0.0).toVar();
+        const swirl = float(0.0).toVar();
+        const rim = float(1.0).toVar();
+        Loop(5, ({ i }: any) => {
+          const k = h33(uSeed.add(float(i).mul(5.1)));
+          const a0 = k.sub(0.5);
+          const d = p.sub(normalize(vec3(a0.x, a0.y.mul(0.7), a0.z)));
+          const r = length(vec3(d.x, d.y.mul(2.1), d.z)).div(float(0.05).add(k.z.mul(k.z).mul(0.13)));
+          const on = smoothstep(1.0, 0.55, r);
+          swirl.assign(mix(swirl, sin(r.mul(14.0).add(sw.mul(9.0))).mul(0.5).add(0.5), on));
+          spot.assign(max(spot, on));
+          rim.mulAssign(float(1.0).sub(exp(pow(r.sub(1.05).mul(6.0), 2.0).negate()).mul(0.3)));
+        });
+        const band = clamp(smoothstep(0.3, 0.7, b1).mul(0.62).add(smoothstep(0.35, 0.7, b2).mul(0.24)).add(jet.sub(0.5).mul(0.3)), 0.0, 0.72).add(0.1);
+        al.assign(hue(mix(smoothstep(0.4, 0.75, jet).mul(0.55), 1.0, spot), mix(band, mix(0.34, 0.66, swirl), spot.mul(0.85))));
+        al.assign(mix(al, hue(0.8, 0.88), smoothstep(0.72, 0.95, lat.add(sw.sub(0.5).mul(0.12))).mul(0.6)));
+        al.mulAssign(float(0.66).add(sw.mul(0.7)).mul(rim));
+      }
       h.assign(0.3);
       pop.assign(float(0.02).add(clus.mul(smoothstep(0.45, 0.6, b1))));
       city.assign(pop.mul(pts).mul(0.35));

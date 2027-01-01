@@ -192,9 +192,9 @@ export async function build(dir = DIST, { raw = false, sfx = path.join(ROOT, 'sf
   };
 }
 
-/** 精簡的單檔版：全部塞進一個 html，雙擊就能玩 */
-export async function single({ raw = false } = {}) {
-  const r = await pack(raw, true), get = x => r.outputFiles.find(f => f.path.endsWith(x)).text;
+/** 精簡的單檔版：全部塞進一個 html，雙擊就能玩。files 是放在 html 旁邊的素材（試玩頁的配樂），雙擊版沒有 */
+export async function single({ raw = false, files } = {}) {
+  const r = await pack(raw, true, files), get = x => r.outputFiles.find(f => f.path.endsWith(x)).text;
   return read('index.html')
     .replace('<!--@head-->', () => `<style>${get('.css')}</style>`)
     .replace('<!--@main-->', () => `<script type="module">${get('.js').replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--')}</script>`);

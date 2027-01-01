@@ -32,7 +32,6 @@ const READ = blind => {
   Object.defineProperty(window, 'WORLDKILN', { configurable: true, set(W) { Object.defineProperty(window, 'WORLDKILN', { value: W, writable: true, configurable: true }); on(W); } });
 };
 const BLIND = () => {
-  // 只清畫布，不用 R.clear()：在 WebGL 2 備援上它清的是「上一張畫過的貼圖」，剛烤好的那一條地表會被擦掉（時有時無，看兩件事誰先）
   Object.defineProperty(window, 'WORLDKILN', { configurable: true, set(W) {
     Object.defineProperty(window, 'WORLDKILN', { value: W, writable: true, configurable: true });
     window.READS?.(W); const P = W.post, R = W.renderer, gl = R.backend.isWebGLBackend ? R.getContext() : {}, draw = P.render, rt = R.readRenderTargetPixels, px = gl.readPixels, bad = () => window.DRAW || console.error('關掉繪圖時讀了畫面，這項測試要先開 DRAW');

@@ -21,7 +21,7 @@
   - **真實星色**：改 `sim/galaxy.ts` 的 `tint()`，星空、星圖、恆星說明都讀它；恆星種類與溫度不可變。
   - **開啟更快**：開場程式 1 MB 已超過門檻，可拆出用不到的部分；`await ui.worn`（介面材質圖）擋住進場，可量量看能不能晚點換。
   - **拆 `tests/verify.mjs`**：等手上的分支都上線、沒有人在改它時一次搬完。每個分段搬成 `tests/parts/名稱.mjs`，`export default async t => {…}`，`verify.mjs` 用資料夾裡的檔名當清單，共用的 `open`、`ok` 從 `tests/kit.mjs` 拿；`run.mjs` 的 `keys()` 改成讀那一個檔。
-- 武器變異還沒有取得方式，只能用網址試玩。外部 3D 模型與串流配樂的接口做好了，還沒有真的模型或曲子。
+- 武器變異還沒有取得方式，只能用網址試玩。外部 3D 模型的接口做好了，還沒有真的模型。
 
 **整體沒驗證過**（下面各段只另寫特別要注意的）：真手機的手感、流暢度、發熱、震動；聲音的實際聽感與戴耳機的立體感；m4a 在真的 iPhone 上能不能播；旗艦與敵人的難度；Safari 與 Firefox。真顯示卡只量過 UHD 770 的部分場景，數字在 `RENDERING.md`。
 
@@ -43,7 +43,7 @@
 - 描述常是感覺而不是規格，例如「不夠舒服」「AI 味」。自己翻譯成具體做法，挑最爽快的方案直接做，不要丟一串選項回去。
 - 在意審美與原創感、武器的真實感、手機的舒適度。討厭平面純色、像 AI 做的介面。規範與說明文件要精簡。
 - 已決定：艙壁維持石墨灰；主題是星際，不要陶瓷窯燒意象；已遷移至 Three.js r188 WebGPU + TSL（保留 WebGL2 自動降級）；寫實定調為電影級《星際效應》自然質感；拖曳是景物跟著手走；內容不為了行數而刪。
-- 音檔與實拍微材質只收 CC0：音檔出處寫 `sfx/CREDITS.md`；實拍微材質出處為 Poly Haven CC0 1.0（地表：`cliff_side`、`sand_01`、`dark_rock_02`、`snow_field_aerial`、`aerial_grass_rock`；金屬：`metal_plate`）。AI 生成的配樂條款沒查清楚前不放進來。
+- 音檔與實拍微材質只收 CC0：音檔出處寫 `sfx/CREDITS.md`；實拍微材質出處為 Poly Haven CC0 1.0（地表：`cliff_side`、`sand_01`、`dark_rock_02`、`snow_field_aerial`、`aerial_grass_rock`；金屬：`metal_plate`）。配樂例外：使用者用 Google Lyria 生成的〈Drifting Past the Rim〉在 `music/`（2027-01-01 查過條款），播的時機與音量在 `src/data/tracks.ts`，聽感等使用者說。
 - 不強制推送、不開 PR、不改電腦的系統設定、不關掉不是自己開的程式。
 
 ## 代為決定、容易退回的事

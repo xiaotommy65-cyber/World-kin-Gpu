@@ -1810,7 +1810,7 @@ export function niceDir(p: any) {
   return s
     .normalize()
     .applyAxisAngle(new V3(0, 1, 0), info(p.star).kind && !TALL.matches ? -2.68 : -1.29) // 特殊恆星：寬螢幕背光停靠，恆星與星球同框；直向放不下恆星，改看亮面
-    .setY(0.17)
+    .setY(p.ring ? (TALL.matches ? 0.36 : 0.42) : 0.17) // 有環的站高一點：平視時整片環會疊成一條線，從星球中間劃過去
     .normalize();
 }
 export let baked = null;

@@ -1,5 +1,5 @@
 /* ───────────── 機甲的頭 ─────────────
-   每一顆都接在同一根骨頭（10 號）上，可以互換：在 HEADS 加一筆就多一顆，代號會寫進存檔，上線後不能改名。
+   每一顆都接在同一根骨頭（10 號）上，可以互換：在 HEADS 加一筆就多一顆。存檔記的是第幾個（store.s.head），所以新的接在最後面，不要重排。
    單位與規則和 armor.ts 相同：毫米、原點是頸根、機頭朝 -Z、s 是左右。眼睛要在 [0, 15～20, -12] 附近，第一人稱的鏡頭在那裡。
    整顆頭要比肩甲窄、高過肩線，脖子一定要露出來，剪影才俐落。後面 25 毫米外是背包，往後掠的零件要往兩側張開。
    材質：0 白漆 1 窯綠 5 骨架金屬 6 橘漆 7 目鏡 9 拋光金屬 10 石墨 */
@@ -871,9 +871,9 @@ function origin(K: Plating) {
   });
 }
 
-export const HEADS: { id: string; name: string; build: (K: Plating) => void }[] = [
-  { id: 'edge', name: '獵刃', build: edge },
-  { id: 'slit', name: '獨眼', build: slit },
-  { id: 'horn', name: '角冠', build: horn },
-  { id: 'origin', name: '原型', build: origin },
+export const HEADS: { id: string; name: string; note: string; build: (K: Plating) => void }[] = [
+  { id: 'origin', name: '原型', note: '圓圓的老樣子', build: origin },
+  { id: 'edge', name: '獵刃', note: '後掠長刃，最俐落', build: edge },
+  { id: 'slit', name: '獨眼', note: '一條發光細縫', build: slit },
+  { id: 'horn', name: '角冠', note: '兩支大彎角', build: horn },
 ];

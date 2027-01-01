@@ -99,7 +99,7 @@ export const ship = new (class {
     spans(n0);
     this.jets = null;
     const rest = mecha.rest();
-    mecha.pick(Q.get('head') || ''); // 網址 ?head=代號 試不同的頭，代號在 heads.ts
+    mecha.pick(Q.get('head') || ''); // 平常由 main.ts 照存檔挑；網址 ?head=代號 試不同的頭，代號在 heads.ts
     this.arming = (function* () {
       own.later = [];
       mecha.build(own.add, (i: number) => (own.bn = i));

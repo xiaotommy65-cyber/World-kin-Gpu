@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<title>星窯改裝所樣稿</title>
+<meta name="claude:search" content="可以點的 3D 樣稿：機甲站在改裝所的維修架上，選一片漆，一圈燈管從頭掃到腳，掃過的地方換上新漆。可以拖曳旋轉、點部位看細節、切換太空、熔岩與冰星的光，最後看它從艙門彈射出去。車庫、塗裝、機庫、機甲客製化。">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#06090c">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;900&display=swap">
+<style>
+:root{color-scheme:dark;--bone:#f1f5f4;--dim:#a4b1b8;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;margin:0}html,body{height:100%;overflow:hidden;background:#06090c;color:var(--bone);font:500 15px/1.4 "Noto Sans TC",system-ui,sans-serif;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;outline:0}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:2px solid #8fd0ff;outline-offset:3px;border-radius:4px}
+#ui{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .9s 1.9s}.in #ui{opacity:1}#ui button{pointer-events:auto}
+#deck,#say,#mute{transition:opacity .35s,transform .45s cubic-bezier(.2,.8,.2,1)}
+.near #deck,.near #say,.go #deck,.go #say,.go #mute{opacity:0;pointer-events:none;transform:translateY(14px)}.near #deck button,.go #ui button{pointer-events:none}
+#mute{position:absolute;right:calc(10px + var(--sr));top:calc(6px + var(--st));min-height:44px;padding:0 10px;font-size:13px;color:var(--dim)}
+#deck{position:absolute;left:0;right:0;bottom:calc(14px + var(--sb));padding:0 14px;display:grid;gap:10px}
+#say{text-shadow:0 1px 10px #000a}#say b{font-weight:900;font-size:25px;line-height:1.1;display:block}#say span{font-size:14px;color:#c9d3d8}
+#chips{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;max-width:460px}
+.chip{position:relative;height:102px;display:block}.chip span{position:absolute;left:0;right:0;bottom:-21px;font-size:13px;color:var(--dim);transition:color .2s}.chip[aria-checked=true] span{color:var(--bone)}
+.chip::after{content:"";position:absolute;left:50%;bottom:-27px;width:18px;height:2px;margin-left:-9px;background:#7cc6ff;box-shadow:0 0 8px #2f8cff;transform:scaleX(0);transition:transform .3s}.chip[aria-checked=true]::after{transform:none}
+#row{display:flex;align-items:center;gap:10px;margin-top:28px}
+#env{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;flex:1;min-width:0}#env button{min-height:48px;padding:0 3px;font-size:13px;color:var(--dim);white-space:nowrap}
+#env button::before{content:"";display:block;width:7px;height:7px;border-radius:50%;margin:0 auto 5px;background:#39444b;box-shadow:inset 0 1px 1px #0008;transition:.25s}#env button[aria-checked=true]{color:var(--bone)}#env button[aria-checked=true]::before{background:#eaf6ff;box-shadow:0 0 9px 1px #4aa8ff}
+#fire{min-height:50px;padding:0 20px;font-weight:900;font-size:17px;color:#0b0f11!important;border-radius:5px;background:linear-gradient(172deg,#ff7a45,#ff4f14 34%,#dd3f0b);box-shadow:inset 0 1px 0 #ffc2a1,inset 0 -2px 0 #8f2605,inset 1px 0 0 #ff9468,0 3px 0 #2a0d03,0 6px 14px #0009}#fire:active{transform:translateY(2px);box-shadow:inset 0 1px 0 #ffc2a1,inset 0 -1px 0 #8f2605,0 1px 0 #2a0d03}
+#line{position:fixed;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}#line path{fill:none;stroke:#f1f5f4;stroke-width:1.2}#line circle{fill:#f1f5f4}
+#tag{position:absolute;left:54%;bottom:calc(13% + var(--sb));opacity:0;text-shadow:0 1px 8px #000,0 0 2px #000}#tag b{font-weight:900;font-size:25px;line-height:1.2;display:block}#tag span,#tag i{display:block;font-style:normal;font-size:15px}#tag i{color:var(--dim);font-size:14px}
+#load{position:fixed;inset:0;background:#06090c;display:grid;place-content:center;gap:14px;text-align:center;transition:opacity .8s}#load.off{opacity:0;pointer-events:none}#load div{width:200px;height:2px;background:#1d262c;margin:auto}#load i{display:block;height:100%;background:#9fd6ff;transform:scaleX(0);transform-origin:0 0;transition:transform .2s}#load p{color:var(--dim);font-size:14px;padding:0 24px}
+@media(max-width:359px){#env button{font-size:12px}#fire{padding:0 13px}}
+@media(min-aspect-ratio:85/100){#deck{left:auto;right:calc(28px + var(--sr));bottom:auto;top:50%;transform:translateY(-50%);width:min(430px,42vw);gap:14px;padding:0}.near #deck,.go #deck{transform:translateY(-46%)}#say b{font-size:36px}#say span{font-size:16px}.chip{height:min(126px,24vh)}#tag{left:66%;bottom:auto;top:30%}#tag b{font-size:32px}}
+@media(min-aspect-ratio:85/100) and (max-height:520px){#say b{font-size:24px}#say span{font-size:13px}#deck{gap:8px;width:min(360px,44vw);right:calc(16px + var(--sr))}#row{margin-top:26px}}
+@media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important;transition-delay:0s!important}}
+</style></head><body>
+<canvas aria-label="站在改裝所裡的機甲。拖曳旋轉，點部位看細節"></canvas>
+<svg id="line" aria-hidden="true"><path/><circle r="3"/></svg>
+<div id="ui">
+<button id="mute" type="button" aria-pressed="true">聲音：開</button>
+<div id="tag" aria-live="polite"><b></b><span></span><i></i></div>
+<div id="deck"><div id="say" aria-live="polite"><b></b><span></span></div><div id="chips" role="radiogroup" aria-label="塗裝"></div><div id="row"><div id="env" role="radiogroup" aria-label="試光"></div><button id="fire" type="button">出擊</button></div></div>
+</div>
+<div id="load"><p>改裝所開門中</p><div><i></i></div></div>
+<script type="module" src="main.js"></script>
+</body></html>

@@ -35,6 +35,7 @@ const js = {
   tracks: 'wards lean render',
   // 機體
   'ship solid facet hull bones': 'camera ship mecha rack lean render models',
+  paint: 'ship rack save',
   'mecha armor armor-legs': 'mecha rack motion render lean',
   'motion moves': 'motion mecha rack foes lance',
   cockpit: 'helm flight mecha view lean',
@@ -152,6 +153,7 @@ const data = {
   shots: 'photo replay camera',
   vfx: 'lance rack replay',
   cine: 'cine lance',
+  paints: 'ship rack',
 };
 const table = new Map();
 const add = (o, name) => { for (const [k, v] of Object.entries(o)) for (const f of k.split(' ')) for (const p of name(f)) table.set(p, v); };

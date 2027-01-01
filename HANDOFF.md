@@ -20,6 +20,7 @@
   - **真實星色**：改 `sim/galaxy.ts` 的 `tint()`，星空、星圖、恆星說明都讀它；恆星種類與溫度不可變。
   - **開啟更快**：開場程式 1 MB 已超過門檻，可拆出用不到的部分；`await ui.worn`（介面材質圖）擋住進場，可量量看能不能晚點換。
   - **拆 `tests/verify.mjs`**：等手上的分支都上線、沒有人在改它時一次搬完。每個分段搬成 `tests/parts/名稱.mjs`，`export default async t => {…}`，`verify.mjs` 用資料夾裡的檔名當清單，共用的 `open`、`ok` 從 `tests/kit.mjs` 拿；`run.mjs` 的 `keys()` 改成讀那一個檔。
+- **改裝所樣稿**（`tools/paint-bay/`，獨立頁面，沒接進遊戲，等使用者看過）：`node tools/paint-bay/export.mjs tools/paint-bay/web` 從遊戲匯出機甲，機甲造型改了要重跑；`web/` 整個資料夾發佈就能開。自帶一份 WebGL 著色器，接進遊戲時塗裝要改寫成 TSL，照材質編號 0／1／6／10 換色。
 - 武器變異還沒有取得方式，只能用網址試玩。外部 3D 模型與串流配樂的接口做好了，還沒有真的模型或曲子。
 
 **整體沒驗證過**（下面各段只另寫特別要注意的）：真手機的手感、流暢度、發熱、震動；聲音的實際聽感與戴耳機的立體感；m4a 在真的 iPhone 上能不能播；旗艦與敵人的難度；Safari 與 Firefox。真顯示卡只量過 UHD 770 的部分場景，數字在 `RENDERING.md`。

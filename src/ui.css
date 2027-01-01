@@ -130,6 +130,7 @@ body.suit.calm.whole:not(.hurt) #tinfo{margin:6px 0 0 14px}
 #aid *{pointer-events:none}
 #aidc{position:absolute;left:-30px;top:-30px;width:60px;height:60px;opacity:0;transition:opacity .2s;filter:drop-shadow(0 0 3px #000)}#aidc.on{opacity:1}#aidc.held{opacity:.35}
 #aidc circle{fill:none;stroke:var(--bone);stroke-width:1.500}#aidc .o{fill:var(--bone);stroke:none}#aidc .k{stroke:#8fd6ff;stroke-width:5;stroke-dasharray:var(--k,0) 2;opacity:calc(var(--k,0)*9)}
+#pHit{display:none}@media(hover:hover) and (pointer:fine){body.aiding.fly #pad{display:flex}body.aiding.fly #pad :is(#bCam,#pLock){display:none}body.aiding #pHit{display:block}}
 .aimed{outline:3px solid #8fd6ff!important;outline-offset:3px}
 #aids{position:absolute;left:50%;top:calc(10px + var(--st));transform:translateX(-50%);max-width:min(86vw,560px);margin:0;padding:6px 16px;background:rgba(4,8,12,.78);font-size:15px;line-height:1.5;text-align:center;opacity:0;transition:opacity .2s}#aids.on{opacity:1}
 #aidt i{position:absolute;transform:translate(-50%,-50%);min-width:24px;padding:0 5px;background:#8fd6ff;color:#04090d;font:700 15px/22px var(--txt);font-style:normal;text-align:center;border-radius:11px}

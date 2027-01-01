@@ -106,6 +106,9 @@ export const assist = {
       this.live = true;
       wake();
       document.body.append(box);
+      const hit = el('button', 'pHit', '開火');
+      hit.onclick = () => this.trig();
+      $('#pad').append(hit);
       box.setAttribute('popover', 'manual');
       box.setAttribute('aria-hidden', 'true');
       cam.see = (o, t) => this.feed(o, t);
@@ -247,7 +250,10 @@ export const assist = {
     if (e instanceof HTMLInputElement && e.type === 'range') {
       const r = e.getBoundingClientRect();
       nudge(e, this.seen && e === this.on ? (this.x - r.left) / r.width : undefined);
-    } else if (e instanceof HTMLCanvasElement)
+    } else if (e.id === 'pGo')
+      DO.dash(); // 這兩顆只認按住，點了沒反應
+    else if (e.id === 'bFire') this.trig();
+    else if (e instanceof HTMLCanvasElement)
       map.pick(this.x - e.getBoundingClientRect().left, this.y - e.getBoundingClientRect().top);
     else {
       (e as HTMLElement).click?.();
@@ -256,6 +262,11 @@ export const assist = {
     }
     this.tagT = 0;
     return true;
+  },
+  /** 飛行時的開火鍵：按一下開始，再按一下停 */
+  trig() {
+    if (fire.why) this.loose();
+    else if (this.can()) this.grip('voice');
   },
   ripple() {
     if (this.seen) q('#aidc').animate([{ scale: 0.7 }, { scale: 1 }], 180);
@@ -289,11 +300,14 @@ export const assist = {
       }
     if (map.on) return document.elementFromPoint(x, y)?.matches('#map canvas') ? map.c : null;
     if (!this.can()) return null;
-    return rig.mode === 'flight' || hitAt(x, y) ? PLANET : null;
+    if (rig.mode === 'flight') return on('hover') ? PLANET : null; // 飛行時手一直在轉方向，停著不算開火
+    return hitAt(x, y) ? PLANET : null;
   },
 
   tick(rd: number) {
     if (!this.live) return;
+    document.body.classList.toggle('aiding', on('cam') || on('mic'));
+    $('#pHit').setAttribute('aria-pressed', String(!!fire.why));
     const menu = ui.on ? 'menu' : map.on ? 'map' : ui.title ? 'title' : '';
     if (menu !== this.was) {
       this.was = menu;
@@ -343,8 +357,9 @@ export const assist = {
       input.over = true;
       input.x = this.x;
       input.y = this.y;
-      input.nx = (this.x / W) * 2 - 1;
-      input.ny = 1 - (this.y / H) * 2;
+      const free = !(this.on instanceof Element); // 指著按鍵時不轉彎
+      input.nx = free ? (this.x / W) * 2 - 1 : 0;
+      input.ny = free ? 1 - (this.y / H) * 2 : 0;
     }
     if (a.held !== this.held) {
       this.held = a.held;

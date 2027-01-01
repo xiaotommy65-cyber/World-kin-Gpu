@@ -2,8 +2,9 @@
 import { $, clamp } from './core';
 import { assist } from './assist';
 import { put } from './assist-opt';
+import { flight } from './flight';
 import { hud } from './hud';
-import { slash } from './input';
+import { input, slash } from './input';
 import { latch } from './latch';
 import { snapView, openReplay } from './late';
 import { map } from './map';
@@ -107,6 +108,25 @@ export const DO: Record<string, () => string> = {
     return map.on ? 'map' : 'cant';
   },
   orbit: () => (play() ? (univ.toggle(), 'orbit') : 'cant'),
+  ahead() {
+    if (!play()) return 'cant';
+    input.touch = false; // 手機放開搖桿就會停住，用說的要一直飛
+    if (rig.mode === 'orbit') univ.toggle();
+    else {
+      flight.rest = false;
+      rig.hold = Math.max(rig.hold, flight.CRUISE);
+      hud.nav(true);
+    }
+    return 'ahead';
+  },
+  halt() {
+    if (!play() || rig.mode !== 'flight') return 'cant';
+    flight.auto = false;
+    flight.stop();
+    hud.nav(true);
+    return 'halt';
+  },
+  dash: () => (play() && flight.burst(0, 1) !== false ? '' : 'cant'),
   lock: () => (play() ? (latch.toggle(), latch.o ? 'lock' : '') : 'cant'),
   left: go(-1, 0),
   right: go(1, 0),

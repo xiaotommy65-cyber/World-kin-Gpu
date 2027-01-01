@@ -70,7 +70,8 @@ export function createTAAMat(depthTexture: any, U: Record<string, any>) {
   const frag = Fn(() => {
     const uv = passUV();
     // Phase 2E #1：TAAU 時間性超解析度重建（Lanczos/Catmull-Rom 5 點去抖動銳利重採樣，防光暈鉗制）
-    const baseUv = select(uUpscale.greaterThan(0.5), uv.sub(uJitter.mul(uSrcPx)), uv);
+    // uv 的 0 在上方，鏡頭的 y 朝上：左右要減、上下要加
+    const baseUv = select(uUpscale.greaterThan(0.5), uv.add(uJitter.mul(uSrcPx).mul(vec2(-1.0, 1.0))), uv);
     const cM = sampleC(baseUv).toVar();
 
     // ── 第一階段：全視角通用方向性亞像素邊緣抗鋸齒（頭盔／座艙／機甲／行星環均吃得到，0 糊化）──

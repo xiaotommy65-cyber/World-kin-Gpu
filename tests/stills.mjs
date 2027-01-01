@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { start, ROOT } from './harness.mjs';
-import { freeze, settle, setup, pic, VIEW } from '../tools/scenes.mjs';
+import { freeze, settle, setup, ready, pic, VIEW } from '../tools/scenes.mjs';
 
 const DIR = path.join(ROOT, 'tests', 'stills'), OUT = path.join(ROOT, '.shots', 'stills');
 // 一個遊戲接著拍一串，所以順序也是固定的；會留下傷痕或換裝的放在最後
@@ -39,7 +39,7 @@ export async function stills(ok, reel) {
     // 上一張停在飛行中的話，先回到軌道，和剛開遊戲時一樣
     const at = await p.evaluate(() => { const W = WORLDKILN, u = W.univ; return W.rig.mode === 'orbit' ? -1 : u.planets.indexOf(u.focus || u.near?.p || u.planets[0]); }); if (at >= 0) await p.evaluate(VIEW.planet, [at, false]);
     await p.evaluate(() => { if (WORLDKILN.cockpit.on) WORLDKILN.cockpit.toggle(false); });
-    await p.evaluate(setup, [id, false]);
+    await p.evaluate(setup, [id, false]); await p.evaluate(ready);
     const f = path.join(DIR, id + '.jpg'), was = fs.existsSync(f) && fs.readFileSync(f, 'base64'), r = await p.evaluate(compare, [await p.evaluate(pic), was, LIMIT.cell]);
     if (keep === '1' || keep.split(',').includes(id)) { fs.writeFileSync(f, Buffer.from(r.jpg, 'base64')); ok(true, name + '：樣張已更新'); continue; }
     if (!was) { ok(false, name + '：還沒有樣張', `先看過畫面，再用 WK_KEEP=${id} npm test -- ${reel} 存下來`); continue; }

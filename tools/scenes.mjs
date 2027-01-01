@@ -23,9 +23,12 @@ export const VIEW = {
 
 /* 每次都拍到同一刻：成本比較與畫面比對用 */
 // 亂數與時間都固定，開機後只跑固定的影格數就停住，兩個版本才會停在同一刻
-export const freeze = () => { let s = 1234567, vt = 0, n = 0; Math.random = () => (s = s * 16807 % 2147483647) / 2147483647; const raf = requestAnimationFrame.bind(window); window.requestAnimationFrame = f => raf(() => { let up = false; try { up = !!WORLDKILN; } catch { /* 還沒載入完 */ } if (up && ++n > 3) { window.parked = true; return; } f(vt += 1000 / 60); }); };
+// 引擎自己也用 requestAnimationFrame 等顯示卡讀回、等著色器編好，那兩種要放行，不然永遠等不到
+export const freeze = () => { let s = 1234567, vt = 0, n = 0; Math.random = () => (s = s * 16807 % 2147483647) / 2147483647; const raf = requestAnimationFrame.bind(window); window.requestAnimationFrame = f => /clientWaitSync|COMPLETION_STATUS/.test(f) ? raf(f) : raf(() => { let up = false; try { up = !!WORLDKILN; } catch { /* 還沒載入完 */ } if (up && ++n > 3) { window.parked = true; return; } f(vt += 1000 / 60); }); };
 // 停住之後，把背景還沒烤完的貼圖做完
 export const settle = () => { const W = WORLDKILN, u = W.univ; W.hold = true; W.store.s.guide = 99; for (let i = 0; i < 600 && (u.job || u.low.length); i++) u.step(true); W.game.t = 5; };
+// 人口分布要等顯示卡讀回來才算得出來，大樓跟著晚一步：等齊、蓋完、長好
+export const ready = async () => { const W = WORLDKILN, u = W.univ; if (!W.scars.wait) return; await W.scars.wait(); const grow = u.focus && W.city.due(u.focus); for (let i = 0; i < 900 && (u.job || !W.scars.owed && u.focus && W.city.due(u.focus)); i++) u.step(true); if (grow) { const R = W.rig, C = W.camera, at = [R.pos.clone(), R.vel.clone(), C.position.clone(), C.quaternion.clone()]; W.city.born -= 30; W.advance(1 / 60); R.pos.copy(at[0]); R.vel.copy(at[1]); C.position.copy(at[2]); C.quaternion.copy(at[3]); } W.shakeCam.copy(W.camera); W.air.update(); };
 // 擺好一個場景：[代號, 是否機甲]
 export const setup = ([id, mech]) => { const W = WORLDKILN, u = W.univ, V = W.camera.position.constructor, R = W.rig, adv = s => { for (let i = 0; i < s * 60; i++) W.advance(1 / 60); };
   if (mech) W.ship.morph(true, true); let seed = 99; Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;

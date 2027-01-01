@@ -14,6 +14,7 @@ import { fill, paint } from './paint';
 import { U } from './planet';
 import { RACK, rack } from './rack';
 import { blit, cook, post, renderer } from './render';
+import { frames } from './frames';
 import { ship } from './ship';
 import { sfx } from './sound';
 import { game } from './state';
@@ -360,7 +361,7 @@ let S: {
   chips: THREE.Mesh;
 } | null = null;
 function build() {
-  const geo = ship.hull.geometry,
+  const geo = frames.base,
     R = room(),
     warm = LAMPS as number[][],
     GR = { ...G, uB: u(rigB) },
@@ -432,7 +433,7 @@ function skeleton() {
     };
   });
   // 一個部位有幾片板件：同一片的頂點連在一起，材質編號與深淺都一樣
-  const A = ship.hull.geometry.attributes,
+  const A = frames.base.attributes,
     B = A.aB,
     M = A.aM;
   plates = Array(46).fill(0);
@@ -886,7 +887,7 @@ function draw() {
   G.uShW.value.set(x.x * r, x.y * r, x.z * r, -x.dot(c) * r, y.x * r, y.y * r, y.z * r, -y.dot(c) * r, -z.x * r, -z.y * r, -z.z * r, z.dot(c) * r, 0, 0, 0, 1);
   shM.value.multiplyMatrices(G.uShW.value, mechM);
   for (const m of S!.mech) m.matrixWorld.copy(mechM);
-  ship.hull.geometry.setDrawRange(0, ship.span[1][1]); // 遊戲裡每幀會照形態再設回去
+  frames.base.setDrawRange(0, ship.span[1][1]); // 遊戲裡每幀會照形態再設回去
   const pass = (s: THREE.Scene, rt: THREE.RenderTarget, k: THREE.Camera) => {
     renderer.setRenderTarget(rt);
     renderer.clear();

@@ -1369,7 +1369,7 @@ const PARTS = {
 
   // 改裝所：從選單進去、換漆、看細節、出擊，重開後塗裝還在。自己有一套場景，要看像素就直接讀它那張
   async dock() {
-    const g = await open({ query: '?q=low', width: 393, height: 852, hasTouch: true, isMobile: true }), { p, ev } = g; await g.hold(); await g.adv(.5); ok(await ev(() => WORLDKILN.paint.id === 'std' && WORLDKILN.paint.u.uPaint.value === 0), '沒選過塗裝時是原廠，走原本的畫法');
+    const g = await open({ query: '?q=low', width: 393, height: 852, hasTouch: true, isMobile: true }), { p, ev } = g; await g.hold(); await g.adv(.5); ok(await ev(() => { const W = WORLDKILN, u = W.paint.u.uPaint, see = m => { W.ship.morph(m, true); W.advance(1 / 60); W.advance(1 / 60); return u.value; }, ship = u.value, mech = see(true); return W.paint.id === 'std' && ship === 1 && mech === 0 && see(false) === 1; }), '沒選過塗裝時機甲是原廠，走原本的畫法；星艦穿白瓷');
     const gun = await ev(() => WORLDKILN.game.weapon), ready = () => p.waitForFunction(() => WORLDKILN.late.dock.now?.dock.ready, null, { timeout: 240000 }), run = (s, js = '') => ev(([s, js]) => { const D = WORLDKILN.late.dock.now.dock; if (js) new Function('D', js)(D); for (let i = 0; i < s * 30 && D.on; i++) D.step(1 / 30); }, [s, js]);
     // 胸口一小塊的平均顏色。同一張貼圖等它真的畫過三次再讀
     const chest = () => ev(async () => { const D = WORLDKILN.late.dock.now.dock, n = D.drawn; while (D.drawn < n + 3) await new Promise(r => requestAnimationFrame(r)); const t = D.rt, b = new Uint16Array(4 * 64 * 24), h = v => (v >> 15 ? -1 : 1) * (v >> 10 & 31 ? 2 ** ((v >> 10 & 31) - 25) * (1024 + (v & 1023)) : (v & 1023) * 2 ** -24), s = [0, 0, 0]; WORLDKILN.renderer.readRenderTargetPixels(t, t.width / 2 - 32 | 0, t.height * .78 | 0, 64, 24, b); for (let i = 0; i < b.length; i++) if (i % 4 < 3) s[i % 4] += h(b[i]) / 1536; return s; });

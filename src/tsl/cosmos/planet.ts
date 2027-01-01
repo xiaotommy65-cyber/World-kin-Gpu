@@ -335,7 +335,8 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
         layerH.subAssign(dLayer.mul(above));
       });
       // 僅對陸地高地套用視差偏移（保持海面平順不拉扯）
-      const landW = float(1.0).sub(ctx.tB.sample(uvBase).level(0.0).g);
+      // 推過去的那一點如果是海，就不要推：不然小島會被旁邊的海水蓋掉
+      const landW = float(1.0).sub(ctx.tB.sample(uvBase).level(0.0).g).mul(float(1.0).sub(ctx.tB.sample(curUv).level(0.0).g));
       uvBase.assign(mix(uvBase, curUv, landW.mul(pomFade)));
     });
     const du = uvBase.add(vec2(n1, n2).sub(0.5).mul(vec2(float(0.0021).div(s), 0.0042))).toVar();
@@ -905,7 +906,8 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
             const sx = clamp(w1.g.add(w2.g.mul(c2W)), float(-0.9), float(0.9)).toVar();
             const sz = clamp(w1.b.add(w2.b.mul(c2W)), float(-0.9), float(0.9)).toVar();
             const hFFT = w1.r.add(w2.r.mul(c2W.mul(0.5))).toVar();
-            const fRaw = w1.a.mul(0.55).add(w2.a.mul(0.52)).toVar();
+            // 第一層一格很大，低空時它的白沫會變成一片片葉子形的色塊：越低越只靠細的兩層
+            const fRaw = w1.a.mul(mix(0.06, 0.55, smoothstep(1.1, 1.7, camLen))).add(w2.a.mul(mix(0.05, 0.52, smoothstep(1.15, 1.7, camLen)))).toVar();
             If(c3W.greaterThan(0.01), () => {
               const rotUV3 = (u: any) => vec2(u.x.mul(0.5299).add(u.y.mul(0.8480)), u.y.mul(0.5299).sub(u.x.mul(0.8480)));
               const drift3 = vec2(ctx.uTime.mul(0.0056), ctx.uTime.mul(-0.0041));
@@ -992,10 +994,10 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
           const foamMask = select(
             fftActive.greaterThan(0.5),
             foamLace.mul(closeFoam),
-            smoothstep(0.68, 0.96, waveCrest).mul(smoothstep(2.2, 1.12, camLen)).mul(n1),
+            float(0.0), // 海浪還沒算好時不畫白沫：備援的波太粗，會變成一片片葉子形的白斑
           );
           const foamCol = vec3(0.84, 0.87, 0.9).mul(sunc.mul(nd.mul(sh).mul(0.85)).add(skyl.mul(0.28)));
-          c.addAssign(oceanSSS.add(foamCol.mul(foamMask.mul(mix(0.24, 0.48, fftActive)))).mul(water));
+          c.addAssign(oceanSSS.add(foamCol.mul(foamMask.mul(0.26))).mul(water));
         });
 
         c.addAssign(specBase.add(specGlint).add(skyRefl).mul(water));

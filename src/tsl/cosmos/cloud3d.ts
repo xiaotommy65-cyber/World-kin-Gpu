@@ -1,5 +1,5 @@
 /* ───────────── D3：WebGPU Compute Shader 3D 可平鋪 Worley-Perlin 體積雲密場 ─────────────
-   一次離線 Compute Pass 寫入 64³/96³/128³ RGBA16Float Storage3DTexture（硬體三線性過濾）：
+   一次離線 Compute Pass 寫入 64³/96³/128³ RGBA8 Storage3DTexture（硬體三線性過濾）：
    R = 低空積雲主形態 (Perlin-Worley FBM)
    G = 花椰菜侵蝕細節 (3D Worley FBM)
    B = 高空捲雲纖維 (Sheared Perlin FBM)

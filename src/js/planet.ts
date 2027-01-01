@@ -1,7 +1,7 @@
 /* ───────────── 星球材質 ───────────── */
 import { DENSE, GRID, NL, NW } from './glsl';
 import * as THREE from './three';
-import { GFX, PI, QUALITY, V3, clamp, sstep } from './core';
+import { GFX, PI, QUALITY, TOUCH, V3, clamp, sstep } from './core';
 import { SUN, blit, mapOpt, renderer, scene } from './render';
 import { ScarField } from './scars';
 import { BORES, FROST, prng } from '../sim/index';
@@ -178,7 +178,7 @@ export const air = {
     if (s.lengthSq() < 1e-6) s.set(0.31, 0.2, 0.93).cross(n); // 太陽正好在星球正後方或背後：往哪邊都一樣
     s.normalize();
     U.tSky.value = null;
-    blit(this.v, this.view, 0, true);
+    blit(this.v, this.view);
     renderer.setRenderTarget(null);
     U.tSky.value = this.view.texture;
     const d = U.uCam.value.length();
@@ -254,6 +254,8 @@ export const skins = {
   ok: [true, false, false, false],
   /** 關掉只為了比較（lab.ts） */
   on: true,
+  /** 遠看要不要換成沒有近看細節的那支：電腦的新管線遠看也有微浮雕，不能換；手機照原版 */
+  lean: () => !aaa.on || (TOUCH && !GFX.real),
   pick(d: number) {
     const v = (l: any, f: (x: any) => boolean) => l.value.some(f),
       w = (x: any) => x.w > 0,
@@ -266,7 +268,7 @@ export const skins = {
         !v(U.uFz, w) &&
         !v(U.uWB, w) &&
         !v(U.uLB, x => x.x + x.z > 0),
-      far = !aaa.on && d >= 2.7;
+      far = skins.lean() && d >= 2.7;
     const L = [(quiet ? 1 : 0) + (far ? 2 : 0), far ? 2 : 0];
     return this.all[this.on ? (L.find(i => this.ok[i]) ?? 0) : 0];
   },

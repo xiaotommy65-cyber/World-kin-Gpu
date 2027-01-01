@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { aaaU } from '../../js/aaa';
 import { NL, NW } from '../../js/glsl';
-import { each, makeNodeMat, modelWorldMatrix, normalLocal, positionLocal, refArr, refTex2D, refU } from '../helpers';
+import { each, makeNodeMat, modelWorldMatrix, normalLocal, positionLocal, refArr, refTex2D, refU, square } from '../helpers';
 import { sampleSpaceIBL } from '../craft/ibl';
 import { fbm, h31, h33, vn } from '../lib/noise';
 import { hot } from '../lib/ramp';
@@ -781,7 +781,7 @@ export function createScreeMat(U: Record<string, any>, isDust: boolean) {
     const T = uSun.sub(V.mul(dot(uSun, V)));
     const c1 = c0.add(
       uSunC
-        .mul(pow(max(float(1.0).sub(max(dot(N, V), 0.0)), 0.0), 2.0))
+        .mul(square(max(float(1.0).sub(max(dot(N, V), 0.0)), 0.0)))
         .mul(smoothstep(0.15, 0.95, dot(N, normalize(T.add(1e-5)))))
         .mul(pow(mu, 4.0))
         .mul(day)

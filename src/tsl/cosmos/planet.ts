@@ -1,9 +1,9 @@
 /* ───────────── 行星地表 3D 位移與著色（planet.vert + planet.frag 原味 TSL 轉譯） ───────────── */
 import * as TSL from 'three/tsl';
 import { aaaU } from '../../js/aaa';
-import { GFX } from '../../js/core';
+import { GFX, TOUCH } from '../../js/core';
 import { NL, NW } from '../../js/glsl';
-import { each, makeNodeMat, modelWorldMatrix, positionLocal, refArr, refTex2D, refTexArray, refU } from '../helpers';
+import { each, makeNodeMat, modelWorldMatrix, positionLocal, refArr, refTex2D, refTexArray, refU, square } from '../helpers';
 import { sampleSpaceIBL } from '../craft/ibl';
 import { makeGrainLib } from '../lib/grain';
 import { glMat3, h33 } from '../lib/noise';
@@ -94,6 +94,9 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
   const QUIET = !!defines.QUIET;
   const AFAR = !!defines.AFAR;
   const REAL = !!GFX.real;
+  /* 手機：每個點要留多少位子看整支著色器，用不到的段落也算在內，所以編譯前就拿掉。
+     實拍岩石貼圖本來就不在手機的分級裡；離得遠的微浮雕照原版不畫，遠看才能換成 AFAR 那支 */
+  const LITE = TOUCH && !REAL;
 
   const ctx = bindPlanetU(U);
   const uAAA = refU(aaaU.uAAA, 'float');
@@ -312,7 +315,7 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
     const camLen = length(ctx.uCam);
     // T2 解除軌道微細節封印：WebGPU AAA 在軌道距離（d >= 2.7）仍保有微浮雕與地質凹陷陰影，徹底擺脫水彩平滑球感
     const nrBase = AFAR ? float(0.0) : ctx.uLook.z.mul(smoothstep(REAL ? 2.3 : 2.7, 1.5, camLen));
-    const nr = AFAR ? float(0.0) : max(nrBase, ctx.uLook.z.mul(0.48).mul(uAAA).mul(smoothstep(6.8, 2.1, camLen)));
+    const nr = AFAR ? float(0.0) : LITE ? nrBase : max(nrBase, ctx.uLook.z.mul(0.48).mul(uAAA).mul(smoothstep(6.8, 2.1, camLen)));
     const cl = AFAR ? float(0.0) : gas.mul(smoothstep(2.6, 1.35, camLen));
 
     const uvBase = vUv.add(pv).toVar();
@@ -557,7 +560,7 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
       const al = a2.mul(float(0.86).add(n3.mul(0.28))).toVar();
 
       // D2：Poly Haven CC0 1.0 實拍掃描 PBR 多生態雙尺度球面三平面混貼（徹底打破 4K 星球 1px=10km 解析度牆）
-      If(uAAA.greaterThan(0.5).and(uBioPBR.greaterThan(0.5)).and(gas.lessThan(0.5)).and(cty.lessThan(0.5)).and(water.lessThan(0.92)).and(camLen.lessThan(3.2)), () => {
+      if (!LITE) If(uAAA.greaterThan(0.5).and(uBioPBR.greaterThan(0.5)).and(gas.lessThan(0.5)).and(cty.lessThan(0.5)).and(water.lessThan(0.92)).and(camLen.lessThan(3.2)), () => {
         const pbrFade = smoothstep(3.2, 1.26, camLen).mul(float(1.0).sub(smoothstep(0.05, 0.92, water)));
         pbrBlend.assign(pbrFade);
         If(pbrFade.greaterThan(0.01), () => {
@@ -1180,7 +1183,7 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
       }
 
       c.addAssign(e);
-      c.addAssign(vec3(0.45, 1.0, 0.8).mul(exp(pow(p.y.sub(ctx.uHeal).div(0.022), 2.0).negate())).mul(2.6));
+      c.addAssign(vec3(0.45, 1.0, 0.8).mul(exp(square(p.y.sub(ctx.uHeal).div(0.022)).negate())).mul(2.6));
       outRgb.assign(c);
     });
 

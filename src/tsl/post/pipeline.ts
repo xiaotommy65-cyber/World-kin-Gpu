@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { aaaU } from '../../js/aaa';
 import { GFX } from '../../js/core';
-import { makePassMat, passUV, refArr, refTex2D, refTex3D, refU } from '../helpers';
+import { makePassMat, passUV, refArr, refTex2D, refTex3D, refU, square } from '../helpers';
 import { glMat3 } from '../lib/noise';
 
 const {
@@ -294,8 +294,8 @@ export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Reco
         // B3 愛因斯坦光子環與引力色散
         If(uAAA.greaterThan(0.5), () => {
           const dirN = d.div(max(rLen, 1e-4));
-          const ringSharp = exp(pow(r.sub(1.06).mul(8.5), 2.0).negate());
-          const haloSoft = exp(pow(r.sub(1.18).mul(2.4), 2.0).negate()).mul(smoothstep(0.75, 1.05, r));
+          const ringSharp = exp(square(r.sub(1.06).mul(8.5)).negate());
+          const haloSoft = exp(square(r.sub(1.18).mul(2.4)).negate()).mul(smoothstep(0.75, 1.05, r));
           // 非對稱相對論多普勒增亮（旋轉吸積方向一側偏藍白、另一側偏暖金橘）
           const dop = clamp(dirN.x.mul(0.55).add(dirN.y.mul(0.35)).add(0.5), 0.0, 1.0);
           const ringCol = mix(vec3(1.4, 0.72, 0.28), vec3(1.25, 1.4, 1.75), dop);
@@ -313,7 +313,7 @@ export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Reco
       const baseWave = exp(r.mul(r).negate());
       uv.addAssign(d.div(A).mul(uPinch.w).mul(baseWave));
       If(uAAA.greaterThan(0.5), () => {
-        const ringCrest = exp(pow(r.sub(1.05).mul(4.5), 2.0).negate()).toVar();
+        const ringCrest = exp(square(r.sub(1.05).mul(4.5)).negate()).toVar();
         const dirN = d.div(max(rLen, 1e-4)).toVar();
         uv.addAssign(dirN.div(A).mul(uPinch.w).mul(ringCrest).mul(0.014));
         lensCA.addAssign(dirN.div(A).mul(abs(uPinch.w)).mul(ringCrest).mul(0.0035));

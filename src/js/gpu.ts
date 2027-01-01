@@ -149,7 +149,7 @@ export const gpu = {
     ]);
     // 地表有好幾支（沒受傷、受傷……），編好一支才准換上一支：第一次開火就會從沒受傷的換成什麼都會畫的
     for (let i = 0; i < skins.all.length; i++) {
-      if (aaa.on && i > 1) break; // 遠看的那兩支新管線不用
+      if (!skins.lean() && i > 1) break; // 遠看的那兩支，電腦的新管線不用
       const m = globe.material;
       globe.material = skins.all[i];
       const job = this.send([globe]);

@@ -400,9 +400,9 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
               mix(
                 dif,
                 smoothstep(-0.12, 0.4, sd)
-                  .mul(float(0.2).add(vl.mul(0.8)))
-                  .mul(float(0.45).add(vh.mul(0.6)))
-                  .mul(float(0.55).add(tx.mul(0.8)))
+                  .mul(float(0.12).add(vl.mul(0.92)))
+                  .mul(float(0.34).add(vh.mul(0.74)))
+                  .mul(float(0.5).add(tx.mul(0.92)))
                   .add(smoothstep(-0.1, 0.2, sd).mul(hg).mul(0.25).mul(vl).mul(float(1.25).sub(va))),
                 vk,
               ),

@@ -15,7 +15,7 @@ import { game, pilot } from './state';
 import { spring, sprung } from './spring';
 import { camera, level, roam, setStage } from './render';
 import { createGustMat, createLaneMat } from '../tsl/craft/flight';
-import { quadGeo } from './space';
+import { quadGeo, viewU } from './space';
 import { K, fx, parts } from './fx';
 import { G2W, LY, W2G, info, rig, stars, univ } from './universe';
 import { belt } from './belt';
@@ -23,6 +23,7 @@ import { comet } from './comet';
 import { moves, soon } from './moves';
 import { motion } from './motion';
 import { ship } from './ship';
+import { ride } from './ride';
 import { cockpit } from './cockpit';
 import { blade } from './blade';
 import { lance } from './lance';
@@ -829,7 +830,8 @@ export const flight: FlightShape = {
       },
       {
         fly: TUNE.fly as any,
-        heavy: TUNE.heavy as any,
+        heavy: (TUNE.heavy as any) * (ship.mech ? 1 : ride.now.heavy),
+        tilt: ship.mech ? 1 : ride.now.tilt,
         assist: lock ? 0 : (TUNE.assist as any),
         calm: CALM,
         slow: lance.slow,
@@ -865,7 +867,12 @@ export const flight: FlightShape = {
         this.fov) *
       (1 - Math.exp(-rd * 4));
     // 衝刺的推背感：視野瞬間撐開 8 度，再穩在 3 度，停下來才收回
-    const push = CALM || !on ? 0 : this.dash > 0 ? 3 + 5 * sstep(0.22, 0.48, this.dash) : 0;
+    const push =
+      CALM || !on
+        ? 0
+        : this.dash > 0
+          ? (3 + 5 * sstep(0.22, 0.48, this.dash)) * (ship.mech ? 1 : 0.6 + 0.4 * ride.now.kick)
+          : 0;
     this.shove += (push - this.shove) * (1 - Math.exp(-rd * (push > this.shove ? 26 : 7)));
     const alt = univ.focus ? camera.position.length() - 1 : 9,
       nr = clamp(alt * 0.13, 0.008, 0.05);
@@ -874,6 +881,7 @@ export const flight: FlightShape = {
       camera.updateProjectionMatrix();
     }
     if (L * v > 0.05) fx.shake = Math.max(fx.shake, Math.min(0.24, L * v * 0.15));
+    ride.tick();
     gust.update(rd, on && univ.focus ? L * clamp(v * 1.5, 0, 1.6) : 0, alt);
     const w =
       on && game.time ? Math.max(L * Math.min(1, v) * 0.5, this.burn * 0.42) : R.mode === 'warp' && game.time ? 0.3 : 0; // 躍遷途中也有航行聲
@@ -947,11 +955,12 @@ export const lane = new (class {
   declare vd: V3;
   declare u: any;
   declare m: Mesh3;
-  constructor(n = GFX === QUALITY.low ? 90 : 200) {
+  constructor(n = GFX === QUALITY.low ? 110 : 300) {
     const g = quadGeo(n),
       a = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
-      a[i * 4] = Math.random() * TAU;
+      // 一半聚成幾束、一半散開：有疏有密，才像氣流，不像下雨
+      a[i * 4] = i % 2 ? Math.random() * TAU : (Math.floor(Math.random() * 11) + 0.5 * Math.random() ** 2) * (TAU / 11);
       a[i * 4 + 1] = Math.sqrt(Math.random());
       a[i * 4 + 2] = Math.random();
       a[i * 4 + 3] = Math.random();
@@ -968,6 +977,7 @@ export const lane = new (class {
       uO: { value: new THREE.Vector2() },
       uT: { value: 0 },
       uLen: { value: 1 },
+      uRes: viewU.uRes,
       uA: { value: 0 },
     };
     this.m = new THREE.Mesh(g, createLaneMat(this.u));
@@ -991,7 +1001,7 @@ export const lane = new (class {
     }
     this.sp += (0.12 + x * 1.5 - this.sp) * (1 - Math.exp(-rd * 4));
     u.uT.value = this.z = (this.z + this.sp * rd) % 1e3;
-    u.uLen.value = (CALM ? 0.4 : 1) * (0.35 + x * 4.2);
+    u.uLen.value = (CALM ? 0.4 : 1) * (0.9 + x * 9);
     u.uA.value = this.a * (CALM ? 0.35 : 0.8);
     u.uO.value.set((R.wx || 0) * 0.85, (R.wy || 0) * 0.6);
   }

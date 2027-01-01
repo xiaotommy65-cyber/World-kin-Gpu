@@ -35,13 +35,17 @@ const js = {
   tracks: 'wards lean render',
   // 機體
   'ship solid facet hull bones': 'camera ship mecha rack lean render models',
-  'mecha armor armor-legs': 'mecha rack motion render lean',
+  paint: 'ship rack save',
+  'dock dock-room': 'dock',
+  'mecha armor armor-legs heads': 'mecha rack motion render lean',
   'motion moves': 'motion mecha rack foes lance',
   cockpit: 'helm flight mecha view lean',
   helm: 'helm flight lean fit',
   suit: 'helm menu',
   hush: 'hush fit helm guide phone',
   flight: 'flight pulse latch thumbs view gyro',
+  ride: 'flight ship helm view',
+  frames: 'ship helm mecha models render',
   latch: 'guide latch thumbs gyro',
   // 武器與敵人
   'shot dof': 'cine lance render lean',
@@ -145,11 +149,13 @@ const data = {
   foes: 'foes fort latch',
   flagship: 'fort',
   models: 'models',
+  ride: 'flight ship helm view',
   tracks: 'music models',
   radio: 'feel',
   shots: 'photo replay camera',
   vfx: 'lance rack replay',
   cine: 'cine lance',
+  paints: 'ship rack',
 };
 const table = new Map();
 const add = (o, name) => { for (const [k, v] of Object.entries(o)) for (const f of k.split(' ')) for (const p of name(f)) table.set(p, v); };

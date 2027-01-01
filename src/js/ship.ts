@@ -4,7 +4,7 @@
 import { emit } from './bus';
 import * as THREE from './three';
 import * as Sim from '../sim/index';
-import { CALM, GFX, PI, TAU, TUNE, V3, clamp, lerp, rnd, rvec, sstep, typeOf } from './core';
+import { CALM, GFX, PI, Q, TAU, TUNE, V3, clamp, lerp, rnd, rvec, sstep, typeOf } from './core';
 import { game, pilot } from './state';
 import { SUN, camera, eye, fxTex, renderer, scene, setStage, whole } from './render';
 import { U, scars } from './planet';
@@ -15,10 +15,12 @@ import { FOV, rig, skyU, univ } from './universe';
 import { belt } from './belt';
 import { moves } from './moves';
 import { Plating } from './armor';
-import { facet } from './facet';
+import { Basket, facet } from './facet';
 import { hullParts } from './hull';
 import { motion } from './motion';
 import { mecha } from './mecha';
+import { ride } from './ride';
+import { frames } from './frames';
 import { range } from './range';
 import { cockpit } from './cockpit';
 import { camwork } from './camwork';
@@ -85,79 +87,57 @@ export const ship = new (class {
   }
   // 組模型。要用到機甲的骨頭，所以由 main.ts 在一開始呼叫
   init() {
-    let bn = 0;
-    const P: any = [],
-      M: any = [],
-      BN: any = [],
-      FC = { N: [] as any[], G: [] as any[], E: [] as any[] },
-      m4 = new THREE.Matrix4(),
-      e = new THREE.Euler(),
-      q = new THREE.Quaternion(),
-      v = new V3();
-    let pn = 0,
-      later: (() => void)[] | null = null; // 機甲的零件先排隊，由 arm() 慢慢算
-    const add = (g: any, mat: number, x: any, y: any, z: any, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
-      if (g.index) g = g.toNonIndexed();
-      const p0 = P.length,
-        tn = facet.tone(++pn);
-      m4.compose(new V3(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), new V3(sx, sy, sz));
-      const a = g.attributes.position;
-      for (let i = 0; i < a.count; i++) {
-        v.fromBufferAttribute(a, i).applyMatrix4(m4);
-        P.push(v.x, v.y, v.z);
-        M.push(mat + tn);
-        BN.push(bn);
-      }
-      const S = P.slice(p0),
-        k = (add as any).fine;
-      later ? later.push(() => facet.add(S, FC, k)) : facet.add(S, FC, k);
-    };
-    const K = new Plating(add);
-    hullParts(K, add, i => (bn = i));
+    const own = new Basket();
+    const K = new Plating(own.add);
+    hullParts(K, own.add, i => (own.bn = i));
     K.done();
-    const own = P.length / 3; // 到這裡為止是星艦的零件，後面全是機甲的裝甲
-    const g = new THREE.BufferGeometry(),
-      fill = (O: Uint8Array) => {
-        g.setAttribute('aB', new THREE.Float32BufferAttribute(BN, 1));
-        g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-        g.setAttribute('aM', new THREE.Float32BufferAttribute(M, 1));
-        facet.set(g, FC);
-        g.setAttribute(
-          'aO',
-          new THREE.Float32BufferAttribute(
-            Float32Array.from(O, x => x / 255),
-            1,
-          ),
-        );
-      };
-    fill(new Uint8Array(own).fill(255));
+    const n0 = own.P.length / 3, // 到這裡為止是星艦的零件，後面全是機甲的裝甲
+      g = new THREE.BufferGeometry();
+    own.fill(g, new Uint8Array(n0).fill(255));
     const spans = (n: number) => {
-      this.cut = [own, n];
+      this.cut = [n0, n];
       this.span = this.cut.map(n => [0, n]);
     };
-    spans(own);
+    spans(n0);
     this.jets = null;
     const rest = mecha.rest();
+    mecha.pick(Q.get('head') || ''); // 平常由 main.ts 照存檔挑；網址 ?head=代號 試不同的頭，代號在 heads.ts
     this.arming = (function* () {
-      later = [];
-      mecha.build(add, (i: number) => (bn = i));
+      own.later = [];
+      mecha.build(own.add, (i: number) => (own.bn = i));
       yield;
-      for (const f of later) {
-        f();
-        yield;
-      }
-      const O = yield* mecha.shade(P, FC.N, BN, own, rest);
+      yield* own.run();
+      const O = yield* mecha.shade(own.P, own.FC.N, own.B, n0, rest);
       g.dispose(); // 同一個模型換上完整的資料，舊的先從顯示卡收掉
-      fill(O);
-      // 完全被蓋住的面不用畫。胸、頭、肩甲自己不會彎，裡外都能剔；四肢彎起來會露出骨架，只剔外甲
-      const still = [9, 10, 26, 27];
-      spans(
-        facet.prune(g, (i: number) => {
-          const m = Math.round(M[i]);
-          return i >= own && (still.includes(BN[i]) ? m < 2 || m > 3 : BN[i] !== 19 && (m < 2 || m === 6 || m === 10));
-        }),
-      );
+      own.fill(g, O);
+      spans(facet.prune(g, mecha.hides(own.M, own.B, n0)));
+      own.P = own.M = own.B = []; // 十幾萬個角的暫存，網格裡已經有一份
+      own.FC = { N: [], G: [], E: [] };
     })();
+    /* 換頭：頭排在網格最後面，只重做那一段，身體的資料照抄。算好之前看到的還是舊的頭 */
+    this.refit = function* () {
+      const A: any = g.attributes,
+        was = new Basket(),
+        W = { aB: was.B, position: was.P, aM: was.M, aN: was.FC.N, aG: was.FC.G, aE: was.FC.E };
+      let n = A.aB.count;
+      while (n > n0 && A.aB.array[n - 1] === 10) n--;
+      for (const k in W) {
+        const L = (W as any)[k],
+          a = A[k].array,
+          e = n * A[k].itemSize;
+        for (let i = 0; i < e; i++) L.push(a[i]);
+      }
+      const old = A.aO.array.slice(0, n);
+      yield;
+      was.later = [];
+      mecha.head(was.add, (i: number) => (was.bn = i));
+      yield* was.run();
+      const O = yield* mecha.shade(was.P, was.FC.N, was.B, n0, rest, n);
+      for (let i = 0; i < n; i++) O[i] = Math.round(old[i] * 255);
+      g.dispose();
+      was.fill(g, O);
+      spans(facet.prune(g, mecha.hides(was.M, was.B, n)));
+    };
     this.u = {
       ...lightU,
       uCh: { value: 0 },
@@ -192,7 +172,7 @@ export const ship = new (class {
       [0.019, -0.011, 0.186, 0, 0, 1, 1, 22, 0],
       [0, -0.0655, 0.026, 0, -0.94, 0.34, 0.62, 17, 1],
       [0, -0.0655, 0.026, 0, -0.94, 0.34, 0.62, 18, 1],
-    ]) {
+    ].map(j => mecha.fitJet(j))) {
       const D = new V3(dx, dy, dz),
         X = Math.abs(dx) > 0.9 ? new V3(0, 0, 1) : new V3(1, 0, 0),
         Y = new V3().crossVectors(D, X),
@@ -249,6 +229,18 @@ export const ship = new (class {
     const t = performance.now();
     while (this.arming && performance.now() - t < ms) if (this.arming.next().done) this.arming = null;
   }
+  refit: (() => Generator<void, void>) | null = null;
+  /** 換成 HEADS 裡的另一顆頭。機甲還沒組好就只是記下來，組的時候直接用新的 */
+  head(id: string) {
+    if (!mecha.pick(id) || !this.refit) return;
+    const now = this.arming,
+      next = this.refit;
+    this.arming = (function* () {
+      if (now) yield* now;
+      yield* next();
+    })();
+    this.idle();
+  }
   idle() {
     const wait = (window as any).requestIdleCallback as typeof requestIdleCallback | undefined,
       go = (d?: IdleDeadline) => {
@@ -278,6 +270,7 @@ export const ship = new (class {
         rt,
         sc,
         m: m.material,
+        m0: m,
         cam: new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1),
         x: new V3(),
         y: new V3(),
@@ -430,8 +423,10 @@ export const ship = new (class {
     });
     const m0 = this.m;
     const form = m0 > 0 || this.mech ? 1 : 0;
-    this.hull.geometry.setDrawRange(...this.span[form]); // 星艦形態時裝甲縮到看不見，乾脆不送去畫
-    if (this.jets) this.flame.geometry.setAttribute('position', form ? this.jets.inn : this.jets.ext);
+    if (!frames.wear(this.mech && m0 === 0 ? 0 : m0)) {
+      this.hull.geometry.setDrawRange(...this.span[form]); // 星艦形態時裝甲縮到看不見，乾脆不送去畫
+      if (this.jets) this.flame.geometry.setAttribute('position', form ? this.jets.inn : this.jets.ext);
+    }
     this.m = clamp(this.m + ((this.mech ? 1 : -1) * rd) / (CALM ? 0.2 : 0.8), 0, 1);
     if (m0 < 1 && this.m >= 1 && !CALM) this.lock();
     const e = sstep(0.1, 0.95, this.m),
@@ -445,6 +440,13 @@ export const ship = new (class {
       ny = input.touch ? 0 : input.ny;
     const mx = c * (LOW.matches ? 0.17 : 0.27 * Math.pow(Math.min(1, camera.aspect / 1.55), 1.7)),
       I = 1 - c * 0.55;
+    // 駕駛感只給星艦：變成機甲就全部回到 1。環繞時少放大一點，不擋星球與按鈕
+    const D = ride.now,
+      own1 = (n: number) => lerp(n, 1, e),
+      big = lerp(own1((camera.aspect < 0.8 ? D.tall : D.size) * frames.fit(camera.aspect < 0.8)), 1, c * 0.5),
+      swing = own1(D.swing),
+      kick = own1(D.kick),
+      lean = own1(D.lean);
     this.fly +=
       (clamp(R.mode === 'orbit' ? 0 : R.mode === 'warp' ? 1 : 0.25 + Math.abs(thr) * 1.1, 0, 1) - this.fly) *
       (1 - Math.exp(-rd * 3));
@@ -460,18 +462,24 @@ export const ship = new (class {
     this.off
       .set(
         lerp(sx, mx, e) +
-          (y * 0.075 + v * 0.09 + wx * 0.24 + mv.x * go * (mv.x > 0 && LOW.matches ? 0.5 : 1)) * nw +
+          ((y * 0.075 + v * 0.09) * swing + wx * 0.24 + mv.x * go * (mv.x > 0 && LOW.matches ? 0.5 : 1)) * nw +
           Math.sin(t * 0.7) * 0.0025,
         lerp(-0.168 - c * 0.012, lerp(-0.135, -0.215, this.fly), e) -
           p * 0.045 -
-          flight.low * (1 - c) * lerp(0.055, 0.03, e) +
+          flight.low * (1 - c) * lerp(0.055 * Math.max(0, 2 - big), 0.03, e) +
           wy * 0.17 +
           mv.y * go * (mv.y < 0 ? c * 1.3 - 0.55 : c * 0.8 + 0.1) -
           W.coil * 0.045 +
           W.turn * 0.05 +
           Math.sin(t * 1.1) * lerp(0.002, 0.004, e) +
           spin * 0.045,
-        -1.05 - this.th * 0.05 - u * 0.055 * I - W.dash * 0.05 + W.coil * 0.12 - X.jump[2].x * 1.6 - camwork.surge(),
+        -1.05 -
+          this.th * 0.05 -
+          u * 0.055 * I * kick -
+          W.dash * 0.05 +
+          W.coil * 0.12 -
+          X.jump[2].x * 1.6 -
+          camwork.surge() * (1 - 0.6 * D.hold * (1 - e)),
       )
       .add(this._h.set(X.jump[0].x * nw, X.jump[1].x, 0));
     // 不管往哪裡噴、鏡頭轉多快，整台機體都留在畫面裡
@@ -480,12 +488,15 @@ export const ship = new (class {
         z = -o.z * 2 * Math.tan((FOV * PI) / 360),
         a = z * camera.aspect,
         lift = 0.5 - ui.lift / innerHeight,
-        h = ((s * lerp(0.26, 0.357, e)) / z) * 0.54,
+        h = ((s * big * lerp(0.26, 0.357, e)) / z) * 0.54,
         w = Math.min(0.42, (h * 1.05) / camera.aspect);
       o.x = (soft(0.5 + o.x / a, w, 1 - w) - 0.5) * a;
       o.y = (lift - soft(lift - o.y / z, h, 1 - h)) * z;
       // 直向手機毀滅後：標題在下半部，機體上移到殘骸前面當剪影
       if (TALL.matches) o.y += 0.11 * z * camwork.aside;
+      // 視野被速度撐開時鏡頭往前追：機體在畫面上維持原來的大小與位置，只有背景往後衝
+      const near = Math.max(0.5, Math.tan((FOV * PI) / 360) / Math.tan((camera.fov * PI) / 360));
+      o.z *= lerp(1, near, D.hold * (1 - e) * (1 - cockpit.k));
     }
     this.off.multiplyScalar(this.rs);
     this.g.position.copy(camera.position).add(this.off.applyQuaternion(q));
@@ -493,7 +504,7 @@ export const ship = new (class {
     const sh = X.shake.x,
       st = W.stun,
       rol =
-        (y * 0.24 + X.lean.x * 0.46 - v * 0.3) * lerp(1, 0.62, e) -
+        (y * 0.24 + X.lean.x * 0.46 - v * 0.3) * lerp(1, 0.62, e) * lean -
         sx * 0.5 * (1 - e) +
         (this.mech ? 1 : -1) * spin * 0.35 +
         X.roll * (1 - e) * (1 - cockpit.k) +
@@ -520,7 +531,7 @@ export const ship = new (class {
         ),
       );
     // 機甲身高約占畫面的四成（電腦、環繞星球時）
-    let S = s * lerp(1, lerp(0.965, 0.84, this.fly), e);
+    let S = s * big * lerp(1, lerp(0.965, 0.84, this.fly), e);
     this.rd = rd;
     cockpit.update(rd);
     // 第一人稱：把機體往鏡頭拉，直到眼睛的位置和鏡頭重合；靠近時藏起外殼，改由座艙那一層畫
@@ -568,13 +579,14 @@ export const ship = new (class {
       kick: Math.max(this.ch, laser.pow * 0.3),
       cut: blade.cut || (moves.flow() > 0.02 ? 1 : 0),
     });
+    frames.fold(this.m);
     this.g.updateMatrixWorld(true);
     swoosh.update(rd);
     pike.update(rd);
     this.u.uEdge.value = mecha.edge;
     this.u.uCh.value = Math.max(this.ch, laser.pow, lance.k * 0.8, fist.e * 0.3);
     this.u.uFk.value.set(lerp(1, rack.R.hot[0], this.m), lerp(1, rack.R.hot[1], this.m));
-    this.u.uTh.value = this.th * (1 + W.dash * 0.5);
+    this.u.uTh.value = this.th * (1 + W.dash * 0.5 + Math.max(0, u) * 0.16 * (kick - 1)); // 加速的瞬間尾焰拉長
     this.u.uVn.value.copy(X.vent).multiplyScalar(this.m >= 1 ? 1 : 0);
     this.u.uFt.value =
       this.m >= 1

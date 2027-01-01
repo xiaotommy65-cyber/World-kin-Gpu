@@ -678,14 +678,16 @@ export function createSwarmMat(U: Record<string, any>, SLOTS: number, KS: number
           const x = t.div(float(1.6).add(b.z.mul(4.0)));
           If(x.lessThan(1.0), () => {
             const R = float(1.0).sub(exp(t.mul(-1.1)));
-            const r = float(0.6).add(R.mul(4.0).mul(float(1.0).sub(a.x.mul(a.x).mul(0.62))));
+            // 遠近平均散開、每個方向快慢不同：都擠在最外緣會變成一圈清楚的環
+            const lag = float(1.0).sub(a.x.mul(0.78)).mul(sin(an.mul(5.0).add(s0.mul(7.0))).mul(0.16).add(sin(an.mul(11.0).sub(s0.mul(5.0))).mul(0.1)).add(0.78)).toVar();
+            const r = float(0.6).add(R.mul(4.0).mul(lag));
             const w = an.add(sin(an.mul(7.0).add(s0.mul(9.0))).mul(0.05));
             const e = uR1.mul(cos(w)).add(uR2.mul(sin(w)));
             const up = cross(uR1, uR2);
             P.assign(e.mul(r).add(up.mul(b.y.sub(0.5)).mul(float(0.05).add(R.mul(a.x).mul(0.16)))));
-            V.assign(e.mul(4.4).mul(exp(t.mul(-1.1))).mul(float(1.0).sub(a.x.mul(a.x).mul(0.62))));
+            V.assign(e.mul(4.4).mul(exp(t.mul(-1.1))).mul(lag));
             const h = exp(t.mul(-0.7));
-            c.assign(vec4(mix(heat(h.mul(0.8)), vec3(1.4, 0.9, 1.15), h.mul(0.75)).mul(float(1.0).sub(x)).mul(float(0.5).add(h.mul(1.6))), 0.0));
+            c.assign(vec4(mix(heat(h.mul(0.8)), vec3(1.5, 1.2, 0.92), h.mul(0.75)).mul(float(1.0).sub(x)).mul(float(0.5).add(h.mul(1.6))), 0.0));
             z.assign(0.0062);
             alive.assign(1.0);
           });
@@ -845,7 +847,7 @@ export function createRuinChunkMat(U: Record<string, any>) {
     const p = normalize(vO);
     const nz = fbm(vO.mul(7.0), int(5));
     const in1 = smoothstep(0.0, 0.035, vL);
-    const cool = exp(uT.mul(-0.42));
+    const cool = exp(uT.mul(-0.55));
     const c0 = exp(dot(vP, vP).mul(-0.5));
     const u = vec2(fract(atan(p.z, p.x.negate()).div(6.2831853).add(1.0)), float(1.0).sub(acos(clamp(p.y, -1.0, 1.0)).div(3.14159265)));
     const a = tA.sample(u).level(0.0);
@@ -858,10 +860,11 @@ export function createRuinChunkMat(U: Record<string, any>) {
       .mul(vec3(1.5, 1.4, 1.3).mul(uSunC).mul(max(dot(n, uSun), 0.0)).mul(1.8).add(vec3(0.01, 0.013, 0.02)))
       .add(al.add(0.03).mul(vec3(3.4, 1.3, 0.4)).mul(max(dot(n, normalize(vP).negate()), 0.0)).mul(c0).mul(float(0.3).add(cool)))
       .toVar();
-    const T0 = in1.mul(mix(0.34, 0.74, cool)).mul(float(0.7).add(vL.mul(0.5))).sub(abs(nz.sub(0.5)).mul(mix(2.6, 1.7, cool)));
+    const T0 = in1.mul(mix(0.34, 0.66, cool)).mul(float(0.7).add(vL.mul(0.5))).sub(abs(nz.sub(0.5)).mul(mix(2.6, 1.7, cool)));
     const T1 = max(T0, float(1.0).sub(smoothstep(0.0, float(0.05).add(cool.mul(0.14)), b.a)).mul(float(0.3).add(cool.mul(0.45))).mul(float(1.0).sub(in1)));
-    const T = mix(T1, float(0.6).add(cool.mul(0.36)).sub(abs(nz.sub(0.5)).mul(2.6)), uCore);
+    const T = mix(T1, float(0.6).add(cool.mul(0.36)).sub(abs(nz.sub(0.5)).mul(2.6).mul(float(1.0).sub(cool.mul(0.6)))), uCore);
     c.addAssign(hot(T).mul(float(0.8).add(cool.mul(0.3))));
+    c.addAssign(vec3(1.5, 1.75, 2.2).mul(uCore).mul(exp(uT.mul(-0.9))).mul(float(0.35).add(nz.mul(1.3)))); // 熔核先是白熱
     return vec4(c, 1.0);
   });
 
@@ -889,7 +892,10 @@ export function createEmberMat(U: Record<string, any>) {
     const n = fbm(vec3(q.mul(2.4), uTime.mul(0.25)), int(5));
     const e = float(0.28).add(exp(uT.mul(-0.5)));
     const g = exp(r.mul(r).negate().mul(float(16.0).add(uT.mul(1.5)))).mul(1.5).add(exp(r.mul(-3.8)).mul(smoothstep(1.0, 0.3, r)).mul(float(0.25).add(n.mul(0.9))).mul(0.8));
-    return vec4(vec3(1.7, 0.72, 0.24).mul(g).mul(e), 1.0);
+    // 剛炸開是純白帶藍，一兩秒內冷成金橘
+    const w = exp(uT.mul(-1.5)).toVar();
+    const flash = exp(r.mul(r).mul(-22.0)).mul(2.6).add(exp(r.mul(-5.0)).mul(smoothstep(1.0, 0.3, r)).mul(0.5));
+    return vec4(mix(vec3(1.7, 0.72, 0.24), vec3(1.9, 2.1, 2.5), w).mul(g).mul(e).add(vec3(1.5, 1.8, 2.4).mul(w).mul(flash)), 1.0);
   });
 
   return makeNodeMat({
@@ -915,11 +921,13 @@ export function createNovaRingMat(U: Record<string, any>) {
   const frag = Fn(() => {
     const r = length(q);
     const R = float(1.0).sub(exp(uT.mul(-1.1)));
-    const w = float(0.012).add(R.mul(0.05));
-    const x = r.sub(R.mul(0.93)).div(w);
-    const tail = select(x.lessThan(0.0), exp(x.mul(0.22)).mul(0.35), float(0.0));
-    const a = exp(x.mul(x).negate()).mul(1.8).add(tail).mul(exp(uT.mul(-1.05))).mul(float(0.5).add(vn(vec3(normalize(q).mul(7.0), uT))));
-    return vec4(vec3(1.4, 0.9, 1.1).mul(a).mul(smoothstep(1.0, 0.96, r)), 1.0);
+    // 攤開的一片餘燼塵：前緣是鬆散的，越往裡越淡，被風扯成放射狀的絲。不畫清楚的一圈，那會像貼上去的光環
+    const g = vn(vec3(normalize(q).mul(5.0), uT.mul(0.4))).toVar();
+    const s = vn(vec3(normalize(q).mul(46.0), r.mul(5.0).sub(uT.mul(1.6)))).toVar();
+    const front = R.mul(float(0.72).add(g.mul(0.3))).toVar();
+    const a = float(1.0).sub(smoothstep(front.mul(0.55), front.add(0.02), r)).mul(smoothstep(0.0, front.mul(0.8).add(0.02), r));
+    const col = mix(vec3(1.5, 1.3, 1.1), vec3(1.05, 0.4, 0.13), smoothstep(0.1, 1.3, uT));
+    return vec4(col.mul(a).mul(float(0.06).add(g.mul(s).mul(s).mul(1.5))).mul(exp(uT.mul(-1.05))), 1.0);
   });
 
   return makeNodeMat({

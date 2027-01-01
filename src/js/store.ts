@@ -12,6 +12,7 @@ import { entities } from './range';
 import { WEAPONS } from './weapons';
 import { input } from './input';
 import { gpu } from './gpu';
+import { paint } from './paint';
 import {
   type Backup,
   type Meta,
@@ -367,6 +368,7 @@ export const store = new (class {
       s: this.s,
       t: univ.t,
       gun: WEAPONS[game.weapon].id,
+      ...(paint.id !== 'std' && { paint: paint.id }),
       at: {
         star: s === HOME ? null : { id: s.id, l: s.l, x: s.x, y: s.y, z: s.z, w: s.w, seed: s.seed },
         i: Math.max(0, univ.planets.indexOf(at)),

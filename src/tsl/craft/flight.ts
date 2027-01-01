@@ -17,7 +17,8 @@ const {
   length,
   normalize,
   mix,
-  step,
+  max,
+  sqrt,
   smoothstep,
   select,
   attribute,
@@ -89,6 +90,7 @@ export function createLaneMat(U: Record<string, any>) {
   const uO = refU(U.uO, 'vec2');
   const uT = refU(U.uT, 'float');
   const uLen = refU(U.uLen, 'float');
+  const uRes = refU(U.uRes, 'vec2');
   const uA = refU(U.uA, 'float');
 
   const q = varying(vec2(0.0), 'q');
@@ -97,7 +99,8 @@ export function createLaneMat(U: Record<string, any>) {
   const vert = Fn(() => {
     q.assign(positionLocal.xy);
     const r = float(0.55).add(aA.y.mul(2.6));
-    const z = fract(aA.z.sub(uT.mul(float(0.6).add(aA.w.mul(0.8))))).sub(0.12).mul(26.0);
+    const run = fract(aA.z.sub(uT.mul(float(0.6).add(aA.w.mul(0.8))))).toVar();
+    const z = run.sub(0.3).mul(26.0);
     const l = uLen.mul(float(0.5).add(aA.w));
     const o = vec2(cos(aA.x), sin(aA.x)).mul(r).sub(uO);
     const b = uX.mul(o.x).add(uY.mul(o.y));
@@ -114,25 +117,26 @@ export function createLaneMat(U: Record<string, any>) {
       const c = mix(A, B, positionLocal.x.mul(0.5).add(0.5)).toVar();
       const t0 = B.xy.div(B.z.negate()).sub(A.xy.div(A.z.negate()));
       const t = select(length(t0).greaterThan(1e-5), normalize(t0), vec2(1.0, 0.0));
-      c.xy.addAssign(
-        vec2(t.y.negate(), t.x)
-          .mul(positionLocal.y)
-          .mul(float(0.0035).add(c.z.negate().mul(0.0016)))
-          .mul(float(0.5).add(aA.w)),
-      );
-      const f = smoothstep(22.0, 9.0, c.z.negate()).mul(smoothstep(0.1, 1.2, c.z.negate()));
-      const hiCol = select(aA.w.greaterThan(0.8), vec3(1.5, 0.62, 0.2), vec3(1.0, 0.95, 0.86));
-      vC.assign(mix(vec3(0.62, 0.85, 0.9), hiCol, step(0.45, aA.w)).mul(uA).mul(f).mul(float(0.4).add(aA.w)));
+      const w2 = aA.w.mul(aA.w).toVar();
+      const w = float(0.0026).add(c.z.negate().mul(0.0011)).mul(float(0.35).add(w2.mul(aA.w).mul(1.1))).toVar();
+      // 比兩個像素細的畫成兩個像素、變暗，才不會斷成虛線
+      const m = max(w, c.z.negate().mul(3.2).div(cameraProjectionMatrix.element(1).y.mul(uRes.y))).toVar();
+      c.xy.addAssign(vec2(t.y.negate(), t.x).mul(positionLocal.y).mul(m));
+      // 迎面看過去縮成一點的不畫，不然正前方會冒出一顆一顆的亮點；頭尾接續時也先淡掉，不會突然出現
+      const f = smoothstep(0.1, 0.5, length(t0).mul(cameraProjectionMatrix.element(1).y))
+        .mul(smoothstep(0.0, 0.15, run))
+        .mul(float(1.0).sub(smoothstep(0.8, 1.0, run)));
+      vC.assign(mix(vec3(0.16, 0.3, 0.6), vec3(0.62, 0.74, 0.92), w2).mul(sqrt(w.div(m))).mul(uA).mul(f).mul(float(0.22).add(w2.mul(0.6))));
       clipOut.assign(cameraProjectionMatrix.mul(vec4(c, 1.0)));
     });
     return clipOut;
   });
 
   const frag = Fn(() => {
-    const x = q.x.mul(q.x);
-    const y = q.y.mul(q.y);
-    const oy = float(1.0).sub(y);
-    return vec4(vC.mul(float(1.0).sub(x)).mul(oy).mul(oy), 1.0);
+    // 一整根連續的細絲：沒有亮頭，兩端慢慢淡掉
+    const x = float(1.0).sub(q.x.mul(q.x));
+    const y = max(float(1.0).sub(q.y.mul(q.y)), 0.0);
+    return vec4(vC.mul(x).mul(y.mul(y)), 1.0);
   });
 
   return makeNodeMat({

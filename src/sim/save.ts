@@ -54,6 +54,7 @@ export const STAT0 = {
   poke: 0, // 手機：點畫面空白處也會開火
   gyro: 0, // 手機：陀螺儀微調瞄準
   inv: 0, // 手機拖曳方向：0 景物跟著手指、1 鏡頭跟著手指
+  head: 0, // 機甲戴哪顆頭：heads.ts 的 HEADS 第幾個
   down: 0,
   chain: 0,
   belt: 0,
@@ -82,6 +83,8 @@ export interface Meta {
   at: { star: Star | null; i: number };
   /** 手上的武器 id；舊存檔沒有 */
   gun?: string;
+  /** 機體塗裝的 id；舊存檔沒有，當原廠 */
+  paint?: string;
   /** 寫下的時刻，用來比兩份哪一份新；舊存檔沒有 */
   w?: number;
 }
@@ -190,8 +193,9 @@ export function readMeta(raw: unknown, steps = STEPS.meta, to = SAVE_V): Read<Me
   if (star !== undefined && isObj(o.at) && num(o.at.i, 0, 31) && Number.isInteger(o.at.i)) at = { star, i: o.at.i };
   else bad.push('at');
   const gun = typeof o.gun === 'string' && /^\w{1,20}$/.test(o.gun) ? { gun: o.gun } : {};
+  const paint = typeof o.paint === 'string' && /^\w{1,20}$/.test(o.paint) ? { paint: o.paint } : {};
   const w = num(o.w) ? { w: o.w } : {};
-  return { value: { v: to, s, t, at, ...gun, ...w }, bad };
+  return { value: { v: to, s, t, at, ...gun, ...paint, ...w }, bad };
 }
 /** 主要那份和備用那份選一個。主要那份讀不懂、或備用的確定比較新，才用備用的 */
 export function pickMeta(main: unknown, spare: unknown): unknown {

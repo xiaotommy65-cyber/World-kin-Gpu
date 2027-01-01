@@ -22,6 +22,12 @@ export const motion = {
   surge: spring(1.5, 0.34),
   side: spring(1.7, 0.42),
   ring: spring(0.9, 0.55),
+  /** 三個噴口的轉軸 [x, y]，換機體時由 frames.ts 改 */
+  jets: [
+    [0, 0.017],
+    [-0.019, -0.011],
+    [0.019, -0.011],
+  ],
   fork: spring(3, 0.5),
   flare: spring(2.2, 0.42),
   sweep: spring(2.4, 0.6),
@@ -206,8 +212,7 @@ export const motion = {
       case 20:
       case 21:
       case 22: {
-        const y = [0.017, -0.011, -0.011][i - 20],
-          x = [0, -0.019, 0.019][i - 20];
+        const [x, y] = this.jets[i - 20];
         C.set(x, y, 0.176);
         E.set(
           clamp(-this.pit.x * 0.22 + this.flare.x * (y > 0 ? -0.3 : 0.3), -0.45, 0.45),

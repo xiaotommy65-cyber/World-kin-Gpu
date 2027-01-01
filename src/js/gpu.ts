@@ -6,7 +6,7 @@ import { aaa } from './aaa';
 import { city } from './city';
 import { air, detail, globe, land, skins } from './planet';
 import { store } from './store';
-import { EXO, heaven, rig, skyBake, univ } from './universe';
+import { EXO, heaven, husk, rig, skyBake, univ } from './universe';
 import { ship } from './ship';
 import { dof } from './dof';
 import { cockpit } from './cockpit';
@@ -163,7 +163,7 @@ export const gpu = {
     renderer.setRenderTarget(post.stage);
     await Promise.allSettled([dof.warm(camera) as Promise<any>]);
     renderer.setRenderTarget(null);
-    await Promise.allSettled([helm.warm(), cook(air.h, air.halo), cook(air.b, air.blow)]); // 後兩支是岩漿餘光與震波推雲，第一次開火才用到
+    await Promise.allSettled([helm.warm(), cook(air.h, air.halo), cook(air.b, air.blow), cook(husk.m, husk.rt)]); // 後三支是岩漿餘光、震波推雲與超新星殘骸，用到才畫
     renderer.setRenderTarget(rt);
     if (!now) this.stock();
   },

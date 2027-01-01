@@ -24,6 +24,11 @@ export const back = {
           D.close();
           return push();
         }
+        const Y = late.dock.now?.dock;
+        if (Y?.on) {
+          Y.leave();
+          return push();
+        }
         const F = late.studio.now?.studio;
         if (F?.on) {
           F.close();

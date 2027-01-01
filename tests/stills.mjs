@@ -35,6 +35,8 @@ export async function stills(ok, reel) {
   fs.mkdirSync(DIR, { recursive: true }); fs.mkdirSync(OUT, { recursive: true });
   const keep = process.env.WK_KEEP || '', g = await start({ query: '?q=mid&wear=0&foes=0', width: 393, height: 852, hasTouch: true, isMobile: true, init: freeze }), p = g.page;
   await p.waitForFunction(() => window.parked, null, { polling: 50 }); await p.evaluate(settle);
+  // 爆炸的火焰貼圖平常在開場後一幀才去載；慢機器上那一幀會被 freeze 攔掉，爆炸就變成另一種樣子
+  await p.evaluate(() => WORLDKILN.vfx.load()); if (!await p.evaluate(() => WORLDKILN.vfx.ready)) ok(false, '特效貼圖載好了');
   for (const [id, name] of Object.entries(REEL[reel])) {
     // 上一張停在飛行中的話，先回到軌道，和剛開遊戲時一樣
     const at = await p.evaluate(() => { const W = WORLDKILN, u = W.univ; return W.rig.mode === 'orbit' ? -1 : u.planets.indexOf(u.focus || u.near?.p || u.planets[0]); }); if (at >= 0) await p.evaluate(VIEW.planet, [at, false]);

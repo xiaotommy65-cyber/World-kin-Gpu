@@ -63,7 +63,7 @@ import { suit } from './suit';
 import { flight } from './flight';
 import { pike } from './pike';
 import { rack } from './rack';
-import { WEAPONS, missiles } from './weapons';
+import { WEAPONS, missiles, shell } from './weapons';
 import { blade, crescent } from './blade';
 import { foes } from './foes';
 import { exodus } from './exodus';
@@ -262,6 +262,7 @@ window.WORLDKILN = {
   plasma,
   plasmaC,
   vfx,
+  shell,
   sway,
   shot,
   dof,

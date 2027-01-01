@@ -564,11 +564,11 @@ export function createSwarmMat(U: Record<string, any>, SLOTS: number, KS: number
     v.x.addAssign(v.y.mul(v.z));
     v.y.addAssign(v.z.mul(v.x));
     v.z.addAssign(v.x.mul(v.y));
-    v.assign(bitXor(v, shiftRight(v, uint(16))));
+    v.assign(bitXor(v, shiftRight(v, uvec3(16)) /* WGSL 規定兩邊都要是向量，寫純量在 WebGPU 會編不過 */));
     v.x.addAssign(v.y.mul(v.z));
     v.y.addAssign(v.z.mul(v.x));
     v.z.addAssign(v.x.mul(v.y));
-    return vec3(shiftRight(v, uint(8))).div(16777216.0);
+    return vec3(shiftRight(v, uvec3(8))).div(16777216.0);
   }).setLayout({
     name: 'wk_swarmRnd3',
     type: 'vec3',

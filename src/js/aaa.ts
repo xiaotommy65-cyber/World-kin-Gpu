@@ -99,7 +99,7 @@ const TIER_PRESETS: Record<AAATier, AAAConfig> = {
     emberMax: 16384,
     lavaRes: 256,
     pbrAssets: 'metal',
-    gpuCull: true,
+    gpuCull: false, // 都市低空在雲端試開過，沒有比較快；真手機量過再決定
     taauScale: 0.75,
     lut3d: true,
     lensDirt: true,

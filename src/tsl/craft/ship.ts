@@ -3,11 +3,14 @@ import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { GFX } from '../../js/core';
 import { aaaU } from '../../js/aaa';
+import { paintU } from '../../js/paint';
+import { U as groundU } from '../../js/planet';
 import { makeNodeMat, modelWorldMatrix, positionLocal, refArr, refTex2D, refU } from '../helpers';
 import { vn } from '../lib/noise';
 import { ggxDirAlbedo, worldEnv, worldGain } from '../lib/worldlight';
 import { edgeD, edgeL, edgeN, edgeW, eyeLight, ggx, glint, makeMetalLib, specA } from '../lib/metal';
 import { plasma } from '../lib/plasma';
+import { coat, grainOf } from './coat';
 
 const {
   Fn,
@@ -78,6 +81,7 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
   const vS = varying(vec3(0.0), 'vS');
   const vN = varying(vec3(0.0), 'vN');
   const vG = varying(vec3(0.0), 'vG');
+  const vL = varying(vec3(0.0), 'vL'); // 擺好姿勢後、整台機體的座標：釉色照它流動
   const vE = varying(vec4(0.0), 'vE');
   const vC = own ? varying(vec4(0.0), 'vC') : null;
   const vUv = own ? varying(vec2(0.0), 'vUv') : null;
@@ -101,6 +105,7 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
       vB.assign(float(31.0));
       vA.assign(float(1.0));
       vS.assign(vec3(0.0));
+      vL.assign(positionLocal);
       const r = mat3(modelWorldMatrix);
       vN.assign(r.mul(aN));
       vG.assign(r.mul(aG));
@@ -121,10 +126,15 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
       const r = mat3(modelWorldMatrix).mul(mat3(bm));
       vN.assign(r.mul(aN));
       vG.assign(r.mul(aG));
-      const py = select(aM.greaterThan(7.5).and(aM.lessThan(8.5)), float(-0.019).add(positionLocal.y.add(0.019).mul(uEdge)), positionLocal.y);
+      const py = select(
+        aM.greaterThan(7.5).and(aM.lessThan(8.5)),
+        float(-0.019).add(positionLocal.y.add(0.019).mul(uEdge)),
+        positionLocal.y,
+      );
       const p = vec3(positionLocal.x, py, positionLocal.z);
       const l = bm.mul(vec4(p, 1.0));
       vS.assign(uShM.mul(l).xyz);
+      vL.assign(l.xyz);
       const w = modelWorldMatrix.mul(l);
       if (cockpitBody) {
         vW.assign(w.xyz);
@@ -153,6 +163,11 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
   const uFk = refU(U.uFk, 'vec2');
   const uPl = pike ? refU(U.uPl, 'vec2') : null;
   const tMap = own ? refTex2D(U.tMap) : null;
+  const uPaint = refU(paintU.uPaint, 'float');
+  const uCoatC = refArr(paintU.uCoatC, 'vec4');
+  const uCoatP = refArr(paintU.uCoatP, 'vec4');
+  const uCoatE = refU(paintU.uCoatE, 'vec3');
+  const grain = grainOf(groundU.tN.value);
   const tMetalNrm = refTex2D(aaaU.tMetalNrm);
   const uMetalPBR = refU(aaaU.uMetalPBR, 'float');
 
@@ -197,7 +212,9 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
       select(mech, vec3(120.0, 12.0, 120.0), vec3(120.0, 120.0, 12.0)),
     );
     const st = vn(vO.mul(stScale).add(vB));
-    const wr = edgeW(e, px, gr, fi).mul(float(0.45).add(smoothstep(0.34, 0.66, lo).mul(1.1))).toVar();
+    const wr = edgeW(e, px, gr, fi)
+      .mul(float(0.45).add(smoothstep(0.34, 0.66, lo).mul(1.1)))
+      .toVar();
     const z = smoothstep(0.00055, 0.00016, px);
 
     const ro = float(0.44).toVar();
@@ -205,6 +222,7 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
     const met = float(0.0).toVar();
     const ln = float(0.0).toVar();
     const cc = float(0.0).toVar();
+    const pm = float(0.0).toVar(); // 塗裝的金屬度（裸鈦、飾條）
     const al = vec3(0.355, 0.368, 0.375).toVar();
 
     const soBase = select(
@@ -221,7 +239,11 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
     If(metal, () => {
       met.assign(1.0);
       If(id.equal(5.0), () => {
-        al.assign(vec3(0.082, 0.088, 0.098).mul(float(0.74).add(st.mul(0.5))).mul(float(1.0).add(tn.mul(0.26))));
+        al.assign(
+          vec3(0.082, 0.088, 0.098)
+            .mul(float(0.74).add(st.mul(0.5)))
+            .mul(float(1.0).add(tn.mul(0.26))),
+        );
         ro.assign(float(0.42).sub(wr.mul(0.12)).add(lo.sub(0.5).mul(0.16)));
         F0.assign(0.42);
         al.mulAssign(float(1.0).add(wr.mul(1.3)));
@@ -250,6 +272,18 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
         F0.assign(0.06);
         cc.assign(0.35);
       });
+      // 塗裝：照材質編號換掉上面那幾種漆。原廠不進來，畫面不變
+      If(uPaint.greaterThan(0.5), () => {
+        const s = select(
+          id.equal(1.0),
+          int(1),
+          select(id.equal(6.0), int(2), select(id.equal(10.0), int(3), int(0))),
+        ).toVar();
+        const at = { C: uCoatC.element(s).toVar(), K: uCoatP.element(s).toVar() };
+        coat(grain, { ...at, o: vO, w: vL.mul(50.0), st, lo, e, nv: clamp(dot(n, V), 0.0, 1.0), px }, al, ro, pm, cc);
+        al.assign(min(al, vec3(0.6, 0.615, 0.63))); // 太空的陽光比改裝所強很多，白漆不壓會過曝
+        F0.assign(mix(F0, 0.46, pm));
+      });
       if (own) {
         If(vC.a.greaterThan(0.25), () => {
           al.assign(vC.rgb.mul(vC.rgb).mul(select(vC.a.greaterThan(0.75), ownMapCol, vec3(1.0))));
@@ -258,7 +292,11 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
       const dt = smoothstep(0.42, 0.8, st.mul(0.55).add(lo.mul(0.55))).mul(
         select(mech, float(1.25).sub(vA.mul(0.75)), float(0.7)),
       );
-      al.mulAssign(float(1.0).add(tn.mul(0.13)).mul(float(0.9).add(gr.mul(0.16))));
+      al.mulAssign(
+        float(1.0)
+          .add(tn.mul(0.13))
+          .mul(float(0.9).add(gr.mul(0.16))),
+      );
       ln.assign(edgeL(e, px, 0.0044).mul(smoothstep(-0.12, 0.0, tn)));
       al.mulAssign(mix(vec3(1.0), vec3(0.6, 0.57, 0.53), dt.mul(0.62)));
       ro.addAssign(gr.sub(0.5).mul(0.16).add(dt.mul(0.2)));
@@ -276,7 +314,7 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
       al.assign(mix(al, vec3(0.17, 0.175, 0.18), wr));
       F0.assign(mix(F0, 0.46, wr));
       ro.assign(mix(ro, 0.33, wr));
-      met.assign(wr.mul(0.85));
+      met.assign(max(wr.mul(0.85), pm.mul(float(1.0).sub(wr))));
       cc.mulAssign(float(1.0).sub(wr));
     });
 
@@ -287,13 +325,19 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
       const n2 = mix(0.5, vn(vO.mul(2600.0).add(vB)), fz);
       const scNear = float(0.0).toVar();
       If(ln.greaterThan(0.0).and(metal.not()), () => {
-        ln.assign(float(1.0).sub(smoothstep(pe.mul(0.6), pe.mul(1.7), abs(e.sub(0.0044)).sub(0.0001))).mul(smoothstep(-0.12, 0.0, tn)));
+        ln.assign(
+          float(1.0)
+            .sub(smoothstep(pe.mul(0.6), pe.mul(1.7), abs(e.sub(0.0044)).sub(0.0001)))
+            .mul(smoothstep(-0.12, 0.0, tn)),
+        );
       });
       const isPaint = id.equal(0.0).or(id.equal(1.0)).or(id.equal(6.0)).or(id.equal(10.0));
       If(isPaint, () => {
         const q = n1.mul(0.5).add(n2.mul(0.42)).add(lo.mul(0.3)).sub(0.56).sub(e.mul(620.0));
         const b = smoothstep(0.02, 0.12, q);
-        const gm = exp(abs(e.sub(0.0044)).mul(-420.0)).mul(0.5).add(exp(e.mul(-260.0)).mul(0.6));
+        const gm = exp(abs(e.sub(0.0044)).mul(-420.0))
+          .mul(0.5)
+          .add(exp(e.mul(-260.0)).mul(0.6));
         scNear.assign(
           max(
             smoothstep(0.78, 0.94, vn(vO.mul(vec3(210.0, 3000.0, 900.0)).add(n1.mul(2.2)))),
@@ -302,7 +346,13 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
             .mul(smoothstep(0.4, 0.62, gr))
             .mul(fz),
         );
-        al.mulAssign(float(1.0).sub(min(gm, 0.8).mul(float(0.18).add(n1.mul(0.62))).mul(float(1.0).sub(b))));
+        al.mulAssign(
+          float(1.0).sub(
+            min(gm, 0.8)
+              .mul(float(0.18).add(n1.mul(0.62)))
+              .mul(float(1.0).sub(b)),
+          ),
+        );
         al.assign(
           mix(
             al.mul(float(0.97).add(n1.mul(0.06))).mul(float(1.0).add(n2.sub(0.5).mul(0.13))),
@@ -316,7 +366,10 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
         ro.assign(
           clamp(
             mix(
-              ro.add(n1.sub(0.5).mul(0.1)).add(n2.sub(0.5).mul(0.1)).sub(smoothstep(0.45, 0.75, lo).mul(0.18)),
+              ro
+                .add(n1.sub(0.5).mul(0.1))
+                .add(n2.sub(0.5).mul(0.1))
+                .sub(smoothstep(0.45, 0.75, lo).mul(0.18)),
               0.32,
               b,
             ),
@@ -324,7 +377,11 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
             0.8,
           ),
         );
-        cc.mulAssign(float(1.0).sub(b).mul(float(0.55).add(smoothstep(0.3, 0.7, n1.mul(0.2).add(lo.mul(0.8))).mul(0.45))));
+        cc.mulAssign(
+          float(1.0)
+            .sub(b)
+            .mul(float(0.55).add(smoothstep(0.3, 0.7, n1.mul(0.2).add(lo.mul(0.8))).mul(0.45))),
+        );
       }).ElseIf(metal, () => {
         al.mulAssign(float(0.82).add(n2.mul(0.36)));
         ro.assign(clamp(ro.add(n1.sub(0.5).mul(0.16)).add(n2.sub(0.5).mul(0.08)), 0.14, 0.8));
@@ -356,7 +413,10 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
           .mul(abs(det))
           .sub(
             sign(det).mul(
-              ca.mul(dHx.mul(hFade).add(dEx.mul(sg))).add(cb.mul(dHy.mul(hFade).add(dEy.mul(sg)))).mul(k),
+              ca
+                .mul(dHx.mul(hFade).add(dEx.mul(sg)))
+                .add(cb.mul(dHy.mul(hFade).add(dEy.mul(sg))))
+                .mul(k),
             ),
           )
           .add(n.mul(1e-12)),
@@ -380,7 +440,11 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
     ro.assign(mix(ro, 0.6, skC));
     cc.mulAssign(float(1.0).sub(min(so, 1.0)));
 
-    const ao = select(mech, mix(0.16, 1.0, vA.mul(vA).mul(0.35).add(vA.mul(0.65))), mix(0.62, 1.0, smoothstep(0.01, 0.052, length(vO.xy)))).toVar();
+    const ao = select(
+      mech,
+      mix(0.16, 1.0, vA.mul(vA).mul(0.35).add(vA.mul(0.65))),
+      mix(0.62, 1.0, smoothstep(0.01, 0.052, length(vO.xy))),
+    ).toVar();
     ao.mulAssign(float(1.0).sub(ln.mul(0.66)));
     al.mulAssign(float(1.0).sub(ln.mul(0.45)));
     If(mech, () => {
@@ -419,7 +483,10 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
     const glintEff = float(GLINT).mul(mix(1.0, 1.85, uAAA));
     const fillEff = float(FILL).mul(mix(1.0, 0.28, uLook));
     const eyeEff = float(EYE).mul(mix(1.0, 0.06, uLook));
-    const gs = glint(f0, worldGain(f0, e2.x), nh, nl, nv, max(dot(V, h), 0.0), spA).mul(0.76).mul(keyEff).mul(sh);
+    const gs = glint(f0, worldGain(f0, e2.x), nh, nl, nv, max(dot(V, h), 0.0), spA)
+      .mul(0.76)
+      .mul(keyEff)
+      .mul(sh);
     const fe = worldEnv(f0, e2);
 
     // 結合克制的動態太空 HDRI 漫反射（星球反光色＋深黑太空陰影）取代灰白平面補光
@@ -429,7 +496,11 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
       .add(vec3(0.15, 0.155, 0.16).mul(eyeEff).mul(nv));
     const specEnv = envRough(R, E, roEff)
       .mul(mix(1.0, 1.15, uAAA))
-      .add(eyeLight(R, V).mul(met).mul(mix(1.6, 0.35, uLook)));
+      .add(
+        eyeLight(R, V)
+          .mul(met)
+          .mul(mix(1.6, 0.35, uLook)),
+      );
 
     const c = alEff
       .mul(float(1.0).sub(met))
@@ -441,15 +512,25 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
     // 透明保護漆（D4 雙層清漆：深邃烤漆底＋銳利 0.085 清漆高光與掠角 IBL 金屬輪廓光）
     const EClear = envLight(R, mix(ro, 0.08, uAAA));
     c.assign(
-      c
-        .mul(float(1.0).sub(fc.mul(0.6)))
-        .add(
-          uSunC
-            .mul(min(ggx(nh, spACc).mul(nl).mul(sh).mul(mix(0.42, 0.88, uAAA)), 12.0))
-            .mul(glintEff)
-            .add(mix(E, EClear.mul(1.12), uAAA).add(eyeLight(R, V).mul(mix(1.0, 0.15, uLook))).mul(aoEff))
-            .mul(fc),
-        ),
+      c.mul(float(1.0).sub(fc.mul(0.6))).add(
+        uSunC
+          .mul(
+            min(
+              ggx(nh, spACc)
+                .mul(nl)
+                .mul(sh)
+                .mul(mix(0.42, 0.88, uAAA)),
+              12.0,
+            ),
+          )
+          .mul(glintEff)
+          .add(
+            mix(E, EClear.mul(1.12), uAAA)
+              .add(eyeLight(R, V).mul(mix(1.0, 0.15, uLook)))
+              .mul(aoEff),
+          )
+          .mul(fc),
+      ),
     );
 
     // 蓄力槍尖點光
@@ -467,9 +548,13 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
 
     const core = smoothstep(0.0, max(0.0022, px), e);
     If(id.equal(2.0), () => {
-      const hk = select(abs(vB.sub(2.0)).lessThan(0.5), uFk.x, select(abs(vB.sub(3.0)).lessThan(0.5), uFk.y, float(1.0)));
+      const hk = select(
+        abs(vB.sub(2.0)).lessThan(0.5),
+        uFk.x,
+        select(abs(vB.sub(3.0)).lessThan(0.5), uFk.y, float(1.0)),
+      );
       c.assign(
-        mix(vec3(0.75, 0.12, 0.012), vec3(1.75, 0.6, 0.13), core).mul(
+        mix(mix(vec3(0.75, 0.12, 0.012), vec3(1.75, 0.6, 0.13), core), uCoatE.mul(mix(0.25, 0.7, core)), uPaint).mul(
           float(0.42)
             .add(sin(uTime.mul(3.0).add(vO.z.mul(60.0))).mul(0.16))
             .add(gr.sub(0.5).mul(0.22))
@@ -479,13 +564,25 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
       );
     });
     If(id.equal(3.0), () => {
-      c.assign(c.mul(0.25).add(vec3(0.7, 1.5, 1.7).mul(float(0.025).add(uTh.mul(float(0.6).add(uTh.mul(2.2))))).mul(nv)));
+      c.assign(
+        c.mul(0.25).add(
+          vec3(0.7, 1.5, 1.7)
+            .mul(float(0.025).add(uTh.mul(float(0.6).add(uTh.mul(2.2)))))
+            .mul(nv),
+        ),
+      );
     });
     If(id.equal(4.0), () => {
-      c.assign(mix(vec3(0.02, 0.03, 0.035).add(E.mul(fe)), vec3(1.7, 1.15, 0.6), step(0.35, fract(vO.x.mul(260.0))).mul(0.5)));
+      c.assign(
+        mix(vec3(0.02, 0.03, 0.035).add(E.mul(fe)), vec3(1.7, 1.15, 0.6), step(0.35, fract(vO.x.mul(260.0))).mul(0.5)),
+      );
     });
     If(id.equal(7.0), () => {
-      c.assign(mix(vec3(1.1, 0.2, 0.02), vec3(2.7, 0.98, 0.22), core).mul(float(0.85).add(uCh)).add(E.mul(fe)));
+      c.assign(
+        mix(mix(vec3(1.1, 0.2, 0.02), vec3(2.7, 0.98, 0.22), core), uCoatE.mul(mix(0.35, 1.08, core)), uPaint)
+          .mul(float(0.85).add(uCh))
+          .add(E.mul(fe)),
+      );
     });
     If(id.equal(8.0), () => {
       c.assign(mix(vec3(0.55, 2.6, 2.2), vec3(3.2, 4.2, 4.0), pow(max(dot(n, V), 0.0), 1.5)));
@@ -498,15 +595,32 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
       const f = float(1.0).sub(nv);
       const g = uPl.x;
       const ht = clamp(g.sub(1.0), 0.0, 2.0);
-      const cov = smoothstep(float(1.15).sub(g.mul(0.62)), float(1.5).sub(g.mul(0.62)), x.add(b.sub(0.5).mul(0.3))).mul(min(g, 1.0));
-      const ed = clamp(float(0.0014).sub(e).div(max(px, 1e-5)).add(0.5), 0.0, 1.0).mul(min(1.0, float(0.35).add(float(0.0012).div(px))));
+      const cov = smoothstep(float(1.15).sub(g.mul(0.62)), float(1.5).sub(g.mul(0.62)), x.add(b.sub(0.5).mul(0.3))).mul(
+        min(g, 1.0),
+      );
+      const ed = clamp(float(0.0014).sub(e).div(max(px, 1e-5)).add(0.5), 0.0, 1.0).mul(
+        min(1.0, float(0.35).add(float(0.0012).div(px))),
+      );
       const fl = smoothstep(0.45, 0.85, b.mul(0.6).add(d.mul(0.4)));
       If(id.equal(2.0), () => {
-        c.assign(plasma(min(float(0.6).add(ht.mul(0.35)), 1.3)).mul(float(0.35).add(d.mul(0.45))).mul(uPl.y).mul(float(1.0).add(min(g, 1.0).mul(0.3))));
+        c.assign(
+          plasma(min(float(0.6).add(ht.mul(0.35)), 1.3))
+            .mul(float(0.35).add(d.mul(0.45)))
+            .mul(uPl.y)
+            .mul(float(1.0).add(min(g, 1.0).mul(0.3))),
+        );
       });
       const w = plasma(float(0.12).add(ht.mul(0.3)))
         .mul(float(0.1).add(f.mul(f).mul(0.75)))
-        .add(plasma(float(0.75).add(ht.mul(0.2))).mul(f.mul(f).mul(f).mul(0.7).add(fl.mul(float(0.13).add(ht.mul(0.05))))))
+        .add(
+          plasma(float(0.75).add(ht.mul(0.2))).mul(
+            f
+              .mul(f)
+              .mul(f)
+              .mul(0.7)
+              .add(fl.mul(float(0.13).add(ht.mul(0.05)))),
+          ),
+        )
         .add(plasma(2.0).mul(ed).mul(0.22));
       c.assign(mix(c, min(c, vec3(0.7)).mul(0.6).add(w.mul(uPl.y)), cov.mul(0.94)));
     }
@@ -585,7 +699,9 @@ export function createFlameMat(U: Record<string, any>) {
     });
     vH.assign(vh);
     const len = float(0.012).add(h.mul(mix(0.17, 0.12, min(aJ, 1.0))));
-    const pos = cameraProjectionMatrix.mul(modelViewMatrix.mul(bm.mul(vec4(positionLocal.add(aD.mul(aT).mul(len)), 1.0))));
+    const pos = cameraProjectionMatrix.mul(
+      modelViewMatrix.mul(bm.mul(vec4(positionLocal.add(aD.mul(aT).mul(len)), 1.0))),
+    );
     return select(h.lessThan(0.02).and(aJ.greaterThan(0.5)), vec4(2.0, 2.0, 2.0, 1.0), pos);
   });
 
@@ -597,12 +713,22 @@ export function createFlameMat(U: Record<string, any>) {
     const v = f.r.mul(float(0.5).add(g.g));
     const cCos = float(0.5).add(cos(t.mul(30.0).add(0.6)).mul(0.5));
     const cCos2 = cCos.mul(cCos);
-    const d = cCos2.mul(cCos2).mul(exp(t.mul(-4.5))).mul(min(vH, 1.0));
-    const base = mix(vec3(1.1, 1.6, 1.8), vec3(0.1, 0.34, 0.85), smoothstep(0.0, 0.7, t.add(float(0.5).sub(g.g).mul(0.3))))
+    const d = cCos2
+      .mul(cCos2)
+      .mul(exp(t.mul(-4.5)))
+      .mul(min(vH, 1.0));
+    const base = mix(
+      vec3(1.1, 1.6, 1.8),
+      vec3(0.1, 0.34, 0.85),
+      smoothstep(0.0, 0.7, t.add(float(0.5).sub(g.g).mul(0.3))),
+    )
       .mul(float(0.1).add(v.mul(v).mul(2.3)))
       .add(vec3(1.2, 1.5, 1.6).mul(d).mul(0.5));
     const fade = float(1.0).sub(t);
-    const col = base.mul(fade).mul(fade).mul(float(0.05).add(vH.mul(float(0.6).add(vH.mul(0.2)))));
+    const col = base
+      .mul(fade)
+      .mul(fade)
+      .mul(float(0.05).add(vH.mul(float(0.6).add(vH.mul(0.2)))));
     return vec4(col, 1.0);
   });
 
@@ -635,13 +761,19 @@ export function createBeamMat(U: Record<string, any>) {
   const vert = Fn(() => {
     const t = positionLocal.y;
     const a = float(1.0).sub(t);
-    const p = A.mul(a.mul(a)).add(M.mul(a.mul(t).mul(2.0))).add(B.mul(t.mul(t)));
+    const p = A.mul(a.mul(a))
+      .add(M.mul(a.mul(t).mul(2.0)))
+      .add(B.mul(t.mul(t)));
     const T = M.sub(A).mul(a).add(B.sub(M).mul(t));
     const v = cameraPosition.sub(p);
     vL.assign(length(B.sub(A)));
     const s = normalize(cross(T, v));
     q.assign(vec2(positionLocal.x.mul(2.0), t));
-    const w = positionLocal.x.mul(uW).mul(1.9).mul(length(v)).mul(mix(1.25, 1.0, smoothstep(0.0, 0.5, t)));
+    const w = positionLocal.x
+      .mul(uW)
+      .mul(1.9)
+      .mul(length(v))
+      .mul(mix(1.25, 1.0, smoothstep(0.0, 0.5, t)));
     return cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(p.add(s.mul(w)), 1.0)));
   });
 
@@ -653,8 +785,13 @@ export function createBeamMat(U: Record<string, any>) {
     const z = x.mul(float(1.0).add(G.g.sub(0.5).mul(0.7)));
     const n = F.r.mul(float(0.45).add(G.g.mul(1.1)));
     const c = smoothstep(0.1, 0.03, z.add(F.r.sub(0.5).mul(0.05))).mul(float(0.5).add(F.r.mul(0.8)));
-    const g = pow(max(n, 0.0), 2.4).mul(exp(z.mul(z).mul(-5.0))).mul(5.0).add(exp(z.mul(z).mul(-60.0)).mul(0.5));
-    const h = exp(x.mul(x).mul(-4.0)).mul(0.07).mul(float(0.3).add(G.g.mul(1.4)));
+    const g = pow(max(n, 0.0), 2.4)
+      .mul(exp(z.mul(z).mul(-5.0)))
+      .mul(5.0)
+      .add(exp(z.mul(z).mul(-60.0)).mul(0.5));
+    const h = exp(x.mul(x).mul(-4.0))
+      .mul(0.07)
+      .mul(float(0.3).add(G.g.mul(1.4)));
     const col = cA
       .mul(c)
       .mul(2.6)

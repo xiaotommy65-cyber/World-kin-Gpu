@@ -104,6 +104,7 @@ import { aaa } from './aaa';
 import { gpuCompute } from './compute';
 import { spaceIBL } from './ibl';
 import { aaaU } from './aaa';
+import { paint } from './paint';
 
 BOOT.to(0.62, '正在準備畫面…');
 await renderer.init();
@@ -123,6 +124,7 @@ cockpit.init();
 helm.init();
 fort.join(foes);
 await store.open();
+paint.wear(store.meta?.paint);
 BOOT.to(0.65, '正在準備畫面…');
 const testing = sessionTake('bench') || Q.get('bench') === '1';
 if (testing) store.guest();
@@ -338,6 +340,7 @@ window.WORLDKILN = {
   neb: Sim.nebulaeNear,
   compute: gpuCompute,
   aaaU,
+  paint,
   get oceanFFT() {
     return late.gpuFx.now?.gpuFx.oceanFFT;
   },

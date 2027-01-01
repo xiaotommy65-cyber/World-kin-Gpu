@@ -46,6 +46,7 @@ import MAGNETAR_FRAG from '../shaders/magnetar.frag';
 import PULSAR_FRAG from '../shaders/pulsar.frag';
 import SKY_BAKE_FRAG from '../shaders/sky-bake.frag';
 import SKY_DETAIL_FRAG from '../shaders/sky-detail.frag';
+import SKY_HUSK_FRAG from '../shaders/sky-husk.frag';
 import SKY_FRAG from '../shaders/sky.frag';
 import STARS_VERT from '../shaders/stars.vert';
 import SUN_GLOW_FRAG from '../shaders/sun-glow.frag';
@@ -183,7 +184,7 @@ export const stars = new (class {
         uniforms: this.u,
         ...GLOW,
         vertexShader: STARS_VERT,
-        fragmentShader: `varying vec2 q;varying vec3 vC;void main(){float r=dot(q,q);if(r>1.)discard;gl_FragColor=vec4(vC*(exp(-r*4.)-.018),1.);}`,
+        fragmentShader: `varying vec2 q;varying vec3 vC;varying float vL;void main(){float r=dot(q,q);if(r>1.)discard;vec3 c=vC*(exp(-r*4.)-.018);if(vL>0.){float h=q.x*.5+.5,w=mix(.10,.42,h*h),y=q.y/w,l=dot(vC,vec3(.3,.5,.2));c=mix(c,mix(mix(vec3(l),vC,.25)*vec3(.55,.85,1.45),vec3(l)*1.25,h*h*h)*exp(-y*y)*h*h*(1.-pow(h,14.))*1.15,vL);}gl_FragColor=vec4(c,1.);}`,
       }),
     );
     setStage(this.mesh, -2);
@@ -415,8 +416,71 @@ export const heaven = {
     renderer.setRenderTarget(null);
   },
 };
+/* 最近的超新星殘骸：自己一張圖，直接貼在天空上。離得夠近（佔滿天空）時交還給底圖畫 */
+export const husk = {
+  rt: new THREE.WebGLRenderTarget(768, 768, {
+    depthBuffer: false,
+    generateMipmaps: true,
+    minFilter: THREE.LinearMipmapLinearFilter,
+    magFilter: THREE.LinearFilter,
+  }),
+  m: pass(SKY_HUSK_FRAG, {
+    uX: { value: new V3() },
+    uY: { value: new V3() },
+    uD: { value: new V3() },
+    uS: { value: new V3() },
+    uCa: { value: new V3() },
+    uCb: { value: new V3() },
+    uF: { value: 2.6 },
+  }),
+  u: {
+    uHd: { value: new V3(0, 0, -1) },
+    uHx: { value: new V3() },
+    uHy: { value: new V3() },
+    uHa: { value: 0 },
+  },
+  n: null as null | Sim.Nebula,
+  from: new V3(),
+  z: new V3(),
+  /** 離中心幾個半徑時由底圖接手：0 全由底圖畫、1 全由這張畫 */
+  far: (n: Sim.Nebula, d: number) => sstep(1.7, 2.6, d / n.R),
+  /** 換一座，或看過去的角度偏了三度就重烤 */
+  pick(L: ReturnType<typeof Sim.nebulaeNear>) {
+    this.n = L.find(o => o.n.kind.shell)?.n || null;
+  },
+  tick(g: any) {
+    const n = this.n,
+      u = this.u;
+    if (!n) return void (u.uHa.value = 0);
+    const d = this.z.set(n.x - g.x, n.y - g.y, n.z - g.z).length(),
+      k = this.far(n, d) * sstep(Sim.FAR, Sim.FAR * 0.6, d);
+    u.uHa.value = k * 0.6;
+    if (k <= 0) return;
+    const z = this.z.divideScalar(d),
+      { uX, uY, uD, uS, uCa, uCb, uF } = this.m.uniforms,
+      t = Math.sqrt(1 - (n.R / d) ** 2) / (n.R / d);
+    uX.value.set(0, 1, 0).cross(z).normalize();
+    uY.value.copy(z).cross(uX.value);
+    u.uHd.value.copy(z).applyMatrix3(G2W);
+    u.uHx.value.copy(uX.value).applyMatrix3(G2W).multiplyScalar(t);
+    u.uHy.value.copy(uY.value).applyMatrix3(G2W).multiplyScalar(t);
+    if (this.done === n && z.dot(this.from) > 0.9986) return;
+    this.done = n;
+    this.from.copy(z);
+    uD.value.copy(z);
+    uS.value.copy(n.seed);
+    uCa.value.set(...n.kind.col[0]);
+    uCb.value.set(...n.kind.col[1]);
+    uF.value = n.kind.freq * 0.62;
+    blit(this.m, this.rt);
+    renderer.setRenderTarget(null);
+  },
+  done: null as null | Sim.Nebula,
+};
 export const skyU = {
   ...viewU,
+  ...husk.u,
+  tHk: { value: husk.rt.texture },
   tK: { value: heaven.rt.texture },
   uDeep: { value: 1 },
   t0: { value: skies[0].texture },
@@ -457,7 +521,9 @@ export const skyJob = {
     );
     u.uNn.value = L.length;
     // 遠的先畫，近的疊在前面
-    L.sort((a, b) => b.d - a.d).forEach(({ n, k }, i) => {
+    husk.pick(L);
+    L.sort((a, b) => b.d - a.d).forEach(({ n, d, k: k0 }, i) => {
+      const k = n === husk.n ? k0 * (1 - husk.far(n, d)) : k0;
       const { kind: K, R, seed: s } = n;
       u.uNo.value[i].set((g.x - n.x) / R, (g.y - n.y) / R, (g.z - n.z) / R, k);
       u.uNs.value[i].set(s.x, s.y, s.z, K.freq);
@@ -483,6 +549,7 @@ export const skyJob = {
   },
   update(g: any, rd: number, all?: any) {
     skyU.uDeep.value = TUNE.deep as any;
+    husk.tick(g);
     if (this.fade < 1) {
       this.fade = Math.min(1, this.fade + rd * 5);
       skyU.uMix.value = this.cur ? this.fade : 1 - this.fade;
@@ -1098,6 +1165,7 @@ export const univ: UnivShape = {
       city.p = null;
     }
     heaven.bake();
+    husk.done = null;
     skyJob.row = -1;
     skyJob.at.set(1e9, 0, 0);
     skyJob.update(this.gal, 0, true);

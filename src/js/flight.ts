@@ -14,7 +14,7 @@ import { CALM, GFX, QUALITY, TAU, TUNE, V3, clamp, rnd, rvec, sstep } from './co
 import { game, pilot } from './state';
 import { spring, sprung } from './spring';
 import { GLOW, camera, level, roam, setStage } from './render';
-import { quadGeo } from './space';
+import { quadGeo, viewU } from './space';
 import { K, fx, parts } from './fx';
 import { G2W, LY, W2G, info, rig, stars, univ } from './universe';
 import { belt } from './belt';
@@ -955,11 +955,12 @@ export const lane = new (class {
   declare vd: V3;
   declare u: any;
   declare m: Mesh3;
-  constructor(n = GFX === QUALITY.low ? 90 : 200) {
+  constructor(n = GFX === QUALITY.low ? 110 : 300) {
     const g = quadGeo(n),
       a = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
-      a[i * 4] = Math.random() * TAU;
+      // 一半聚成幾束、一半散開：有疏有密，才像氣流，不像下雨
+      a[i * 4] = i % 2 ? Math.random() * TAU : (Math.floor(Math.random() * 11) + 0.5 * Math.random() ** 2) * (TAU / 11);
       a[i * 4 + 1] = Math.sqrt(Math.random());
       a[i * 4 + 2] = Math.random();
       a[i * 4 + 3] = Math.random();
@@ -976,6 +977,7 @@ export const lane = new (class {
       uO: { value: new THREE.Vector2() },
       uT: { value: 0 },
       uLen: { value: 1 },
+      uRes: viewU.uRes,
       uA: { value: 0 },
     };
     this.m = new THREE.Mesh(
@@ -983,11 +985,12 @@ export const lane = new (class {
       new THREE.ShaderMaterial({
         uniforms: this.u,
         ...GLOW,
-        vertexShader: `attribute vec4 aA;uniform vec3 uX,uY,uZ;uniform vec2 uO;uniform float uT,uLen,uA;varying vec2 q;varying vec3 vC;void main(){q=position.xy;float r=.55+aA.y*2.6,z=(fract(aA.z-uT*(.6+.8*aA.w))-.12)*26.,l=uLen*(.5+aA.w);vec2 o=vec2(cos(aA.x),sin(aA.x))*r-uO;
+        vertexShader: `attribute vec4 aA;uniform vec3 uX,uY,uZ;uniform vec2 uO;uniform float uT,uLen,uA;uniform vec2 uRes;varying vec2 q;varying vec3 vC;void main(){q=position.xy;float r=.55+aA.y*2.6,z=(fract(aA.z-uT*(.6+.8*aA.w))-.12)*26.,l=uLen*(.5+aA.w);vec2 o=vec2(cos(aA.x),sin(aA.x))*r-uO;
     vec3 b=uX*o.x+uY*o.y,p0=b+uZ*(z-l*.5),p1=b+uZ*(z+l*.5);vec3 A=(viewMatrix*vec4(cameraPosition+p0,1.)).xyz,B=(viewMatrix*vec4(cameraPosition+p1,1.)).xyz;if(B.z>-.15){gl_Position=vec4(2.,2.,2.,1.);return;}if(A.z>-.15)A=mix(B,A,(B.z+.15)/(B.z-A.z));
-    vec3 c=mix(A,B,position.x*.5+.5);vec2 t=B.xy/-B.z-A.xy/-A.z;t=length(t)>1e-5?normalize(t):vec2(1.,0.);c.xy+=vec2(-t.y,t.x)*position.y*(.0035+.0016*-c.z)*(.5+aA.w);
-    float f=smoothstep(22.,9.,-c.z)*smoothstep(.1,1.2,-c.z);vC=mix(vec3(.62,.85,.9),aA.w>.8?vec3(1.5,.62,.2):vec3(1.,.95,.86),step(.45,aA.w))*uA*f*(.4+aA.w);gl_Position=projectionMatrix*vec4(c,1.);}`,
-        fragmentShader: `varying vec2 q;varying vec3 vC;void main(){float x=q.x*q.x,y=q.y*q.y;gl_FragColor=vec4(vC*(1.-x)*(1.-y)*(1.-y),1.);}`,
+    vec3 c=mix(A,B,position.x*.5+.5);vec2 t=B.xy/-B.z-A.xy/-A.z;t=length(t)>1e-5?normalize(t):vec2(1.,0.);float w=(.0026+.0011*-c.z)*(.35+1.1*aA.w*aA.w*aA.w),m=max(w,-c.z*3.2/(projectionMatrix[1][1]*uRes.y));c.xy+=vec2(-t.y,t.x)*position.y*m; // 比兩個像素細的畫成兩個像素、變暗，才不會斷成虛線
+   
+    float f=smoothstep(22.,9.,-c.z)*smoothstep(.1,1.2,-c.z);vC=mix(vec3(.10,.34,.95),vec3(.72,.95,1.25),aA.w*aA.w)*sqrt(w/m)*uA*f*(.28+1.9*aA.w*aA.w*aA.w);gl_Position=projectionMatrix*vec4(c,1.);}`,
+        fragmentShader: `varying vec2 q;varying vec3 vC;void main(){float h=.5-q.x*.5,y=q.y*q.y/(.15+.85*h),c=max(1.-y,0.);gl_FragColor=vec4((vC+vec3(.9,1.,1.1)*dot(vC,vec3(.3))*c*c*c*h)*c*c*h*h*(1.-pow(h,18.)),1.);}`,
       }),
     );
     setStage(this.m, 5, true);

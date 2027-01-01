@@ -16,7 +16,10 @@ vec4 neb(vec3 o,vec3 d,int k,float j){float B=dot(o,d),Q=B*B-dot(o,o)+1.;if(Q<=0
  // 走一段路會把紋路平均掉，所以每個方向再刻一次：亮塊、暗縫與換色
  if(!sh){vec3 q=(o+d*mix(a,b,.55))*s.w*1.5+s.zxy,w=vn3(q*.8),v=vn3(q*2.1+w*2.);q+=w*2.+v*.6;float m=fbm(q,6),l=abs(fbm(q*1.4+w+20.,5)-.5),c=smoothstep(.36,.64,m);
   e*=(.26+1.45*c*c)*mix(.38,1.,smoothstep(.0,.075,l))*mix(vec3(1.),uNc[k]*1.9,.75*smoothstep(.50,.70,fbm(q*.7+w*1.5+70.,4)));T=mix(T*sqrt(T),T,c);}
- else{vec3 q=(o+d*a)*s.w*2.6+s.zxy,w=vn3(q*.8),v=vn3(q*2.3+w*2.);float z=rdg(q+w*1.6+v*.8,6);e*=.22+2.3*z*z;} // 殘骸是一絲一絲的
+ else{ // 殘骸：一層被吹薄的殼，迎著視線的邊緣最厚所以最亮；上面是扯長的細絲，不是一團團棉花。整體壓暗，它是遠景，不能搶過星球
+  vec3 h=o+d*a,t=normalize(h+.0001),q=h*s.w*1.15+s.zxy,w=vn3(q*.9),v=vn3(q*2.4+w*2.);float y=clamp(sqrt(max(1.-(b-a)*(b-a)*.25,0.)),0.,1.),rim=smoothstep(.45,.86,y+w.x*.16)*smoothstep(1.,.90,y+max(v.y,0.)*.12);
+  float l1=1.-abs(fbm(q*1.3+w*1.9+v*.5,5)-.5)*8.,l2=1.-abs(fbm(q*2.1+v*1.3+w*.8+30.,5)-.5)*8.,k1=max(l1,0.),k2=max(l2,0.),pat=smoothstep(-.22,.22,w.z+v.x*.3);
+  e=uNb[k]*(.05+.30*rim)*(.45+.9*pat)*.34+(mix(uNb[k],vec3(.75,.9,1.),.35)*k1*k1*(.25+.9*rim)+uNa[k]*vec3(.8,.9,.9)*k2*k2*(.15+.9*rim)*(1.-.5*pat))*(.25+.75*pat)*.62;e*=smoothstep(1.,.93,y);}
  return vec4(e*uNo[k].w,mix(1.,T,uNo[k].w));}
 // 由遠到近疊在銀河前面；a 是這裡有多少星雲，sky.frag 只在有星雲的地方補細紋
 void nebulae(vec3 d,float j,inout vec3 c,inout float a){for(int k=0;k<NBN+uZ;k++){if(k>=uNn)break;vec4 e=neb(uNo[k].xyz,d,k,j);vec3 l=e.rgb;l=pow(l,vec3(1.6))*1.7;l=l/(1.+max(l.r,max(l.g,l.b))*.9);l=mix(vec3(dot(l,vec3(.35,.45,.2))),l,.8);c=c*e.a+l;a=max(a*e.a,clamp(dot(l,vec3(1.8)),0.,1.));}}

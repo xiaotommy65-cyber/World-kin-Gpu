@@ -66,7 +66,7 @@ renderer.init().then(() => {
     B = (renderer as any).backend,
     ready = P.isReady.bind(P);
   P.isReady = (o: any) => {
-    if (ready(o) || !must || !o.pipeline) return ready(o);
+    if (ready(o) || !(must || (window as any).WORLDKILN?.hold) || !o.pipeline) return ready(o); // 測試自己走時間時也等，不然畫面少了什麼要看當時編到哪
     if (B.isWebGPUBackend) B.createRenderPipeline(o, null);
     else if (B.get(o.pipeline).programGPU) B._completeCompile(o, o.pipeline);
     return ready(o);

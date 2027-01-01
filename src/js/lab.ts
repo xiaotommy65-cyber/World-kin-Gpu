@@ -55,18 +55,6 @@ const plain = () => {
   globe.material = skins.all[0];
   return () => (globe.material = m);
 };
-// 特效之前先合併抗鋸齒（render.ts 的 split）：2 沒有特效也分，0 有特效也不分
-const part = (n: number) => () => {
-  const was = post.part;
-  post.part = n;
-  return () => (post.part = was);
-};
-// 實體的色彩用 4 或 8 位元組：量和現在相反的那一種
-const slim = () => {
-  post.slim = !post.slim;
-  return () => (post.slim = !post.slim);
-};
-const COLOR = post.slim ? '完整色彩' : '色彩減半';
 type Case = [string, () => () => unknown];
 const CASES: Case[] = [
   ['全部', () => () => 0],
@@ -77,12 +65,10 @@ const CASES: Case[] = [
   ['不畫機體', hide(ship.g)],
   ['不抗鋸齒', msaa(0)],
   ['通用地表', plain],
-  [COLOR, slim],
-  ['分段畫特效', part(2)],
   ['連同影子與大氣表', () => ((full = true), () => (full = false))],
 ];
 /** 特效滿天飛的那一刻只量和特效有關的 */
-const FIRE: Case[] = [CASES[0], ['特效不分段', part(0)], [COLOR, slim], ['不抗鋸齒', msaa(0)]];
+const FIRE: Case[] = [CASES[0], ['不抗鋸齒', msaa(0)]];
 export const probe = {
   list: CASES,
   i: 0,

@@ -226,8 +226,6 @@ export const post = new (class {
 
   // 保留與上層（lab.ts / fx.ts / swarm.ts / verify.mjs）相容的公開屬性
   toss = true;
-  slim = false;
-  thin = false;
   over: { k: number; ready: boolean; prep(cam: any): void; draw(): void; top(): void } = {
     k: 0,
     ready: false,
@@ -240,7 +238,6 @@ export const post = new (class {
   soft: THREE.Mesh[] = [];
   fold = new THREE.Mesh(new THREE.BufferGeometry());
   folding = false;
-  part = 0;
 
   constructor() {
     this.fold.visible = false;

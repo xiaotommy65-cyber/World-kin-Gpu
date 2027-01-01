@@ -149,8 +149,8 @@ export const gfxPref = (() => {
     return want in QUALITY ? want : 'auto';
   }
 })();
-export const GFX =
-  (QUALITY as Record<string, typeof QUALITY.high>)[gfxPref] ||
-  (matchMedia('(pointer:coarse)').matches ? QUALITY.mid : QUALITY.high);
+/** 手機、平板（主要用手指操作的） */
+export const TOUCH = matchMedia('(pointer:coarse)').matches;
+export const GFX = (QUALITY as Record<string, typeof QUALITY.high>)[gfxPref] || (TOUCH ? QUALITY.mid : QUALITY.high);
 
 /* 星球外觀配方在 src/data/planets.ts，每種星球一筆 */

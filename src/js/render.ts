@@ -51,13 +51,25 @@ export const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)),
 quad.frustumCulled = false;
 quadScene.add(quad);
 
+/* 這一趟會把整張蓋掉：開頭直接清空。否則引擎會先把舊內容讀回來，或另外多開一趟只為了清空。
+   手機的顯示晶片最怕搬整張圖（讀回、寫出），畫面完全相同 */
+const whole = (on: boolean, draw: () => void) => {
+  renderer.autoClear = on;
+  try {
+    draw();
+  } finally {
+    renderer.autoClear = false;
+  }
+};
+
 // layer：畫進多層貼圖（CubeRenderTarget 或 2D Array RenderTarget）的第幾層
-export const blit = (mat: any, rt: any, layer = 0, _whole = false) => {
+export const blit = (mat: any, rt: any, layer = 0) => {
   if (rehearse) return void rehearse.push(cook(mat, rt)); // 排練：只編不畫，見 post.rehearse
   quad.material = mat;
   renderer.setRenderTarget(rt, layer);
   must = true;
-  renderer.render(quadScene, quadCam);
+  // 疊加的、只畫其中一條的（scissor），底下的內容還要用，不能清
+  whole(!mat.transparent && !rt?.scissorTest, () => renderer.render(quadScene, quadCam));
   must = false;
 };
 // 背景還在編的著色器，這個引擎會直接跳過不畫。烤貼圖只畫一次，跳過就永遠缺一塊，所以當場等它編完
@@ -806,13 +818,11 @@ export const post = new (class {
 
     // 1. 繪製主世界（若在座艙中先由 prep() 壓入座艙遮罩深度 0.0，確保主世界與空間場皆準確被座艙框遮蔽）
     renderer.setRenderTarget(target);
-    renderer.clear();
     if (this.over.k > 0) {
+      renderer.clear();
       this.over.prep(cam);
       renderer.render(scene, cam);
-    } else {
-      renderer.render(scene, cam);
-    }
+    } else whole(true, () => renderer.render(scene, cam));
 
     if (doJitter) {
       cam.projectionMatrix.elements[8] = p8;
@@ -875,7 +885,7 @@ export const post = new (class {
     M.uRate.value = this.fresh ? 1 : 1 - Math.exp(-rd * 1.5);
     this.fresh = false;
     this.ei = 1 - this.ei;
-    blit(this.meter, this.eye[this.ei], 0, true);
+    blit(this.meter, this.eye[this.ei]);
     C.tE.value = this.eye[this.ei].texture;
     C.uAd.value = (TUNE.adapt as any) * (1 - 0.7 * this.over.k);
     C.uOut.value = this.big ? 1 : 0;
@@ -885,13 +895,13 @@ export const post = new (class {
 
     if (!this.big) {
       renderer.setRenderTarget(null);
-      this.pipeline.render();
+      whole(true, () => this.pipeline.render());
       this.endGpuTimer(timingThis);
       this.over.top();
       return this.mark();
     }
     renderer.setRenderTarget(this.ldr);
-    this.pipeline.render();
+    whole(true, () => this.pipeline.render());
     this.upx.uniforms.t.value = this.ldr.texture;
     blit(this.upx, null);
     this.endGpuTimer(timingThis);

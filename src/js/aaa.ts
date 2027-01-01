@@ -4,7 +4,7 @@
    - 省電檔（low）或 WebGL2 降級後端：預設維持 1:1 原版零回歸
    - 網址參數 ?aaa=1 / ?legacy=1 可強制覆蓋；?compare=1 或 \ 鍵即時分割對比 */
 import * as THREE from './three';
-import { GFX, Q, QUALITY, V3 } from './core';
+import { GFX, Q, QUALITY, TOUCH, V3 } from './core';
 
 export type AAATier = 'off' | 'mobile' | 'desktop' | 'ultra';
 
@@ -99,7 +99,7 @@ const TIER_PRESETS: Record<AAATier, AAAConfig> = {
     emberMax: 16384,
     lavaRes: 256,
     pbrAssets: 'metal',
-    gpuCull: false,
+    gpuCull: true,
     taauScale: 0.75,
     lut3d: true,
     lensDirt: true,
@@ -316,7 +316,9 @@ export const aaa = {
     let tier: AAATier = 'off';
     if (!forceLegacy && (forceAAA || this.isWebGPU)) {
       if (GFX === QUALITY.ultra) tier = 'ultra';
-      else if (GFX === QUALITY.high || forceAAA) tier = 'desktop';
+      else if (forceAAA || (GFX === QUALITY.high && !TOUCH)) tier = 'desktop';
+      else if (GFX === QUALITY.high)
+        tier = 'mobile'; // 手機選精緻：地表、解析度、抗鋸齒照精緻，只是不加電腦才跑得動的那幾層（原版也沒有）
       else if (GFX === QUALITY.mid) tier = 'mobile';
       else tier = 'off';
     }

@@ -5,6 +5,7 @@
 import * as THREE from './three';
 import { $, GFX, clamp } from './core';
 import { post, renderer, scene, shakeCam } from './render';
+import { aaa, aaaCfg } from './aaa';
 import { air, atmo, clouds, globe, skins } from './planet';
 import { ship } from './ship';
 import { resize, scale } from './loop';
@@ -63,6 +64,17 @@ const plain = () => {
   globe.material = skins.all[0];
   return () => (globe.material = m);
 };
+/* 新管線（手機、電腦都有）比原版多出來的幾層，一層一層關掉，就知道各花多少。沒有新管線的裝置關了也沒差，數字會一樣 */
+const layer = (k: 'taa' | 'volumetric' | 'anamorphic') => () => {
+  const was = aaaCfg[k];
+  aaaCfg[k] = false;
+  return () => (aaaCfg[k] = was);
+};
+const classic = () => {
+  const on = aaa.on;
+  aaa.set(false);
+  return () => on && aaa.set(true);
+};
 type Case = [string, () => () => unknown];
 const CASES: Case[] = [
   ['全部', () => () => 0],
@@ -73,6 +85,10 @@ const CASES: Case[] = [
   ['不畫機體', hide(ship.g)],
   ['不抗鋸齒', msaa(0)],
   ['通用地表', plain],
+  ['不做時間抗鋸齒', layer('taa')],
+  ['不畫星際薄霧', layer('volumetric')],
+  ['不畫鏡頭橫光', layer('anamorphic')],
+  ['原版畫面', classic],
   ['連同影子與大氣表', () => ((full = true), () => (full = false))],
 ];
 /** 特效滿天飛的那一刻只量和特效有關的 */

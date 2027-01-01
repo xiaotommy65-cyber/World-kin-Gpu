@@ -163,25 +163,33 @@ export const gpu = {
     $('#boot').classList.remove('off');
     $('#boot').classList.add('halt');
   },
+  // 顯示卡中斷後，這個繪圖引擎沒辦法原地重建（舊的著色器與貼圖全部失效，畫面會壞掉），
+  // 所以存檔後重新載入，從剛才的地方繼續。剛重載完又中斷就不再自動重來，改成請玩家點一下
   handleLost() {
+    if (this.lost) return;
     this.lost = true;
     input.down = false;
     sfx.hide(true);
     store.save();
     this.say('畫面停住，正在重新載入…');
-    this.t = setTimeout(() => {
-      this.say('畫面沒有回來。點一下重新載入，會從剛才的地方繼續。');
-      $('#boot').onclick = () => location.reload();
-    }, 8000);
+    this.t = setTimeout(() => this.ask(), 8000);
+    if ((renderer as any).backend?.isWebGPUBackend) setTimeout(() => this.reload(), 600); // 網頁版 WebGL 要等瀏覽器說顯示卡回來了才重載
   },
-  handleRestored() {
+  ask() {
+    this.say('畫面沒有回來。點一下重新載入，會從剛才的地方繼續。');
+    $('#boot').onclick = () => location.reload();
+  },
+  reload() {
     clearTimeout(this.t);
-    $('#boot').onclick = null;
-    univ.regen();
-    this.warm();
-    this.lost = false;
-    if (!document.hidden) sfx.hide(false);
-    if (!this.boot) $('#boot').classList.add('off');
+    try {
+      const k = 'worldkiln.lost',
+        was = +(sessionStorage.getItem(k) || 0);
+      sessionStorage.setItem(k, String(Date.now()));
+      if (Date.now() - was < 30000) return this.ask();
+    } catch {
+      // 瀏覽器不讓存：照樣重新載入
+    }
+    location.reload();
   },
   init() {
     addEventListener('beforeunload', () => (this.gone = performance.now()));
@@ -192,7 +200,7 @@ export const gpu = {
       e.preventDefault();
       this.handleLost();
     });
-    canvas.addEventListener('webglcontextrestored', () => this.handleRestored());
+    canvas.addEventListener('webglcontextrestored', () => this.reload());
   },
 };
 gpu.init();

@@ -65,12 +65,14 @@
 - **低空**：鏡頭離地只有 0.11 半徑、離機體約 0.1。發光的東西、從艦上射出的模型、鏡頭平移都要跟著 `ship.rs` 或距離縮小，否則整片發白或糊滿畫面。
 - 整幀繪圖指令要少於 52 道。會同時出現好幾個的小零件用 `Crowd`（`crowd.ts`）合併。
 - 傷痕像素改了要擴大髒矩形再 `flush()`，直接改陣列畫面不會變。寫坑洞用 `scars.stamp`（當場）或 `scars.blast`（背景算、分幾幀疊，大坑一律用它）；離開星球或存檔前先 `scars.drain()`，快照由 `univ.settle()` 收尾。
-- 顯示卡資源隨時會被收走：新增用 GPU 烤出來、之後不再重畫的貼圖，要在 `univ.regen()` 補重畫。用 `Pool` 建的新著色器要加進 `gpu.warm()`，否則第一次出現會卡。
+- 顯示卡隨時會被收走，這個引擎不能原地重建：`gpu.ts` 存檔後整頁重新載入，所以狀態要存得住。用 `Pool` 建的新著色器要加進 `gpu.warm()`，否則第一次出現會卡。
 - 拍照中（`drone.on`）畫圖前會把 `camera`、`rig.pos`、`univ.focus` 暫時換成無人機的，畫完還原。照鏡頭位置算、又會留到畫圖時才用的東西，要在 `drone.frame()` 補算一次，否則從無人機看會錯位。
 - 畫圖用的鏡頭是 `eye.cam`（武器鏡頭會換掉它），操作與規則用 `camera`。算螢幕位置、面向鏡頭的光帶用前者。
 - 地表烘焙（`src/tsl/cosmos/bake.ts`）每型每層各編一支（`bakeMat`），不要併回一支：Windows 的驅動會編兩三分鐘。
 - **WebGPU Mipmap 陷阱**：多條帶或立方體烘焙（`render.ts`、`universe.ts`）**不可**在 `s===0` 時把 `T.generateMipmaps` 設為 `false`，否則 WebGPU 會永久建立 `mipLevelCount=1` 的不可變貼圖；必須常駐 `true` 並改用 Three.js r188 原生 `T.mipmapsAutoUpdate = (最後一條)`。
 - **WebGPU Sampler 上限（≤ 16）**：片元著色器多生態貼圖一律打包成 `DataArrayTexture`（如 `tBioDiff`、`tBioNorm`），`planet.ts` 目前總計 15 張（含 `tLava` ≤ 16）。動態分支內取樣一律加顯式 `.level(lod)` 確保 WGSL uniform control flow 合法。
+- **TSL 用到才展開**：先用 `v` 算好的 `const`，若 `v` 之後被 `.assign()`、`.mulAssign()` 改寫，拿到的是改寫後的值。這種 `const` 一律加 `.toVar()`。整組都是數字的 `mat3`、`mat4` 走 `glMat3`，直接寫會被轉置。
+- **讀回顯示卡只能非同步**：人口分布看 `scars.owed`，歸零才算得準、才能蓋城；測試先 `await WORLDKILN.scars.wait()`。
 - **WebGPU 裝置分級與延遲載入**：AAA 後製（`post-aaa.ts` + `cinematic-luts.ts`）、Compute 管線（`gpu-fx.ts`）、CC0 PBR 貼圖（`pbr-pack.ts`）皆走 `late.ts` 動態載入；WebGL2 與省電檔（`off`）零下載。計時一律用 Three.js r188 `THREE.GPUTimer`（勿用已移除的 `trackTimestamp` / `resolveTimestampsAsync`）。3D `StorageTexture` 寫入需先包 `storageTexture3D(tex).toWriteOnly()`。`BRDF_EON` 務必鉗制上限（`min(eonRaw, al * 1.28)`）並乘 `smoothstep(0.02, 0.22, nd)`，避免掠射角輪廓 `s / max(NL, NV)` 奇異值爆亮。
 - 著色器裡 `pow` 的底數先夾在 0 以上：一個 NaN 像素會被光暈擴散成整片黑。`tri()` 換軸時兩個座標要一起換。切門檻的雜訊用 `fbr()`，用 `fbm()` 會出現方方的邊，但地形不要改用它。
 - 要內部尺寸讀 `viewU.uRes`，不要讀畫布。計時用傳進來的 `rd`，`frame()` 可能跳過某次更新。

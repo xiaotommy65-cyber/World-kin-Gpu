@@ -314,6 +314,8 @@ window.WORLDKILN = {
     Scene: THREE.Scene,
     Camera: THREE.Camera,
     Mesh: THREE.Mesh,
+    DataTexture: THREE.DataTexture,
+    LinearFilter: THREE.LinearFilter,
   },
   PLANETS,
   GFX,

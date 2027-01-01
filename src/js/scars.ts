@@ -24,7 +24,6 @@ export class ScarField extends Sim.CraterField {
   n = 0;
   out = new Map<number, Sim.Shape>();
   rush = false; // 馬上要用：不等顯示卡慢慢送回來
-  torn = false; // 讀人口分布時顯示卡已經中斷，結果不能用
   constructor() {
     super();
     this.last = new V3(0, 0, 1);
@@ -74,9 +73,7 @@ export class ScarField extends Sim.CraterField {
         r.b = data;
         r.ok = true;
       },
-      () => {
-        this.torn = true;
-      },
+      () => {}, // 顯示卡中斷：整頁會重新載入，不必補讀
     );
     this.pending.push(r.p);
     return r;
@@ -92,7 +89,6 @@ export class ScarField extends Sim.CraterField {
     this.tell(r.s, r.n);
     if (--this.owed) return;
     if (this.popAcc > 0) this.popK = this.popGoal / this.popAcc;
-    else if (this.popGoal) this.torn = true; // 有人住卻讀到一片空白：顯示卡中斷時不會報錯，只給 0
   }
   // 把第 s 條雜訊圖交給背景執行緒。field 填的是從下往上數的第 s 條
   tell(s: number, n: number) {

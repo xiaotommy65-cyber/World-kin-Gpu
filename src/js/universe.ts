@@ -8,7 +8,7 @@ import { CALM, GFX, PI, Q, QUALITY, TAU, TUNE, V3, clamp, lerp, prng, sstep, typ
 import { game } from './state';
 import { drift } from './drift';
 import { SUN, bake, blit, camera, mapOpt, mapRT, orbit, post, renderer, scene, setStage } from './render';
-import { U, air, body, detail, ring, ringMat, ringU, scars, surf, land, vec4s, world } from './planet';
+import { U, body, detail, ring, ringMat, ringU, scars, surf, land, vec4s, world } from './planet';
 import { quadGeo, starU, sunF, sunLight, sunT, viewU } from './space';
 import { fx, parts, phys, rocks } from './fx';
 import { wear } from './wear';
@@ -803,7 +803,6 @@ interface UnivShape {
   hp: any;
   wait(p: any, ks: any, now: any): boolean;
   step(now?: any): void;
-  regen(): void;
   finish(p: any): void;
   tidy: { p: any; im: Sim.Shot; s: number } | null;
   settle(all?: boolean): void;
@@ -939,7 +938,6 @@ export const univ: UnivShape = {
   *census(p) {
     let left = 190; // 十六條一共最多等幾幀，再久就會拖到抵達
     const er = washed === p && riverside(p) ? wear.of(p) : null; // 和地表的燈火照同一份河
-    scars.torn = false;
     for (let s = 0; s < 16; s++) {
       const r = scars.ask(p, s, 16, er);
       for (let i = 0; i < 40 && left > 0 && !r.ok && !scars.rush; i++, left--) yield; // 通常一兩幀就好；真的沒回音才當場讀，那會停下來等顯示卡做完手上所有的事
@@ -996,28 +994,6 @@ export const univ: UnivShape = {
       } else wear.ask(this.want !== baked ? this.want : this.target);
     }
     if (this.job && this.job.next().done) this.job = null;
-  },
-  // 顯示卡中斷後，畫在顯示卡裡的貼圖全沒了：眼前的星球立刻重烤，沒載完的重新載入，遠方行星與天空排隊補上。傷痕在記憶體裡，不受影響
-  regen() {
-    this.job = null;
-    detail.bake();
-    air.k = '';
-    this.low = [...this.planets];
-    far.big.p = null;
-    const B: any = baked;
-    if (B?.host) for (const _ of far.close(B.host));
-    if (baked)
-      for (let k = 0; k < 3; k++) bake(land.on[k], baked, k, 0, 1, 0, washed ? wear.of(baked) : null, riverside(baked));
-    // 讀人口分布時顯示卡剛好不在，讀到的是空的，要重讀
-    if (baked && (scars.torn || scars.owed)) {
-      scars.rush = true;
-      for (const _ of this.census(baked));
-      city.p = null;
-    }
-    heaven.bake();
-    skyJob.row = -1;
-    skyJob.at.set(1e9, 0, 0);
-    skyJob.update(this.gal, 0, true);
   },
   finish(p) {
     this.want = p;

@@ -1,8 +1,8 @@
 /* ───────────── 顯示卡中斷與復原（WebGPU / WebGL2 雙後端） ───────────── */
 import * as THREE from './three';
 import { $, PLANETS, typeOf } from './core';
-import { bakeMat, camera, canvas, post, quad, renderer, scene } from './render';
-import { air, detail, skins } from './planet';
+import { bakeMat, camera, canvas, cook, post, quad, renderer, scene } from './render';
+import { air, detail, land, skins } from './planet';
 import { store } from './store';
 import { EXO, heaven, rig, skyBake, univ } from './universe';
 import { ship } from './ship';
@@ -24,8 +24,10 @@ export const gpu = {
   boot: true,
   t: 0,
   // WebGPURenderer 原生提供非同步 compileAsync
+  // 能不能在背景編譯著色器。不能的裝置用到才編
   get side() {
-    return true;
+    const b = (renderer as any).backend;
+    return !!(b?.isWebGPUBackend || b?.parallel);
   },
   get backendName() {
     const b: any = (renderer as any).backend;
@@ -67,16 +69,33 @@ export const gpu = {
   ready(m: any) {
     return this.compiled.has(m);
   },
+  cooking: new Map<object, Promise<void>>(),
+  done: new WeakSet<object>(),
+  cook(m: any) {
+    let p = this.cooking.get(m);
+    if (!p) {
+      p = cook(m, land.on[0]).then(
+        () => void this.done.add(m),
+        () => void this.done.add(m), // 編不成也放行，畫的時候會再試一次並把錯誤印出來
+      );
+      this.cooking.set(m, p);
+    }
+    return p;
+  },
+  // 這型星球的這幾層編好了嗎？還沒送出就送出
   baked(p: any, ks: any) {
-    return ks.every((k: any) => {
-      const m = bakeMat(typeOf(p).surface, k);
-      return this.compiled.has(m) || true;
-    });
+    return ks
+      .map((k: any) => {
+        const m = bakeMat(typeOf(p).surface, k);
+        this.cook(m);
+        return this.done.has(m);
+      })
+      .every(Boolean);
   },
   async first(p: any) {
     const q = (m: any) => new THREE.Mesh(quad.geometry, m);
     const L: any[] = [detail.m, air.m, air.v, skyBake, heaven.m].map(q);
-    for (const k of [0, 1, 2, 3]) L.push(q(bakeMat(typeOf(p).surface, k)));
+    const B = [0, 1, 2, 3].map(k => this.cook(bakeMat(typeOf(p).surface, k)));
     const group = new THREE.Group();
     for (const o of L) {
       if (o?.material) this.compiled.add(o.material);
@@ -86,8 +105,9 @@ export const gpu = {
     try {
       const rt = renderer.getRenderTarget();
       renderer.setRenderTarget(post.rt);
-      await renderer.compileAsync(group, camera);
+      const all = renderer.compileAsync(group, camera);
       renderer.setRenderTarget(rt);
+      await Promise.all([all, ...B]);
     } catch (e) {
       console.warn('compileAsync warning:', e);
     }
@@ -125,17 +145,9 @@ export const gpu = {
     const T = [...new Set([...univ.planets, ...PLANETS].map(p => (p.surface ?? typeOf(p).surface) as number))];
     for (const t of T) {
       if (this.lost || this.leaving) return;
-      const g = new THREE.Group();
       for (const k of [0, 1, 2, 3]) {
-        const m = bakeMat(t, k);
-        if (!this.compiled.has(m)) {
-          g.add(new THREE.Mesh(quad.geometry, m));
-          this.compiled.add(m);
-        }
-      }
-      if (g.children.length) {
         while (this.lost || rig.mode === 'warp') await new Promise(r => setTimeout(r, 60));
-        await renderer.compileAsync(g, camera).catch(() => {});
+        await this.cook(bakeMat(t, k));
       }
     }
     this.full = true;

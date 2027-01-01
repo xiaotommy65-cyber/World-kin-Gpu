@@ -55,7 +55,31 @@ quadScene.add(quad);
 export const blit = (mat: any, rt: any, layer = 0, _whole = false) => {
   quad.material = mat;
   renderer.setRenderTarget(rt, layer);
+  must = true;
   renderer.render(quadScene, quadCam);
+  must = false;
+};
+// 背景還在編的著色器，這個引擎會直接跳過不畫。烤貼圖只畫一次，跳過就永遠缺一塊，所以當場等它編完
+let must = false;
+renderer.init().then(() => {
+  const P = (renderer as any)._pipelines,
+    B = (renderer as any).backend,
+    ready = P.isReady.bind(P);
+  P.isReady = (o: any) => {
+    if (ready(o) || !must || !o.pipeline) return ready(o);
+    if (B.isWebGPUBackend) B.createRenderPipeline(o, null);
+    else if (B.get(o.pipeline).programGPU) B._completeCompile(o, o.pipeline);
+    return ready(o);
+  };
+});
+// 送去背景編，用的就是之後要畫的那張四方形與畫布格式，編好的才接得上
+export const cook = (mat: any, rt: any): Promise<void> => {
+  const was = renderer.getRenderTarget();
+  quad.material = mat;
+  renderer.setRenderTarget(rt);
+  const p = renderer.compileAsync(quadScene, quadCam);
+  renderer.setRenderTarget(was);
+  return p as Promise<any>;
 };
 
 const bakeU = {

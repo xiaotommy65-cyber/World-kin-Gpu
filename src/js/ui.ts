@@ -11,7 +11,7 @@ import { foes } from './foes';
 import { sfx } from './sound';
 import { input } from './input';
 import { bus } from './bus';
-import { late, lateFill, lateSrc, openStudio, openTuner } from './late';
+import { late, lateFill, lateSrc, openDock, openStudio, openTuner } from './late';
 import { kit } from './kit';
 import { suit } from './suit';
 import { crew } from './crew';
@@ -247,6 +247,11 @@ export const ui: UiShape = {
     this.skin();
     document.querySelectorAll<any>('#tabs [data-tab]').forEach(b => (b.onclick = () => this.show(b.dataset.tab)));
     $('#sx').onclick = () => this.close();
+    $('#bDock').onclick = () => {
+      this.close();
+      if (rig.mode === 'warp') return hud.tip('躍遷中不能停進改裝所', true);
+      openDock();
+    };
     $('#bMenu').onclick = () => this.open(this.last);
     suit.init();
     $('#sbody').addEventListener('scroll', () => spot(), { passive: true });

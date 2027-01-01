@@ -98,7 +98,15 @@ function kit(G: Record<string, any>, warm: number[][]) {
   // 燈一排一排亮：uOn 從 0 走到 1，越裡面的越早亮
   const lit = (z: any) => {
     const k = sat(uOn.mul(1.5).sub(z.add(24.0).div(46.0)).mul(6.0));
-    return k.mul(select(k.lessThan(1.0), step(0.35, fract(k.mul(3.7))).mul(0.6).add(0.1), float(1.0)));
+    return k.mul(
+      select(
+        k.lessThan(1.0),
+        step(0.35, fract(k.mul(3.7)))
+          .mul(0.6)
+          .add(0.1),
+        float(1.0),
+      ),
+    );
   };
   /* 後牆的螢幕，也是彈射門外的景色：0 待機 1 太空逆光 2 熔岩星 3 冰星 */
   const view = Fn(([s, p]: any) => {
@@ -118,11 +126,25 @@ function kit(G: Record<string, any>, warm: number[][]) {
         const N = vec3(q.div(R), sqrt(max(float(1.0).sub(r.mul(r).div(R * R)), 0.0))).toVar();
         const l = sat(dot(N, normalize(vec3(0.75, 0.45, 0.35))));
         const k = fbm(N.mul(3.5).add(vn(N.mul(7.0))));
-        o.assign(mix(vec3(0.2, 0.42, 0.62), vec3(0.75, 0.9, 1.0), smoothstep(0.35, 0.7, k)).mul(l).mul(1.1).add(0.01));
+        o.assign(
+          mix(vec3(0.2, 0.42, 0.62), vec3(0.75, 0.9, 1.0), smoothstep(0.35, 0.7, k))
+            .mul(l)
+            .mul(1.1)
+            .add(0.01),
+        );
       });
-      o.addAssign(vec3(0.1, 0.35, 0.7).mul(exp(abs(r.sub(R)).mul(-1.6))).mul(0.35));
+      o.addAssign(
+        vec3(0.1, 0.35, 0.7)
+          .mul(exp(abs(r.sub(R)).mul(-1.6)))
+          .mul(0.35),
+      );
       If(p.y.lessThan(hz), () => {
-        const k = sat(hz.sub(p.y).mul(0.05).add(fbm(vec3(p.x.mul(0.5), p.y.mul(1.2), 3.0)).mul(0.7)));
+        const k = sat(
+          hz
+            .sub(p.y)
+            .mul(0.05)
+            .add(fbm(vec3(p.x.mul(0.5), p.y.mul(1.2), 3.0)).mul(0.7)),
+        );
         o.assign(mix(vec3(0.1, 0.22, 0.34), vec3(0.62, 0.82, 1.0), k).mul(0.55));
       });
     })
@@ -137,18 +159,30 @@ function kit(G: Record<string, any>, warm: number[][]) {
           const a = abs(vn(q.mul(0.9).add(vn(q.mul(2.0)).mul(0.6))).sub(0.5)).toVar();
           o.assign(
             vec3(0.012, 0.008, 0.008)
-              .add(vec3(2.6, 0.55, 0.05).mul(smoothstep(0.075, 0.0, a)).mul(float(0.7).add(sin(uTime.mul(0.7).add(q.y)).mul(0.3))))
+              .add(
+                vec3(2.6, 0.55, 0.05)
+                  .mul(smoothstep(0.075, 0.0, a))
+                  .mul(float(0.7).add(sin(uTime.mul(0.7).add(q.y)).mul(0.3))),
+              )
               .add(vec3(0.35, 0.05, 0.01).mul(smoothstep(0.2, 0.0, a))),
           );
         });
       })
       .ElseIf(s.greaterThan(0.5), () => {
         const R = 33.0,
-          e = length(p.sub(vec2(3.0, -27.0))).sub(R).toVar();
+          e = length(p.sub(vec2(3.0, -27.0)))
+            .sub(R)
+            .toVar();
         const g = floor(p.mul(2.4)),
           h = fract(sin(dot(g, vec2(12.9898, 78.233))).mul(43758.5453)).toVar(),
           b = fract(h.mul(91.7)).toVar();
-        const q = fract(p.mul(2.4)).sub(0.5).sub(vec2(fract(h.mul(37.0)), fract(h.mul(53.0))).sub(0.5).mul(0.7));
+        const q = fract(p.mul(2.4))
+          .sub(0.5)
+          .sub(
+            vec2(fract(h.mul(37.0)), fract(h.mul(53.0)))
+              .sub(0.5)
+              .mul(0.7),
+          );
         const stars = step(0.82, h)
           .mul(smoothstep(b.mul(0.07).add(0.05), 0.0, length(q)))
           .mul(b.mul(b).mul(b).mul(1.6).add(0.15))
@@ -156,11 +190,26 @@ function kit(G: Record<string, any>, warm: number[][]) {
         const d = p.sub(vec2(-3.4, 5.6)),
           sun = exp(dot(d, d).mul(-0.05)).toVar();
         o.assign(vec3(0.8, 0.9, 1.0).mul(stars));
-        o.addAssign(vec3(0.05, 0.28, 1.0).mul(exp(max(e, 0.0).mul(-1.1))).mul(step(0.0, e)).mul(sun.mul(3.0).add(0.35)).mul(1.4));
-        o.addAssign(vec3(0.02, 0.07, 0.2).mul(exp(min(e, 0.0).mul(0.5))).mul(step(e, 0.0)).mul(sun.mul(2.0).add(0.2)));
+        o.addAssign(
+          vec3(0.05, 0.28, 1.0)
+            .mul(exp(max(e, 0.0).mul(-1.1)))
+            .mul(step(0.0, e))
+            .mul(sun.mul(3.0).add(0.35))
+            .mul(1.4),
+        );
+        o.addAssign(
+          vec3(0.02, 0.07, 0.2)
+            .mul(exp(min(e, 0.0).mul(0.5)))
+            .mul(step(e, 0.0))
+            .mul(sun.mul(2.0).add(0.2)),
+        );
         o.addAssign(
           vec3(1.0, 1.05, 1.15)
-            .mul(smoothstep(1.15, 0.7, length(p.sub(vec2(-3.4, 5.9)))).mul(9.0).add(sun.mul(0.7)))
+            .mul(
+              smoothstep(1.15, 0.7, length(p.sub(vec2(-3.4, 5.9))))
+                .mul(9.0)
+                .add(sun.mul(0.7)),
+            )
             .mul(smoothstep(-0.3, 0.3, e)),
         );
       });
@@ -207,7 +256,12 @@ function kit(G: Record<string, any>, warm: number[][]) {
     })
       .ElseIf(t.equal(m.x), () => {
         // 兩側：一根一根的直燈管
-        c.addAssign(COOL.mul(6.2).mul(bars(H.z.div(4.6), 0.06, w.div(4.6))).mul(seg(H.y, 2.2, 21, w)).mul(cool));
+        c.addAssign(
+          COOL.mul(6.2)
+            .mul(bars(H.z.div(4.6), 0.06, w.div(4.6)))
+            .mul(seg(H.y, 2.2, 21, w))
+            .mul(cool),
+        );
         c.addAssign(uGndC.mul(0.35).mul(smoothstep(14.0, 0.0, H.y)));
       })
       .ElseIf(R.z.lessThan(0.0), () => {
@@ -304,8 +358,15 @@ function kit(G: Record<string, any>, warm: number[][]) {
       .mul(lit(P.z))
       .mul(uRoom)
       .toVar();
-    c.addAssign(uSkyC.mul(up).add(uGndC.mul(pow(max(float(1.0).sub(up), 0.0), 1.5)).mul(mix(1.0, 0.55, sat(P.y.div(20.0))))));
-    c.addAssign(uWallC.mul(uWall).mul(sat(n.z.mul(-0.6).add(0.25))).mul(0.55));
+    c.addAssign(
+      uSkyC.mul(up).add(uGndC.mul(pow(max(float(1.0).sub(up), 0.0), 1.5)).mul(mix(1.0, 0.55, sat(P.y.div(20.0))))),
+    );
+    c.addAssign(
+      uWallC
+        .mul(uWall)
+        .mul(sat(n.z.mul(-0.6).add(0.25)))
+        .mul(0.55),
+    );
     for (const [x, y, z] of warm) {
       const v = vec3(x, y - 0.25, z).sub(P),
         q = dot(v, v).toVar();
@@ -318,7 +379,25 @@ function kit(G: Record<string, any>, warm: number[][]) {
     }
     return c.add(ringDiff(P, n));
   };
-  return { uTime, uOn, uRoom, uScanY, uScan, uWall, uKeyD, uKeyC, uSkyC, uWallC, vn, lit, view, scene, env, ringSpec, amb };
+  return {
+    uTime,
+    uOn,
+    uRoom,
+    uScanY,
+    uScan,
+    uWall,
+    uKeyD,
+    uKeyC,
+    uSkyC,
+    uWallC,
+    vn,
+    lit,
+    view,
+    scene,
+    env,
+    ringSpec,
+    amb,
+  };
 }
 const ggx = (nh: any, a: any) => {
   const a2 = a.mul(a),
@@ -330,7 +409,11 @@ const ggx = (nh: any, a: any) => {
 export function createDockMat(
   G: Record<string, any>,
   kind: 'mech' | 'room' | 'chip',
-  { mir = false, warm = [], floor: below = null }: { mir?: boolean; warm?: number[][]; floor?: THREE.Texture | null } = {},
+  {
+    mir = false,
+    warm = [],
+    floor: below = null,
+  }: { mir?: boolean; warm?: number[][]; floor?: THREE.Texture | null } = {},
 ) {
   const mech = kind === 'mech',
     room = kind === 'room',
@@ -387,8 +470,12 @@ export function createDockMat(
     if (chip) return float(1.0);
     const res = float(1.0).toVar();
     If(max(max(abs(vS.x), abs(vS.y)), abs(vS.z)).lessThan(0.98), () => {
-      const z = float(0.5).sub(vS.z.mul(0.5)).add(mix(0.0035, 0.0009, nl)),
-        p = vec2(vS.x.mul(0.5).add(0.5), float(0.5).sub(vS.y.mul(0.5))).mul(SHN).sub(0.5),
+      const z = float(0.5)
+          .sub(vS.z.mul(0.5))
+          .add(mix(0.0035, 0.0009, nl)),
+        p = vec2(vS.x.mul(0.5).add(0.5), float(0.5).sub(vS.y.mul(0.5)))
+          .mul(SHN)
+          .sub(0.5),
         i = floor(p),
         f = p.sub(i).toVar(),
         s = float(0.0).toVar();
@@ -440,8 +527,13 @@ export function createDockMat(
       // 漆片：上面主漆，斜切一刀是副漆，中間夾一條點綴色；四周是磨亮的金屬邊，上緣一個掛孔
       const q = vO.xy,
         dd = abs(q).sub(vec2(0.01, 0.0155)),
-        sd = length(max(dd, vec2(0.0))).add(min(max(dd.x, dd.y), 0.0)).sub(0.0035).toVar(),
-        hole = length(q.sub(vec2(0.0, 0.0155))).sub(0.0016).toVar(),
+        sd = length(max(dd, vec2(0.0)))
+          .add(min(max(dd.x, dd.y), 0.0))
+          .sub(0.0035)
+          .toVar(),
+        hole = length(q.sub(vec2(0.0, 0.0155)))
+          .sub(0.0016)
+          .toVar(),
         cut = q.y.add(q.x.mul(0.55)).add(0.0062).toVar();
       cov.assign(sat(float(0.5).sub(max(sd, hole.negate()).div(px))));
       e.assign(min(sd.negate(), hole));
@@ -451,7 +543,13 @@ export function createDockMat(
       e.assign(min(min(vE.x, vE.y), min(vE.z, vE.w)));
       n.assign(
         normalize(
-          mix(n0, normalize(vG), smoothstep(max(px.mul(1.25), 0.0011), 0.0, e).mul(0.92).mul(min(float(0.0024).div(px), 1.0))),
+          mix(
+            n0,
+            normalize(vG),
+            smoothstep(max(px.mul(1.25), 0.0011), 0.0, e)
+              .mul(0.92)
+              .mul(min(float(0.0024).div(px), 1.0)),
+          ),
         ),
       );
       slot.assign(select(id.equal(1.0), int(1), select(id.equal(6.0), int(2), select(id.equal(10.0), int(3), int(0)))));
@@ -490,7 +588,14 @@ export function createDockMat(
     };
     if (chip) {
       const at = int(vQ.w.add(0.5)).mul(4).add(slot);
-      coat(vn, { C: uC[0].element(at).toVar(), K: uP[0].element(at).toVar(), o: vO, w: vW, st, lo, e: el, nv: nv0, px }, al, ro, met, cc);
+      coat(
+        vn,
+        { C: uC[0].element(at).toVar(), K: uP[0].element(at).toVar(), o: vO, w: vW, st, lo, e: el, nv: nv0, px },
+        al,
+        ro,
+        met,
+        cc,
+      );
       ln.assign(smoothstep(px.mul(1.2), 0.0, abs(el).sub(0.0001)).mul(0.5));
       const rim = smoothstep(0.0009, 0.0004, e).toVar();
       al.assign(mix(al, vec3(0.5), rim));
@@ -526,7 +631,12 @@ export function createDockMat(
           wet.assign(uWet.mul(k).mul(exp(max(d, 0.0).mul(-0.16))));
           ro.assign(mix(ro, 0.24, wet.mul(0.7)));
           cc.assign(mix(cc, 1.0, wet));
-          em.assign(RINGC.mul(3.4).mul(L.uScan).mul(smoothstep(0.16, 0.0, abs(d))).mul(fi.mul(0.65).add(0.35)));
+          em.assign(
+            RINGC.mul(3.4)
+              .mul(L.uScan)
+              .mul(smoothstep(0.16, 0.0, abs(d)))
+              .mul(fi.mul(0.65).add(0.35)),
+          );
           const dt = smoothstep(0.42, 0.8, st.add(lo).mul(0.55)).mul(float(1.25).sub(vA.mul(0.75)));
           al.mulAssign(tn.mul(0.37).add(1.0).mul(gr.mul(0.11).add(0.93)));
           al.mulAssign(mix(vec3(1.0), vec3(0.66, 0.64, 0.61), dt.mul(0.42).mul(float(1.0).sub(wet))));
@@ -561,7 +671,10 @@ export function createDockMat(
         .ElseIf(id.equal(15.0), () => set(vec3(0.03, 0.033, 0.037), 0.3))
         .ElseIf(id.equal(16.0), () => set(vec3(0.055, 0.065, 0.08), 0.7))
         .ElseIf(id.equal(17.0), () => {
-          set(vec3(0.06, 0.067, 0.075).mul(gr.mul(0.4).add(0.8)).mul(tn.mul(0.6).add(1.0)), lo.sub(0.5).mul(0.2).add(0.46));
+          set(
+            vec3(0.06, 0.067, 0.075).mul(gr.mul(0.4).add(0.8)).mul(tn.mul(0.6).add(1.0)),
+            lo.sub(0.5).mul(0.2).add(0.46),
+          );
           cc.assign(0.25);
           ln.assign(
             float(1.0)
@@ -572,7 +685,9 @@ export function createDockMat(
         })
         .ElseIf(id.equal(19.0), () =>
           set(
-            mix(vec3(0.55, 0.1, 0.012), vec3(0.02), step(0.5, fract(vO.x.add(vO.y).add(vO.z).mul(46.0)))).mul(gr.mul(0.4).add(0.75)),
+            mix(vec3(0.55, 0.1, 0.012), vec3(0.02), step(0.5, fract(vO.x.add(vO.y).add(vO.z).mul(46.0)))).mul(
+              gr.mul(0.4).add(0.75),
+            ),
             0.5,
           ),
         )
@@ -580,7 +695,10 @@ export function createDockMat(
     }
     if (!chip) {
       // 接縫與拉絲的凹凸
-      const sg = clamp(e.sub(0.0044).div(0.00016), -1.0, 1.0).mul(ln).mul(0.5).mul(smoothstep(0.0004, 0.00014, px)),
+      const sg = clamp(e.sub(0.0044).div(0.00016), -1.0, 1.0)
+          .mul(ln)
+          .mul(0.5)
+          .mul(smoothstep(0.0004, 0.00014, px)),
         H = select(metal, gr.sub(0.5).mul(0.00006).add(st.sub(0.5).mul(0.00008)), float(0.0)).toVar(),
         hx = dFdx(H).toVar(),
         hy = dFdy(H).toVar(),
@@ -594,7 +712,10 @@ export function createDockMat(
             .mul(abs(det))
             .sub(
               sign(det).mul(
-                ca.mul(hx.mul(hf).add(dEx.mul(sg))).add(cb.mul(hy.mul(hf).add(dEy.mul(sg)))).mul(length(dxW).div(dOx)),
+                ca
+                  .mul(hx.mul(hf).add(dEx.mul(sg)))
+                  .add(cb.mul(hy.mul(hf).add(dEy.mul(sg))))
+                  .mul(length(dxW).div(dOx)),
               ),
             )
             .add(n.mul(1e-12)),
@@ -618,7 +739,13 @@ export function createDockMat(
       f0 = mix(vec3(0.04), al, met).toVar(),
       nh = max(dot(n, normalize(uKeyD.add(V))), 0.0).toVar(),
       f5 = pow(float(1.0).sub(max(nv, 0.1)), 5.0).toVar();
-    const F = f0.add(max(vec3(float(1.0).sub(rr)), f0).sub(f0).mul(f5)).toVar();
+    const F = f0
+      .add(
+        max(vec3(float(1.0).sub(rr)), f0)
+          .sub(f0)
+          .mul(f5),
+      )
+      .toVar();
     const fog = float(1.0).sub(exp(length(toEye).mul(-0.0042))),
       haze = vec3(0.012, 0.018, 0.027).mul(uRoom).mul(uOn).add(L.uWallC.mul(0.02).mul(uWall));
     const lit0 = shadow(nl).toVar(),
@@ -636,9 +763,22 @@ export function createDockMat(
           .mul(uRoom),
       );
     }
-    const c = al.mul(float(1.0).sub(met)).mul(D.mul(cl).add(uKeyC.mul(nl).mul(sh1))).toVar();
+    const c = al
+      .mul(float(1.0).sub(met))
+      .mul(D.mul(cl).add(uKeyC.mul(nl).mul(sh1)))
+      .toVar();
     const vis = float(0.25).div(mix(nl.mul(nv), nl.add(nv).mul(0.25), a).add(0.02));
-    c.addAssign(uKeyC.mul(min(F.mul(ggx(nh, max(a, 0.03))).mul(vis).mul(nl).mul(sh1), vec3(9.0))));
+    c.addAssign(
+      uKeyC.mul(
+        min(
+          F.mul(ggx(nh, max(a, 0.03)))
+            .mul(vis)
+            .mul(nl)
+            .mul(sh1),
+          vec3(9.0),
+        ),
+      ),
+    );
     c.addAssign(
       env(vW, R, rr)
         .add(RINGC.mul(ringSpec(vW, R, rr)))
@@ -647,7 +787,12 @@ export function createDockMat(
         .mul(mix(0.25, 1.0, cl)),
     );
     If(cc.greaterThan(0.01), () => {
-      const fc = f5.mul(0.9).add(0.045).mul(cc).mul(float(1.0).sub(f5.mul(0.35))).toVar(),
+      const fc = f5
+          .mul(0.9)
+          .add(0.045)
+          .mul(cc)
+          .mul(float(1.0).sub(f5.mul(0.35)))
+          .toVar(),
         rc = mix(0.11, 0.05, wet).toVar();
       const K = env(vW, R, rc).add(RINGC.mul(ringSpec(vW, R, rc)));
       c.assign(
@@ -661,7 +806,16 @@ export function createDockMat(
       const eC = mix(uE0, uE1, smoothstep(-0.05, 0.05, vW.y.sub(L.uScanY))).toVar(),
         core = smoothstep(0.0, max(px, 0.0022), e).toVar();
       If(id.equal(2.0), () => {
-        c.assign(eC.mul(mix(0.35, 1.0, core)).mul(sin(L.uTime.mul(2.0).add(vO.z.mul(60.0))).mul(0.14).add(0.5)).mul(uEm));
+        c.assign(
+          eC
+            .mul(mix(0.35, 1.0, core))
+            .mul(
+              sin(L.uTime.mul(2.0).add(vO.z.mul(60.0)))
+                .mul(0.14)
+                .add(0.5),
+            )
+            .mul(uEm),
+        );
       });
       If(id.equal(7.0), () => {
         c.assign(eC.mul(mix(0.35, 1.2, core)).mul(uEye));
@@ -692,7 +846,10 @@ export function createDockMat(
         aa = max(fO.mul(20.0), 0.006);
       If(id.equal(14.0), () => {
         const s = smoothstep(0.5, float(0.5).sub(aa), max(g.x, g.y));
-        const q = L.scene(vW.xy).mul(uWall).mul(mix(0.72, 1.0, s)).add(env(vW, reflect(V.negate(), n0), float(0.32)).mul(0.05));
+        const q = L.scene(vW.xy)
+          .mul(uWall)
+          .mul(mix(0.72, 1.0, s))
+          .add(env(vW, reflect(V.negate(), n0), float(0.32)).mul(0.05));
         c.assign(mix(q, vec3(0.01, 0.014, 0.02).mul(uOn).mul(uRoom), fog.mul(0.5)));
       });
       if (!mir) {
@@ -710,7 +867,15 @@ export function createDockMat(
           const wn = vn(vec3(p.mul(0.35), 2.0)).toVar(),
             sc = vn(vec3(p.mul(vec2(6.0, 0.7)), 1.0)),
             pt = max(max(lane, arc), ticks.mul(0.7))
-              .mul(smoothstep(0.22, 0.5, vn(vec3(p.mul(2.2), 5.0)).mul(0.6).add(wn.mul(0.6))))
+              .mul(
+                smoothstep(
+                  0.22,
+                  0.5,
+                  vn(vec3(p.mul(2.2), 5.0))
+                    .mul(0.6)
+                    .add(wn.mul(0.6)),
+                ),
+              )
               .toVar();
           const J = abs(fract(p.div(6.0).add(0.5)).sub(0.5)).mul(6.0),
             jt = smoothstep(0.05, 0.0, min(J.x, J.y).sub(0.015));
@@ -718,22 +883,38 @@ export function createDockMat(
             float(1.0).sub(jt.mul(0.7)),
           );
           const lod = wn.mul(0.3).add(sc.mul(0.12)).add(0.16).mul(6.0).add(1.0).toVar(),
-            jg = vec2(vn(vec3(p.mul(9.0), 1.0)), vn(vec3(p.mul(9.0), 9.0))).sub(0.5).mul(0.006).toVar();
+            jg = vec2(vn(vec3(p.mul(9.0), 1.0)), vn(vec3(p.mul(9.0), 9.0)))
+              .sub(0.5)
+              .mul(0.006)
+              .toVar();
           const m = below2
             ? below2
                 .sample(screenUV.add(jg))
                 .level(lod)
                 .rgb.mul(0.6)
-                .add(below2.sample(screenUV.sub(jg.mul(1.7))).level(lod.add(1.2)).rgb.mul(0.4))
+                .add(
+                  below2
+                    .sample(screenUV.sub(jg.mul(1.7)))
+                    .level(lod.add(1.2))
+                    .rgb.mul(0.4),
+                )
             : vec3(0.0);
-          const fr = pow(float(1.0).sub(sat(V.y)), 4.0).mul(0.75).add(0.05),
-            occ = float(1.0).sub(exp(max(r.sub(5.7), 0.0).mul(-0.9)).mul(0.72).mul(step(5.6, r)));
-          const o = A.mul(D.mul(occ).add(uKeyC.mul(max(uKeyD.y, 0.0)).mul(lit0).mul(0.9))).add(m.mul(fr).mul(float(1.0).sub(pt.mul(0.4))));
+          const fr = pow(float(1.0).sub(sat(V.y)), 4.0)
+              .mul(0.75)
+              .add(0.05),
+            occ = float(1.0).sub(
+              exp(max(r.sub(5.7), 0.0).mul(-0.9))
+                .mul(0.72)
+                .mul(step(5.6, r)),
+            );
+          const o = A.mul(D.mul(occ).add(uKeyC.mul(max(uKeyD.y, 0.0)).mul(lit0).mul(0.9))).add(
+            m.mul(fr).mul(float(1.0).sub(pt.mul(0.4))),
+          );
           c.assign(mix(o, vec3(0.014, 0.02, 0.029).mul(uRoom).mul(uOn).add(L.uWallC.mul(0.02).mul(uWall)), fog));
         });
       }
     }
-    return vec4(c, cov);
+    return vec4(chip ? min(c, vec3(1.0)) : c, cov); // 漆片貼在字旁邊，不要帶光暈
   });
   return makeNodeMat({
     vertexNode: vert(),
@@ -762,6 +943,7 @@ export function createPuffMat() {
       a = d.mul(d).mul(vC.a);
     return vec4(vC.rgb.mul(a), a.mul(0.55));
   });
+  // 顏色在上面就乘過透明度了，不要開 premultipliedAlpha：引擎會再乘一次
   return makeNodeMat({
     vertexNode: vert(),
     fragmentNode: frag(),
@@ -771,7 +953,6 @@ export function createPuffMat() {
     blending: THREE.CustomBlending,
     blendSrc: THREE.OneFactor,
     blendDst: THREE.OneMinusSrcAlphaFactor,
-    premultipliedAlpha: true,
   });
 }
 
@@ -780,11 +961,15 @@ export function createDeckShade(G: { uTall: any; uDeck: any }) {
   const uTall = refU(G.uTall, 'float'),
     uDeck = refU(G.uDeck, 'float');
   const frag = Fn(() => {
-    const p = passUV(),
+    const p = screenUV,
       a = select(uTall.greaterThan(0.5), smoothstep(0.56, 0.88, p.y).mul(0.66), smoothstep(0.5, 0.62, p.x).mul(0.975));
     return vec4(0.0, 0.0, 0.0, min(uDeck.mul(a), 0.985));
   });
-  return makePassMat(frag(), G, { transparent: true, blending: THREE.NormalBlending });
+  return makePassMat(frag(), G, {
+    vertexNode: vec4(positionLocal.xy, 0.0, 1.0),
+    transparent: true,
+    blending: THREE.NormalBlending,
+  });
 }
 
 /** 最後一道：光暈、邊角壓暗、色調 */
@@ -798,8 +983,13 @@ export function createDockFinal(G: { t: any; b: any; uFlash: any; uDim: any; uAs
   const frag = Fn(() => {
     const p = passUV(),
       q = p.sub(0.5).mul(vec2(min(uAsp, 1.0), min(float(1.0).div(uAsp), 1.0)));
-    const c = t.sample(p).level(0.0).rgb.add(b.sample(p).level(0.0).rgb.mul(0.3));
-    const o = agxToneMap(c.mul(float(1.0).sub(dot(q, q).mul(1.1))).mul(uDim).add(uFlash));
+    const c = t.sample(p).level(0.0).rgb.add(b.sample(p).level(0.0).rgb.mul(0.22));
+    const o = agxToneMap(
+      c
+        .mul(float(1.0).sub(dot(q, q).mul(1.1)))
+        .mul(uDim)
+        .add(uFlash),
+    );
     const g = fract(sin(dot(screenCoordinate.xy.add(fract(uTime).mul(61.0)), vec2(12.9898, 78.233))).mul(43758.5453));
     return vec4(sat(o).add(g.sub(0.5).mul(0.014)), 1.0);
   });

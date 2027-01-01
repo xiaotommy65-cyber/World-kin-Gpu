@@ -46,6 +46,8 @@ export const late = {
   studio: part(() => import('./studio')),
   /** 攝影無人機 */
   drone: part(() => import('./drone')),
+  /** 改裝所 */
+  dock: part(() => import('./dock')),
   /** 毀滅重播 */
   replay: part(() => import('./replay')),
   /** WebGPU AAA 後製著色器（GTAO / GodRays / Volumetric / TAA / Anamorphic / SSR） */
@@ -65,6 +67,12 @@ export const openTuner = () =>
 export const openStudio = (id?: string) =>
   late.studio.load().then(
     m => m.studio.open(id),
+    () => emit('part.miss', {}),
+  );
+/** 進改裝所（選單） */
+export const openDock = () =>
+  late.dock.load().then(
+    m => m.dock.open(),
     () => emit('part.miss', {}),
   );
 /** 放出攝影無人機（K 或拍照鈕） */

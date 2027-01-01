@@ -434,7 +434,7 @@ export const ship = new (class {
     });
     const m0 = this.m;
     const form = m0 > 0 || this.mech ? 1 : 0;
-    if (!frames.wear(form)) {
+    if (!frames.wear(this.mech && m0 === 0 ? 0 : m0)) {
       this.hull.geometry.setDrawRange(...this.span[form]); // 星艦形態時裝甲縮到看不見，乾脆不送去畫
       if (this.jets) this.flame.geometry.setAttribute('position', form ? this.jets.inn : this.jets.ext);
     }
@@ -590,6 +590,7 @@ export const ship = new (class {
       kick: Math.max(this.ch, laser.pow * 0.3),
       cut: blade.cut || (moves.flow() > 0.02 ? 1 : 0),
     });
+    frames.fold(this.m);
     this.g.updateMatrixWorld(true);
     swoosh.update(rd);
     pike.update(rd);

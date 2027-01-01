@@ -147,7 +147,6 @@ const data = {
   flagship: 'fort',
   models: 'models',
   ride: 'flight ship helm view',
-  livery: 'ship helm mecha render',
   tracks: 'music models',
   radio: 'feel',
   shots: 'photo replay camera',

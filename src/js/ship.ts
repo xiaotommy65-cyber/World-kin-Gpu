@@ -19,7 +19,6 @@ import { facet } from './facet';
 import { hullParts } from './hull';
 import { motion } from './motion';
 import { mecha } from './mecha';
-import type { Livery } from '../data/livery';
 import { ride } from './ride';
 import { range } from './range';
 import { cockpit } from './cockpit';
@@ -175,11 +174,6 @@ export const ship = new (class {
       tSh: { value: null as any },
       uShOn: { value: 0 },
       uShM: { value: new THREE.Matrix4() },
-      // 塗裝（data/livery.ts）：0 原色；四種漆的顏色與粗糙度、金屬度與亮光漆與畫法、發光色
-      uLiv: { value: 0 },
-      uCoat: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
-      uCoatB: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
-      uCoatE: { value: new V3() },
     };
     this.hull = new THREE.Mesh(g, createShipMat(this.u));
     // 尾焰：每片記住自己從哪個噴口、往哪個方向噴；aJ 0 主噴口 1 機甲小腿噴口 2 肩與腰的姿態小噴口（只有方向對的那幾個會噴，方向與強度是 uVn）
@@ -264,17 +258,6 @@ export const ship = new (class {
       },
       next = () => (wait ? wait(go, { timeout: 500 }) : setTimeout(go, 30)); // 舊的 Safari 沒有這個功能
     next();
-  }
-  /** 換塗裝；沒給就是原色 */
-  coat(l?: Livery) {
-    const u = this.u;
-    u.uLiv.value = l ? 1 : 0;
-    if (!l) return;
-    l.coats.forEach((c, i) => {
-      u.uCoat.value[i].set(c[0], c[1], c[2], c[3]);
-      u.uCoatB.value[i].set(c[4], c[5], c[6], 0);
-    });
-    u.uCoatE.value.set(...l.em);
   }
   // 自己的影子：從太陽方向把機體畫進一張小貼圖。座標用艦體自己的，低空縮到很小時也不會失準
   shade() {

@@ -151,10 +151,6 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
   const uTip = refU(U.uTip, 'vec4');
   const uTipC = refU(U.uTipC, 'vec3');
   const uFk = refU(U.uFk, 'vec2');
-  const uLiv = U.uLiv ? refU(U.uLiv, 'float') : null;
-  const uCoat = U.uLiv ? refArr(U.uCoat, 'vec4') : null;
-  const uCoatB = U.uLiv ? refArr(U.uCoatB, 'vec4') : null;
-  const uCoatE = U.uLiv ? refU(U.uCoatE, 'vec3') : null;
   const uPl = pike ? refU(U.uPl, 'vec2') : null;
   const tMap = own ? refTex2D(U.tMap) : null;
   const tMetalNrm = refTex2D(aaaU.tMetalNrm);
@@ -283,42 +279,6 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
       met.assign(wr.mul(0.85));
       cc.mulAssign(float(1.0).sub(wr));
     });
-
-    // 塗裝：照材質編號換漆，磨損與接縫沿用上面算好的
-    if (uLiv && uCoat && uCoatB) {
-      If(uLiv.greaterThan(0.5).and(id.lessThan(1.5).or(id.equal(6.0)).or(id.equal(10.0))), () => {
-        const s = int(select(id.equal(1.0), 1.0, select(id.equal(6.0), 2.0, select(id.equal(10.0), 3.0, 0.0))));
-        const C = uCoat.element(s);
-        const Q = uCoatB.element(s);
-        const a = C.rgb.toVar();
-        const r = C.w.add(gr.sub(0.5).mul(0.08)).toVar();
-        const nv0 = abs(dot(n, V));
-        If(Q.z.greaterThan(0.5).and(Q.z.lessThan(1.5)), () => {
-          a.addAssign(vec3(0.05, 0.09, 0.16).mul(smoothstep(0.72, 0.95, vn(vO.mul(2600.0)))).mul(nv0).mul(nv0).mul(1.3).mul(smoothstep(0.0006, 0.0002, px)));
-        });
-        If(Q.z.greaterThan(1.5).and(Q.z.lessThan(2.5)), () => {
-          a.mulAssign(float(0.8).add(st.mul(0.4)));
-          r.addAssign(st.sub(0.5).mul(0.14));
-          const t = smoothstep(0.0075, 0.0, e).mul(float(0.2).add(lo.mul(0.8)));
-          a.assign(mix(a, a.mul(vec3(1.35, 0.92, 0.5)), smoothstep(0.15, 0.5, t)));
-          a.assign(mix(a, a.mul(vec3(0.42, 0.72, 1.45)), smoothstep(0.5, 0.95, t)));
-        });
-        If(Q.z.greaterThan(2.5), () => {
-          const d = vn(vO.mul(vec3(13.0, 9.0, 7.0)).add(3.0)).mul(0.6).add(vn(vO.mul(vec3(38.0, 16.0, 20.0)).add(9.0)).mul(0.4));
-          const th = d.add(0.1).sub(smoothstep(0.0052, 0.0, e).mul(0.42)).add(float(1.0).sub(nv0).mul(0.14));
-          a.assign(mix(vec3(0.16, 0.045, 0.012), vec3(0.012, 0.15, 0.16), smoothstep(0.18, 0.42, th)));
-          a.assign(mix(a, vec3(0.006, 0.035, 0.11), smoothstep(0.45, 0.68, th)));
-          a.assign(mix(a, vec3(0.1, 0.34, 0.42), smoothstep(0.74, 0.9, th.add(vn(vO.mul(420.0)).mul(0.16))).mul(0.8)));
-        });
-        a.mulAssign(float(1.0).add(tn.mul(0.16)).mul(float(0.94).add(gr.mul(0.1))));
-        const w = wr.mul(0.45);
-        al.assign(mix(a, vec3(0.3, 0.305, 0.31), w));
-        ro.assign(mix(r, 0.33, w));
-        met.assign(max(Q.x, w));
-        F0.assign(mix(mix(0.045, 0.62, Q.x), 0.46, w));
-        cc.assign(Q.y.mul(float(1.0).sub(w)));
-      });
-    }
 
     const nearH = float(0.0).toVar();
     if (near) {
@@ -518,11 +478,6 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
         ),
       );
     });
-    if (uLiv && uCoatE) {
-      If(id.equal(2.0).and(uLiv.greaterThan(0.5)), () => {
-        c.assign(uCoatE.mul(mix(0.3, 1.0, core)).mul(float(0.34).add(uCh.mul(1.6)).add(sin(uTime.mul(3.0).add(vO.z.mul(60.0))).mul(0.05))));
-      });
-    }
     If(id.equal(3.0), () => {
       c.assign(c.mul(0.25).add(vec3(0.7, 1.5, 1.7).mul(float(0.025).add(uTh.mul(float(0.6).add(uTh.mul(2.2))))).mul(nv)));
     });

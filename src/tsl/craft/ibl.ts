@@ -1,6 +1,6 @@
 /* ───────────── 動態太空 HDRI / IBL 探針著色器（A1：真實星雲＋4K 行星地表/雲層/夜燈/熔岩＋行星環＋高能恆星日冕＋爆炸火光） ───────────── */
 import * as TSL from 'three/tsl';
-import { makePassMat, passUV, refTex2D, refU } from '../helpers';
+import { makePassMat, passUV, refTex2D, refU, square } from '../helpers';
 import { hot } from '../lib/ramp';
 
 const {
@@ -140,7 +140,7 @@ export function createSpaceIBLBakeMat(U: Record<string, any>) {
 
         const ndl = dot(pL, sunL);
         const day = smoothstep(-0.08, 0.45, ndl);
-        const sunset = exp(pow(ndl.sub(0.05).mul(5.5), 2.0).negate());
+        const sunset = exp(square(ndl.sub(0.05).mul(5.5)).negate());
 
         // 地表 + 雲層混合（控制物理反照率不爆白，讓裝甲映出濃郁海藍、陸地綠與清晰雲紋）
         const cloudMask = clamp(texC.mul(uCloud), 0.0, 0.88);
@@ -167,7 +167,7 @@ export function createSpaceIBLBakeMat(U: Record<string, any>) {
         pCol.addAssign(uAirC.mul(uSunC).mul(rimPow).mul(float(0.05).add(day.mul(1.45))));
 
         // B2 極區磁層極光微弱環境回照（飛越兩極上空時，機甲與星艦裝甲邊緣映出翠青／紫羅蘭極光）
-        const poleBand = exp(pow(abs(pL.y).sub(0.865).mul(14.0), 2.0).negate());
+        const poleBand = exp(square(abs(pL.y).sub(0.865).mul(14.0)).negate());
         const aurCol = mix(vec3(0.12, 0.95, 0.58), vec3(0.55, 0.22, 0.95), smoothstep(0.83, 0.92, abs(pL.y)));
         pCol.addAssign(aurCol.mul(poleBand).mul(night.mul(0.85).add(0.15)).mul(0.45));
 

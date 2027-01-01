@@ -3,7 +3,7 @@ import * as TSL from 'three/tsl';
 import { aaaU } from '../../js/aaa';
 import { GFX } from '../../js/core';
 import { HUBS } from '../../js/glsl';
-import { makePassMat, passUV, refArr, refTexCube, refU } from '../helpers';
+import { makePassMat, passUV, refArr, refTexCube, refU, square } from '../helpers';
 import { fbm, fbr, h31, h33, rdg, vn } from '../lib/noise';
 
 const {
@@ -429,7 +429,7 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
       const cirrus = float(0.0).toVar();
       If(uAAA.greaterThan(0.5), () => {
         const cirrusRaw = rdg(vec3(c.x.mul(8.5), c.y.mul(26.0), c.z.mul(8.5)).add(k.mul(3.8)).add(uSeed.mul(2.7)), int(4));
-        cirrus.assign(pow(smoothstep(0.56, 0.92, cirrusRaw), 2.0).mul(smoothstep(0.28, 0.68, x)).mul(0.34));
+        cirrus.assign(square(smoothstep(0.56, 0.92, cirrusRaw)).mul(smoothstep(0.28, 0.68, x)).mul(0.34));
       });
       const d = deck(x, c, p, k);
       return vec4(max(d.x, max(ci, cirrus)), d.y, tilt(p));
@@ -953,9 +953,9 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
       const p1 = smoothstep(1.06, 0.62, r1.add(z)).mul(o1);
       const p2 = smoothstep(1.06, 0.6, r2.add(z)).mul(o2);
       const p3 = smoothstep(1.05, 0.55, r3.add(z)).mul(o3);
-      const rm1 = exp(pow(r1.add(z).sub(1.1).mul(6.0), 2.0).negate()).mul(o1);
-      const rm2 = exp(pow(r2.add(z).sub(1.1).mul(5.0), 2.0).negate()).mul(o2).mul(0.8);
-      const rm3 = exp(pow(r3.add(z).sub(1.1).mul(4.0), 2.0).negate()).mul(o3).mul(0.4);
+      const rm1 = exp(square(r1.add(z).sub(1.1).mul(6.0)).negate()).mul(o1);
+      const rm2 = exp(square(r2.add(z).sub(1.1).mul(5.0)).negate()).mul(o2).mul(0.8);
+      const rm3 = exp(square(r3.add(z).sub(1.1).mul(4.0)).negate()).mul(o3).mul(0.4);
       const rm = max(max(rm1, rm2), rm3);
       const dp = clamp(p1.mul(0.62).add(p2.mul(float(0.5).sub(p1.mul(0.12)))).add(p3.mul(0.24)), 0.0, 1.0);
       al.assign(mix(vec3(0.15, 0.138, 0.126), vec3(0.3, 0.275, 0.245), f).mul(float(0.62).add(n4.mul(0.72))));
@@ -1042,7 +1042,7 @@ export function createBakeMat(uType: number, uPass: number, bakeU: Record<string
             smoothstep(1.0, 0.55, r).mul(0.75),
           ),
         );
-        al.mulAssign(float(1.0).sub(exp(pow(r.sub(1.05).mul(6.0), 2.0).negate()).mul(0.3)));
+        al.mulAssign(float(1.0).sub(exp(square(r.sub(1.05).mul(6.0)).negate()).mul(0.3)));
       });
       h.assign(0.3);
       pop.assign(float(0.02).add(clus.mul(smoothstep(0.45, 0.6, b1))));

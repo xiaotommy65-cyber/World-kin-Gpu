@@ -1122,12 +1122,11 @@ export function createPlanetMat(U: Record<string, any>, defines: Record<string, 
           const lu = vUv.add(vec2(m1.sub(0.5), m2.sub(0.5)).mul(vec2(0.0035, 0.007)));
           const lv = tLava.sample(vec2(fract(lu.x), lu.y)).level(0.0);
           If(lv.a.greaterThan(0.01), () => {
-            const veinMask = smoothstep(0.08, 0.65, lv.g).mul(float(1.0).sub(smoothstep(0.05, 0.35, ck)));
-            const tCore = clamp(lv.r.mul(1.15), 0.0, 1.8);
-            const tRim = clamp(lv.b.mul(0.95), 0.0, 1.6);
-            e.addAssign(hot(tCore).mul(min(tCore, 1.0)).mul(0.22));
-            e.addAssign(hot(float(0.45).add(lv.g.mul(0.55))).mul(veinMask).mul(0.45));
-            e.addAssign(hot(tRim).mul(min(tRim, 1.0)).mul(0.16));
+            // 原版的傷痕熱度已經畫過坑裡的白熱，這層只補「剛打完，周圍地表還在發紅」：溫度壓在橘紅以下，只從裂隙透出來
+            const glow = clamp(lv.r.mul(0.34).add(lv.b.mul(0.16)), 0.0, 0.5);
+            const seam = float(1.0).sub(smoothstep(0.02, 0.3, ck)).mul(0.75).add(0.12);
+            e.addAssign(hot(glow.mul(float(0.7).add(n1.mul(0.6)))).mul(seam).mul(0.35));
+            e.addAssign(hot(float(0.3).add(min(lv.g, 1.0).mul(0.28))).mul(smoothstep(0.15, 0.9, lv.g)).mul(float(1.0).sub(smoothstep(0.0, 0.09, ck))).mul(0.5));
           });
         });
         const man = smoothstep(0.62, 1.0, d.g).mul(float(1.0).sub(smoothstep(0.0, 0.3, ck.add(n1.mul(0.12))))).mul(uFrac);

@@ -1,6 +1,6 @@
 /* ───────────── 串流配樂 ─────────────
    src/data/tracks.ts 登記的曲子從這裡播：邊播邊下載，不解成整首放進記憶體。
-   換場面時兩首交叉淡入淡出；抓不到、播不動或沒登記時 on 是 false，music.ts 就繼續即時作曲。 */
+   換場面時兩首交叉淡入淡出，有寫 rest 的曲子只暫停、不釋放，再回來時從停的地方接著；抓不到、播不動或沒登記時 on 是 false，music.ts 就繼續即時作曲。 */
 import { assets } from './assets';
 import { FILES } from './files';
 import { univ } from './universe';
@@ -66,6 +66,9 @@ export const bgm = {
   on: false,
   since: 0, // 從什麼時候開始播（音訊時間）
   ends: new Map<string, ReturnType<typeof setTimeout>>(), // 正在淡出、等著釋放的
+  rest: new Map<string, number>(), // 播完了，休息到什麼時候（音訊時間）
+  next: null as Track | null, // 等場面安靜下來要播的
+  calm: 0, // 從什麼時候開始等
   add(t: Track) {
     this.list.push(t);
     assets.add('music:' + t.id, 'stream', urls(t));
@@ -78,14 +81,22 @@ export const bgm = {
   },
   /** 現在的場面。每幀呼叫 */
   want(mood: string) {
-    if (!this.list.length) return;
-    const s = univ.star,
-      fit = (t: Track) => t.moods.includes(mood as Mood) && (!t.stars || t.stars.includes(s.id)),
+    if (!this.list.length || !ctx) return;
+    const now = ctx.currentTime,
+      s = univ.star,
+      fit = (t: Track) =>
+        t.moods.includes(mood as Mood) && (!t.stars || t.stars.includes(s.id)) && !(this.rest.get(t.id)! > now),
       L = this.list.filter(fit),
       here = L.filter(t => t.stars), // 這裡專用的優先
       from = here.length ? here : L,
       t = from[(s.seed >>> 0) % (from.length || 1)] || null;
-    if (t !== this.now) this.cue(t);
+    if (t !== this.next) {
+      this.next = t;
+      this.calm = now;
+    }
+    if (t === this.now) return;
+    if (!t || now - this.calm >= (t.settle ?? 0)) this.cue(t);
+    else if (this.now) this.cue(null);
   },
   async cue(t: Track | null) {
     const old = this.now;
@@ -100,6 +111,12 @@ export const bgm = {
     const tape = await assets.load<Tape>(id, 'bgm');
     if (this.now !== t || !tape) return;
     this.tape = tape;
+    tape.el.loop = !t.rest;
+    tape.el.onended = () => {
+      if (this.now !== t) return;
+      this.rest.set(t.id, ctx!.currentTime + t.rest!);
+      this.cue(null);
+    };
     this.play(t, tape);
   },
   // 瀏覽器可能不准（還沒按過畫面、iPhone 的限制）：當作沒有這首，等下次按下畫面再試
@@ -129,7 +146,8 @@ export const bgm = {
       id,
       setTimeout(() => {
         this.ends.delete(id);
-        assets.drop(id, 'bgm');
+        if (t.rest) assets.peek<Tape>(id)?.el.pause();
+        else assets.drop(id, 'bgm');
       }, FADE * 1000),
     );
   },

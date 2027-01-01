@@ -11,5 +11,12 @@ export interface Track {
   gain?: number;
   /** 只在這幾個恆星系播 */
   stars?: string[];
+  /** 場面要先安靜幾秒才開始播，免得每轟一下就斷斷續續。預設馬上播 */
+  settle?: number;
+  /** 播完一遍後休息幾秒，這段時間交還給即時作曲。沒寫就一直重複 */
+  rest?: number;
 }
-export const TRACKS: Track[] = [];
+export const TRACKS: Track[] = [
+  // 鋼琴獨奏，3 分鐘，中段會揚起來。Google Lyria 生成，不是 CC0，出處見 sfx/CREDITS.md
+  { id: 'drifting', file: 'drifting', moods: ['calm', 'deep', 'dead'], gain: 0.5, settle: 4, rest: 150 },
+];

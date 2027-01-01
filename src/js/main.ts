@@ -56,6 +56,7 @@ import { vfx } from './vfx';
 import { laser, ship } from './ship';
 import { cockpit } from './cockpit';
 import { ride } from './ride';
+import { frames } from './frames';
 import { helm } from './helm';
 import { suit } from './suit';
 import { flight } from './flight';
@@ -126,6 +127,7 @@ helm.init();
 fort.join(foes);
 await store.open();
 paint.wear(store.meta?.paint);
+frames.init();
 BOOT.to(0.65, '正在準備畫面…');
 const testing = sessionTake('bench') || Q.get('bench') === '1';
 if (testing) store.guest();
@@ -211,6 +213,7 @@ window.WORLDKILN = {
   deck,
   cockpit,
   ride,
+  frames,
   helm,
   suit,
   foes,

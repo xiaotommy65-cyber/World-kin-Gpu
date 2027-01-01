@@ -20,6 +20,7 @@ import { hullParts } from './hull';
 import { motion } from './motion';
 import { mecha } from './mecha';
 import { ride } from './ride';
+import { frames } from './frames';
 import { range } from './range';
 import { cockpit } from './cockpit';
 import { camwork } from './camwork';
@@ -279,6 +280,7 @@ export const ship = new (class {
         rt,
         sc,
         m: m.material,
+        m0: m,
         cam: new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1),
         x: new V3(),
         y: new V3(),
@@ -432,8 +434,10 @@ export const ship = new (class {
     });
     const m0 = this.m;
     const form = m0 > 0 || this.mech ? 1 : 0;
-    this.hull.geometry.setDrawRange(...this.span[form]); // 星艦形態時裝甲縮到看不見，乾脆不送去畫
-    if (this.jets) this.flame.geometry.setAttribute('position', form ? this.jets.inn : this.jets.ext);
+    if (!frames.wear(form)) {
+      this.hull.geometry.setDrawRange(...this.span[form]); // 星艦形態時裝甲縮到看不見，乾脆不送去畫
+      if (this.jets) this.flame.geometry.setAttribute('position', form ? this.jets.inn : this.jets.ext);
+    }
     this.m = clamp(this.m + ((this.mech ? 1 : -1) * rd) / (CALM ? 0.2 : 0.8), 0, 1);
     if (m0 < 1 && this.m >= 1 && !CALM) this.lock();
     const e = sstep(0.1, 0.95, this.m),
@@ -450,7 +454,7 @@ export const ship = new (class {
     // 駕駛感只給星艦：變成機甲就全部回到 1。環繞時少放大一點，不擋星球與按鈕
     const D = ride.now,
       own1 = (n: number) => lerp(n, 1, e),
-      big = lerp(own1(camera.aspect < 0.8 ? D.tall : D.size), 1, c * 0.5),
+      big = lerp(own1((camera.aspect < 0.8 ? D.tall : D.size) * frames.fit(camera.aspect < 0.8)), 1, c * 0.5),
       swing = own1(D.swing),
       kick = own1(D.kick),
       lean = own1(D.lean);

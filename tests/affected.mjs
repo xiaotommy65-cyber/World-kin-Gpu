@@ -44,6 +44,7 @@ const js = {
   hush: 'hush fit helm guide phone',
   flight: 'flight pulse latch thumbs view gyro',
   ride: 'flight ship helm view',
+  frames: 'ship helm mecha models render',
   latch: 'guide latch thumbs gyro',
   // 武器與敵人
   'shot dof': 'cine lance render lean',

@@ -28,7 +28,7 @@ export const freeze = () => { let s = 1234567, vt = 0, n = 0; Math.random = () =
 // 停住之後，把背景還沒烤完的貼圖做完
 export const settle = () => { const W = WORLDKILN, u = W.univ; W.hold = true; W.store.s.guide = 99; for (let i = 0; i < 600 && (u.job || u.low.length); i++) u.step(true); W.game.t = 5; };
 // 人口分布要等顯示卡讀回來才算得出來，大樓跟著晚一步：等齊、蓋完、長好
-export const ready = async () => { const W = WORLDKILN, u = W.univ; if (!W.scars.wait) return; await W.scars.wait(); const grow = u.focus && W.city.due(u.focus); for (let i = 0; i < 900 && (u.job || !W.scars.owed && u.focus && W.city.due(u.focus)); i++) u.step(true); if (grow) { const R = W.rig, C = W.camera, at = [R.pos.clone(), R.vel.clone(), C.position.clone(), C.quaternion.clone()]; W.city.born -= 30; W.advance(1 / 60); R.pos.copy(at[0]); R.vel.copy(at[1]); C.position.copy(at[2]); C.quaternion.copy(at[3]); } W.shakeCam.copy(W.camera); W.air.update(); };
+export const ready = async () => { const W = WORLDKILN, u = W.univ; if (!W.scars.wait) return; await W.scars.wait(); const grow = u.focus && W.city.due(u.focus); for (let i = 0; i < 900 && (u.job || !W.scars.owed && u.focus && W.city.due(u.focus)); i++) u.step(true); if (grow) W.city.born = 1e9; W.shakeCam.copy(W.camera); W.air.update(); };
 // 擺好一個場景：[代號, 是否機甲]
 export const setup = ([id, mech]) => { const W = WORLDKILN, u = W.univ, V = W.camera.position.constructor, R = W.rig, adv = s => { for (let i = 0; i < s * 60; i++) W.advance(1 / 60); };
   if (mech) W.ship.morph(true, true); let seed = 99; Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;

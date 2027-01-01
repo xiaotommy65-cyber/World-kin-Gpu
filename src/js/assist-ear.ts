@@ -1,6 +1,8 @@
 /* ───────────── 聽 ─────────────
    用瀏覽器內建的語音辨識把話變成字。它可能在裝置上算，也可能把聲音送到瀏覽器廠商的伺服器，所以開之前先問清楚（where）、先說明白。
    字變成指令是在本機比對的（src/assist/voiceCommandRouter.ts），不會送到別的地方。
+   用哪支麥克風由瀏覽器與系統決定，網頁選不了：Android 上多半是手機本身的，藍牙耳機的不會用到。
+   也不要為了量音量另外開麥克風：藍牙耳機會因此切成通話模式，音樂變得很悶，還可能和辨識搶。有沒有聲音看辨識自己的事件。
    噗聲、吹氣不需要辨識文字，直接在本機聽音量與音色。 */
 import { AcousticMicroTriggerSensor } from '../assist/acousticWorkletSensor';
 
@@ -10,9 +12,15 @@ type Rec = {
   continuous: boolean;
   interimResults: boolean;
   lang: string;
+  maxAlternatives: number;
   processLocally?: boolean;
   onstart: (() => void) | null;
   onend: (() => void) | null;
+  onaudiostart: (() => void) | null;
+  onsoundstart: (() => void) | null;
+  onspeechstart: (() => void) | null;
+  onspeechend: (() => void) | null;
+  onsoundend: (() => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onresult:
     | ((e: {
@@ -41,9 +49,21 @@ export const ear = {
   want: false,
   tries: 0,
   timer: 0,
-  /** 回話時先別聽，免得聽到自己的聲音 */
+  /** 到這個時刻為止，喇叭還在放她的聲音：照樣聽（不然那幾秒說「開火」會沒反應），但只認得準的才算 */
   deaf: 0,
-  text: (_s: string, _final: boolean) => {},
+  /** 戴著耳機：喇叭的聲音不會跑進麥克風 */
+  buds: false,
+  echo: () => !ear.buds && performance.now() < ear.deaf,
+  /** 麥克風現在真的開著、正有聲音 */
+  mic: false,
+  loud: false,
+  /** 開始聽的時刻、上次有聲音的時刻、有聲音卻沒有字的次數、收過幾句 */
+  t0: 0,
+  heard: 0,
+  blank: 0,
+  got: 0,
+  /** s 是最可能的那個，also 是它猜的其他字 */
+  text: (_s: string, _final: boolean, _also: string[]) => {},
   note: () => {},
   put(s: EarState) {
     if (s === this.state) return;
@@ -75,23 +95,48 @@ export const ear = {
     clearTimeout(this.timer);
     if (!this.want || this.rec) return;
     if (!K) return this.put('none');
+    this.fresh = performance.now();
     const r = (this.rec = new K());
     r.continuous = r.interimResults = true;
     r.lang = this.lang;
+    r.maxAlternatives = 4;
     if (this.local) r.processLocally = true;
     if (this.state !== 'live') this.put('ask');
+    const noise = () => {
+      if (!this.loud) (this.blank++, this.jot('有聲音'));
+      this.loud = this.mic = true;
+      this.heard = performance.now();
+    };
+    r.onaudiostart = () => {
+      this.mic = true;
+      this.jot('麥克風開', this.end ? `中斷了 ${Math.round(performance.now() - this.end)} 毫秒` : '');
+    };
+    r.onsoundstart = r.onspeechstart = noise;
+    r.onsoundend = r.onspeechend = () => void (this.loud = false);
     r.onstart = () => {
       this.tries = 0;
+      this.mic = true;
+      this.t0 ||= performance.now();
       this.put('live');
     };
     r.onresult = e => {
-      if (performance.now() < this.deaf) return;
+      clearTimeout(this.calm);
+      this.heard = performance.now();
+      this.blank = 0;
+      this.got++;
       for (let i = e.resultIndex; i < e.results.length; i++) {
-        const s = e.results[i][0]?.transcript.trim();
-        if (s) this.text(s, e.results[i].isFinal);
+        const fin = e.results[i].isFinal,
+          [s, ...also] = Array.from(e.results[i], a => a.transcript.trim());
+        if (!s) continue;
+        this.jot(fin ? '整句' : '半句', s);
+        this.text(s, fin, also);
+        // 背景一直有爆炸聲時，辨識程式等不到安靜，就永遠不說「講完了」：字停住不變就當作講完
+        if (!fin)
+          this.calm = +setTimeout(() => this.rec === r && (this.jot('不等了', s), this.text(s, true, also)), 600);
       }
     };
     r.onerror = e => {
+      this.jot('錯誤', e.error);
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') this.fail('no');
       else if (e.error === 'audio-capture') this.fail('none');
       else if (e.error === 'network') this.put('net');
@@ -99,13 +144,46 @@ export const ear = {
     // 瀏覽器安靜一陣子就會自己停：只要還想聽就接著開，一直失敗就慢慢拉長間隔
     r.onend = () => {
       if (this.rec === r) this.rec = null;
-      if (this.want) this.timer = +setTimeout(() => this.go(), Math.min(8000, 150 * 1.7 ** this.tries++));
+      if (this.mic) ((this.end = performance.now()), this.jot('停了'));
+      this.mic = this.loud = false;
+      if (this.want) this.timer = +setTimeout(() => this.go(), Math.min(8000, 30 * 2.2 ** this.tries++));
     };
     try {
       r.start();
     } catch {
       this.rec = null;
     }
+  },
+  /** 耳機拔插、換了一支麥克風：舊的那次可能還抓著不見的裝置，重新接 */
+  async plug(again = true) {
+    const L = (await navigator.mediaDevices?.enumerateDevices?.().catch(() => [])) || [];
+    this.buds = L.some(d => /bluetooth|藍牙|蓝牙|headset|headphone|耳機|耳机|airpods|buds|earphone/i.test(d.label));
+    const r = this.rec;
+    if (!again || !this.want || !r) return;
+    this.rec = null;
+    r.onend = r.onerror = r.onresult = r.onstart = null;
+    try {
+      r.abort();
+    } catch {}
+    this.mic = this.loud = false;
+    this.timer = +setTimeout(() => this.go(), 400); // 系統切換裝置要一點時間
+  },
+  /** 很久沒有任何動靜：有些手機會默默斷掉又不說，重接一次 */
+  watch() {
+    const t = performance.now();
+    if (this.rec && this.state === 'live' && t - Math.max(this.heard, this.fresh) > 25000) {
+      this.fresh = t;
+      this.plug();
+    }
+  },
+  fresh: 0,
+  end: 0,
+  calm: 0,
+  /** 最近發生的事，只留在記憶體裡；診斷紀錄用 */
+  log: [] as string[],
+  jot(k: string, s = '') {
+    this.log.push(`${(performance.now() / 1000).toFixed(1)} ${k}${s ? ' ' + s : ''}`);
+    if (this.log.length > 400) this.log.splice(0, 100);
   },
   fail(s: EarState) {
     this.want = false;
@@ -122,6 +200,7 @@ export const ear = {
   close() {
     this.want = false;
     clearTimeout(this.timer);
+    clearTimeout(this.calm);
     const r = this.rec;
     this.rec = null;
     if (r) {
@@ -130,9 +209,12 @@ export const ear = {
         r.abort();
       } catch {}
     }
+    this.mic = this.loud = false;
+    this.t0 = 0;
     this.put('');
   },
 };
+navigator.mediaDevices?.addEventListener?.('devicechange', () => ear.plug());
 
 /** 噗聲與吹氣：全部在本機聽 */
 export const puff = {
@@ -148,7 +230,7 @@ export const puff = {
       return;
     }
     this.s = new AcousticMicroTriggerSensor({
-      isAsrGated: () => performance.now() < ear.deaf,
+      isAsrGated: () => ear.echo(),
       onTrigger: e => {
         if (e.kind === 'PLOSIVE_POP') this.hit('pop');
         else if (e.kind === 'AIRFLOW_PUFF') this.hit('puff');

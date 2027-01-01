@@ -46,7 +46,7 @@ export class Sway {
     const a = this.old,
       dt = t - this.t;
     this.t = t;
-    if (!a || a.length !== g.length || dt <= 0 || dt > 0.6) return this.key(g, t);
+    if (!a || a.length !== g.length || dt <= 0 || dt > 1.5) return this.key(g, t);
     const R = Sway.R,
       F = Sway.FAR,
       e = R + F,

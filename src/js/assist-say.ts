@@ -71,6 +71,21 @@ export const kin = {
     this.used[id] = this.t;
     return true;
   },
+  /** 沒有固定台詞的那種：反問、重複聽到的話 */
+  tell(words: string) {
+    this.last = '';
+    this.at = this.t;
+    radio.put(NAME[lang('hear')].say, words, Math.max(4, words.length * 0.24), true);
+    this.blip();
+  },
+  /** 你開口了，她就先停 */
+  hush() {
+    if (performance.now() > ear.deaf) return;
+    ear.deaf = 0;
+    try {
+      this.now?.stop();
+    } catch {}
+  },
   blip: () => void chime.cue('ui_map_scan', 0.2, 2, 0.03),
   async voice(id: string, clip: string) {
     const b = await this.load(clip);
@@ -104,7 +119,7 @@ export const kin = {
     }
   },
 };
-const live = () => on('cam') || on('mic');
+const live = () => on('cam') || (on('mic') && ear.state === 'live');
 /* 戰況：她只在要緊的時候開口 */
 let up = false;
 export const wake = () => {

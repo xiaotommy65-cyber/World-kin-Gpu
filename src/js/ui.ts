@@ -756,7 +756,7 @@ export const ui: UiShape = {
   aid() {
     if (late.assist.now) return late.assist.now.assist.panel();
     flip('#bCamOn', '手勢（用鏡頭）', store.s.aid.cam);
-    flip('#bMicOn', '語音（用麥克風）', store.s.aid.mic);
+    flip('#bMicOn', '語音（用麥克風）', store.s.aid.mic !== 0);
     $('#aidm').textContent =
       '手勢：影像只在這台裝置上算，不會上傳，第一次開要下載約 9 MB。語音：有些瀏覽器會把聲音送到廠商的伺服器辨識，打開前會先告訴你。';
   },

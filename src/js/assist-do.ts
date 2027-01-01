@@ -1,13 +1,16 @@
 /* 語音指令各自做什麼。id 在 src/data/assist.ts 的 ORDERS；回傳要說的那一句（LINES 的 id），空字串是不說話 */
 import { $, clamp } from './core';
 import { assist } from './assist';
-import { put } from './assist-opt';
+import { on, put } from './assist-opt';
 import { flight } from './flight';
 import { hud } from './hud';
-import { input, slash } from './input';
+import { blade } from './blade';
+import { input } from './input';
 import { latch } from './latch';
 import { snapView, openReplay } from './late';
 import { map } from './map';
+import { soon } from './moves';
+import { camera } from './render';
 import { askRebuild } from './ruin';
 import { ship } from './ship';
 import { cockpit } from './cockpit';
@@ -39,7 +42,12 @@ const free = () => !ui.on && !ui.title && !map.on,
   };
 export const DO: Record<string, () => string> = {
   fire() {
-    if (!play() || game.mode !== 'play') return 'cant';
+    // 選單、星圖開著也算數：先回到遊戲再打
+    if (ui.title) return 'cant';
+    if (ui.on) ui.close();
+    if (map.on) map.open(false);
+    if (game.mode !== 'play') return 'gone';
+    if (!play()) return 'away';
     if (!game.time) hud.time(hud.lastT || 1);
     assist.grip('voice');
     return 'fire';
@@ -47,6 +55,12 @@ export const DO: Record<string, () => string> = {
   cease() {
     assist.loose();
     return 'cease';
+  },
+  /** 停：正在打就停火，正在飛就停住，都沒有就暫停 */
+  stop() {
+    if (assist.fire.why || input.down) return DO.cease();
+    if (play() && rig.mode === 'flight' && !flight.rest) return DO.halt();
+    return game.time ? DO.pause() : 'pause';
   },
   pause() {
     if (!free()) return 'cant';
@@ -68,6 +82,13 @@ export const DO: Record<string, () => string> = {
   fast: () => (free() ? (hud.time(2), 'fast') : 'cant'),
   slow: () => (free() ? (hud.time(1), 'slow') : 'cant'),
   arms: page('arms'),
+  list() {
+    if (ui.title) return 'cant';
+    if (ui.on) ui.close();
+    if (map.on) map.open(false);
+    assist.wheel();
+    return 'list';
+  },
   set: page('set'),
   codex: page('codex'),
   close() {
@@ -98,9 +119,19 @@ export const DO: Record<string, () => string> = {
   },
   mech: () => (play() ? (ship.morph(), 'mech') : 'cant'),
   view: () => (play() ? (cockpit.next(), 'view') : 'cant'),
-  slash: () => (play() ? (slash(), '') : 'cant'),
+  /** 還是星艦就先變成機甲再斬；砍不到東西的地方說清楚 */
+  slash() {
+    if (!play()) return 'cant';
+    if (!game.time) hud.time(hud.lastT || 1);
+    if (blade.go()) return 'slash';
+    if (rig.mode === 'flight' && !(univ.focus && camera.position.length() < 2.2)) return 'noslash';
+    if (!ship.mech) ship.morph(true);
+    soon.put(() => blade.go(), 3);
+    return 'slash';
+  },
   gunNext: () => gun(1),
-  gunPrev: () => gun(-1),
+  /** 剛用說的換過：回到原本那把，不是清單上的前一把 */
+  gunPrev: () => (assist.back() ? 'back' : gun(-1)),
   map() {
     if (ui.title) return 'cant';
     if (ui.on) ui.close();
@@ -127,8 +158,8 @@ export const DO: Record<string, () => string> = {
     hud.nav(true);
     return 'halt';
   },
-  dash: () => (play() && flight.burst(0, 1) !== false ? '' : 'cant'),
-  lock: () => (play() ? (latch.toggle(), latch.o ? 'lock' : '') : 'cant'),
+  dash: () => (play() && flight.burst(0, 1) !== false ? '' : play() ? 'nodash' : 'cant'),
+  lock: () => (play() ? (latch.toggle(), latch.o ? 'lock' : 'nolock') : 'cant'),
   left: go(-1, 0),
   right: go(1, 0),
   up: go(0, -1),
@@ -164,6 +195,12 @@ export const DO: Record<string, () => string> = {
     assist.nap = true;
     return 'sleep';
   },
+  micOff() {
+    assist.mute();
+    return 'micOff';
+  },
+  camOn: () => (on('cam') ? 'ok' : (assist.flip('cam'), '')),
+  camOff: () => (on('cam') ? (assist.flip('cam'), 'ok') : 'cant'),
   help() {
     assist.help();
     return 'help';

@@ -1298,15 +1298,22 @@ export class SoundManager {
       g.setTargetAtTime(1, t + 0.25, 0.15);
     }
   }
+  /** 平常讓多少：麥克風開著、又是用喇叭放的時候，整個小聲一點（assist.ts） */
+  base = 1;
+  lull(v: number) {
+    if (v === this.base) return;
+    this.base = v;
+    this.heed(0);
+  }
   /** 有人在說話：其他聲音讓 9 分貝，說完再慢慢回來 */
-  heed(sec: number) {
+  heed(sec: number, low = 0.35) {
     const t = this.ctx?.currentTime;
     if (t === undefined || t < this.hush) return;
     for (const k in this.lines)
       for (const g of [this.lines[k].bus.gain, this.lines[k].prio.gain]) {
         g.cancelScheduledValues(t);
-        g.setTargetAtTime(0.35, t, 0.04);
-        g.setTargetAtTime(1, t + sec, 0.2);
+        if (sec) g.setTargetAtTime(Math.min(low, this.base), t, 0.04);
+        g.setTargetAtTime(this.base, t + sec, 0.2);
       }
   }
   pause(on: boolean) {

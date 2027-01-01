@@ -87,6 +87,7 @@ export async function start({ query = '?q=low', width = 960, height = 600, sfxDi
   if (blind) await ctx.addInitScript(BLIND); // 掛在 ctx：同一段另外開的分頁也適用
   if (cache) await ctx.addInitScript(BAKES, URL_AT);
   await ctx.addInitScript(PAWS);
+  await ctx.addInitScript(() => { delete window.webkitSpeechRecognition; delete window.SpeechRecognition; }); // 語音預設開著：別的分段不要跳麥克風提示，要測的自己放假的進去
   if (init) await page.addInitScript(init); // 需要在遊戲啟動前先動手腳時用（例：固定亂數）
   // 只防真的卡死，不是效能門檻：三個瀏覽器一起跑、或 GitHub 的機器慢時，Playwright 內建的 30 秒連一張截圖都可能不夠
   ctx.setDefaultTimeout(120000);

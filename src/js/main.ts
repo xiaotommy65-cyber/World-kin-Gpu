@@ -178,7 +178,10 @@ if (Q.get('start') !== '0' && !testing && !Q.has('vfx')) {
     guide.meet();
   } else ui.enter();
 }
-if (store.s.aid.cam || store.s.aid.mic) openAssist();
+// 語音預設就開著：這個瀏覽器聽得懂、沒有自己關掉的人才載。閒下來再載，不拖慢開場
+if (store.s.aid.cam) openAssist();
+else if (store.s.aid.mic !== 0 && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window))
+  (window.requestIdleCallback || ((f: () => void) => setTimeout(f, 800)))(() => openAssist(), { timeout: 3000 });
 if (!ui.title) back.arm();
 addEventListener('pagehide', () => store.save());
 document.addEventListener('visibilitychange', () => {

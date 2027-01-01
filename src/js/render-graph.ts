@@ -20,6 +20,8 @@ export interface RenderPassContext {
   colorRT: any;
   compUniforms: Record<string, { value: any }>;
   overK: number;
+  /** 貼近地表的程度：1 在低空，0 在軌道以外（近景效果整道跳過） */
+  near: number;
   fresh: boolean;
   currVP: any;
   invCurrVP: any;

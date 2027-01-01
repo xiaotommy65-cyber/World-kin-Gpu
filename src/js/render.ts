@@ -386,6 +386,7 @@ export const post = new (class {
       colorRT: this.rtD,
       compUniforms: postU,
       overK: 0,
+      near: 0,
       fresh: true,
       currVP: this.currVP,
       invCurrVP: this.invCurrVP,
@@ -485,7 +486,7 @@ export const post = new (class {
       .add({
         name: 'gtao',
         stage: 'post_overlay',
-        enabled: () => aaaCfg.gtao,
+        enabled: ctx => aaaCfg.gtao && ctx.near > 0,
         resize: (w, h) => {
           const hw = Math.max(4, w >> 1),
             hh = Math.max(4, h >> 1);
@@ -518,6 +519,7 @@ export const post = new (class {
           this.gtaoMat.uniforms.uPx.value.set(1 / ctx.width, 1 / ctx.height);
           this.gtaoMat.uniforms.uProj.value.set(tanX, tanY, activeCam.near || 0.05, activeCam.far || 300);
           this.gtaoBlurMat.uniforms.uPx.value.set(1 / this.aoRaw.width, 1 / this.aoRaw.height);
+          this.gtaoMat.uniforms.uStrength.value = 1.55 * ctx.near;
           blit(this.gtaoMat, this.aoRaw);
           blit(this.gtaoBlurMat, this.aoBlur);
           ctx.compUniforms.tAO.value = this.aoBlur.texture;
@@ -527,7 +529,7 @@ export const post = new (class {
       .add({
         name: 'ssr',
         stage: 'post_overlay',
-        enabled: () => aaaCfg.ssr && aaaCfg.ssrSteps > 0,
+        enabled: ctx => aaaCfg.ssr && aaaCfg.ssrSteps > 0 && ctx.near > 0,
         resize: (w, h) => this.ssrRT.setSize(Math.max(4, w >> 1), Math.max(4, h >> 1)),
         off: ctx => {
           ctx.compUniforms.uSSROn.value = 0;
@@ -554,6 +556,7 @@ export const post = new (class {
           this.ssrMat.uniforms.uPx.value.set(1 / ctx.width, 1 / ctx.height);
           this.ssrMat.uniforms.uProj.value.set(tanX, tanY, activeCam.near || 0.05, activeCam.far || 300);
           this.ssrMat.uniforms.uSteps.value = aaaCfg.ssrSteps;
+          this.ssrMat.uniforms.uStrength.value = 0.72 * ctx.near;
           blit(this.ssrMat, this.ssrRT);
           ctx.compUniforms.tSSR.value = this.ssrRT.texture;
           ctx.compUniforms.uSSROn.value = 1;
@@ -562,7 +565,7 @@ export const post = new (class {
       .add({
         name: 'ssgi',
         stage: 'post_overlay',
-        enabled: () => aaaCfg.ssgi && aaaCfg.ssgiDirs > 0,
+        enabled: ctx => aaaCfg.ssgi && aaaCfg.ssgiDirs > 0 && ctx.near > 0,
         resize: (w, h) => {
           const hw = Math.max(4, w >> 1),
             hh = Math.max(4, h >> 1);
@@ -600,7 +603,7 @@ export const post = new (class {
             aaaCfg.ssgiDirs,
             aaaCfg.ssgiSteps,
             (this.jitterIdx & 7) * 0.618034,
-            1.45,
+            1.45 * ctx.near,
           );
           this.ssgiBlurMat.uniforms.uPx.value.set(1 / this.ssgiRaw.width, 1 / this.ssgiRaw.height);
           blit(this.ssgiMat, this.ssgiRaw);
@@ -832,6 +835,9 @@ export const post = new (class {
     ctx.colorRT = target;
     ctx.overK = this.over.k;
     ctx.fresh = this.fresh;
+    // 接觸陰影、反射、反彈光只在貼近地表時看得出來：從離地 0.9 半徑淡入，更遠整道跳過
+    const alt = aaaU.uHasPlanet.value > 0.5 ? cam.position.length() - 1 : 9;
+    ctx.near = Math.max(0, Math.min(1, (0.9 - alt) / 0.45));
 
     // 2. 主世界深度階段（pre_overlay）：於座艙 clearDepth() 前執行體積空間場與丁達爾光柱，避免深度被覆蓋
     if (useDepth) {

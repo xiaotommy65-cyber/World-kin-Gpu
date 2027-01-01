@@ -112,7 +112,7 @@ const TIER_PRESETS: Record<AAATier, AAAConfig> = {
   desktop: {
     tier: 'desktop',
     ibl: true,
-    gtao: true,
+    gtao: true, // 和 ssgi 擇一：兩道都在算鄰近的遮擋與反彈，同時開是重複花錢
     taa: true,
     godrays: true,
     anamorphic: true,
@@ -133,7 +133,7 @@ const TIER_PRESETS: Record<AAATier, AAAConfig> = {
     lut3d: true,
     lensDirt: true,
     eon: true,
-    ssgi: true,
+    ssgi: false,
     ssgiDirs: 3,
     ssgiSteps: 3,
     xLights: 24,
@@ -141,7 +141,7 @@ const TIER_PRESETS: Record<AAATier, AAAConfig> = {
   ultra: {
     tier: 'ultra',
     ibl: true,
-    gtao: true,
+    gtao: false,
     taa: true,
     godrays: true,
     anamorphic: true,
@@ -174,6 +174,8 @@ export const aaaCfg: AAAConfig = { ...TIER_PRESETS.off };
 export const aaaU = {
   /** 1 = 啟用 AAA 次世代光影；0 = 1:1 原版（可於執行期即時切換，供前後對比與分割拉桿使用） */
   uAAA: { value: 0 },
+  /** 1 = 另一套調色（冷暗暖亮、深藍天空、暗機身、電影調色表），預設沿用原版的 AgX；網址加 ?look=film 打開 */
+  uLook: { value: 0 },
   /** 256×128 HalfFloat 等距圓柱動態太空 HDRI/IBL 貼圖（含多階 Mipmap） */
   tIBL: { value: null as THREE.Texture | null },
   /** 1 = 動態 IBL 探針已就緒 */
@@ -222,11 +224,20 @@ export const aaaU = {
 const forceLegacy = Q.get('legacy') === '1';
 const forceAAA = Q.get('aaa') === '1';
 const initCompare = Q.get('compare') === '1';
+/** 逐項開關，比較速度用：?fx=ssgi,-gtao 代表打開 ssgi、關掉 gtao */
+const pick = (Q.get('fx') || '').split(',').filter(Boolean);
+const SWITCH = ['gtao', 'ssgi', 'ssr', 'taa', 'godrays', 'anamorphic', 'volumetric'] as const;
 
 function applyTier(t: AAATier) {
   Object.assign(aaaCfg, TIER_PRESETS[t]);
   if (Q.get('taau') === '0' || Q.has('res')) aaaCfg.taauScale = 1.0;
+  if (t !== 'off')
+    for (const k of SWITCH) {
+      if (pick.includes(k)) aaaCfg[k] = true;
+      if (pick.includes('-' + k)) aaaCfg[k] = false;
+    }
   aaaU.uAAA.value = t === 'off' ? 0 : 1;
+  aaaU.uLook.value = t !== 'off' && Q.get('look') === 'film' ? 1 : 0;
 }
 
 let splitEl: HTMLDivElement | null = null;

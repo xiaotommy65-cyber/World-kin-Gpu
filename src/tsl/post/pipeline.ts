@@ -188,6 +188,7 @@ export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Reco
   const tSSGI = refTex2D(U.tSSGI);
   const uSSGIOn = refU(U.uSSGIOn, 'float');
   const tLut3D = refTex3D(aaaU.tLut3D);
+  const uLook = refU(aaaU.uLook, 'float');
   const uLutOn = refU(aaaU.uLutOn, 'float');
   const tLensDirt = refTex2D(aaaU.tLensDirt);
   const uDirtOn = refU(aaaU.uDirtOn, 'float');
@@ -465,12 +466,13 @@ export function buildPostFinalNode(sceneTexNode: any, bloomTexNode: any, U: Reco
     c.addAssign(uFlash.mul(float(0.1).add(exp(qF.mul(-9.0)).mul(0.95)).add(max(max(uFlash.r, uFlash.g).sub(0.55), 0.0).mul(3.0))));
 
     // AgX 色調曲線 + 鏡頭暗角 + 對比與飽和
-    c.assign(agxToneMap(c).mul(float(1.0).sub(dot(v, v).mul(mix(0.27, 0.34, uAAA)))));
+    c.assign(agxToneMap(c).mul(float(1.0).sub(dot(v, v).mul(mix(0.27, 0.34, uLook)))));
     c.assign(clamp(c.sub(0.42).mul(uGrade.x).add(0.42), vec3(0.0), vec3(1.0)));
     c.assign(clamp(mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, uGrade.y), vec3(0.0), vec3(1.0)));
 
     // A4 電影級深空高反差調色（暗部壓黑 Toe Compression + 電影冷暗/暖亮分離調色 Split Toning + 選擇性自然飽和度）
-    If(uAAA.greaterThan(0.5), () => {
+    // 預設關（?look=film 打開）：它疊在原版調好的 AgX 上，會把天空染藍、雲染黃
+    If(uLook.greaterThan(0.5), () => {
       const l0 = dot(c, vec3(0.2126, 0.7152, 0.0722));
       // 深邃太空暗部壓實，同時保持高光區絲滑通透
       const toe = mix(float(0.82), float(1.04), smoothstep(0.02, 0.42, l0));

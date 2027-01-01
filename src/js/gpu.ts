@@ -213,9 +213,7 @@ export const gpu = {
   time(on: boolean) {
     const sum = this.tm?.sum;
     if (on) {
-      this.tm = (renderer as any).backend?.hasTimestamp
-        ? { live: null, name: '', free: [], wait: 0, sum: {} }
-        : null;
+      this.tm = (renderer as any).backend?.hasTimestamp ? { live: null, name: '', free: [], wait: 0, sum: {} } : null;
       return null;
     }
     this.mark();

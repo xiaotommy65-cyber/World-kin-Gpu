@@ -33,7 +33,8 @@ export const gpuFx = {
       lavaCompute.nodes?.passBtoA,
       ...(gpuCull.handle?.nodes.passes || []),
     ].filter(Boolean);
-    if (L.length) await (renderer as any).compileComputeAsync(L).catch((e: any) => console.warn('運算著色器編譯失敗', e));
+    if (L.length)
+      await (renderer as any).compileComputeAsync(L).catch((e: any) => console.warn('運算著色器編譯失敗', e));
   },
 
   /** ?prof=1 狀態摘要字串（全 ASCII，符合字型內嵌規範） */

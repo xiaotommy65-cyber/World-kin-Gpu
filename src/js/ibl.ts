@@ -58,8 +58,8 @@ function changed() {
     if (typeof v === 'number') see(v);
     else if (v?.isTexture) see(v.id);
     else if (Array.isArray(v))
-      for (const x of v) typeof x === 'number' ? see(x) : x?.toArray?.(tmp).forEach(see), (tmp.length = 0);
-    else if (v?.toArray) v.toArray(tmp).forEach(see), (tmp.length = 0);
+      for (const x of v) (typeof x === 'number' ? see(x) : x?.toArray?.(tmp).forEach(see), (tmp.length = 0));
+    else if (v?.toArray) (v.toArray(tmp).forEach(see), (tmp.length = 0));
   }
   if (!(age >= 30 || far > 0.25 || (age >= 3 && far > 0.004))) return false;
   for (let k = 0; k < i; k++) was[k] = now[k];

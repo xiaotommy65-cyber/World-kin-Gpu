@@ -1,7 +1,7 @@
 /* ───────────── D7：WebGPU Compute 城市建築視錐與地平線剔除（StorageBuffer） ─────────────
    一次將整座城市的所有建築與飛車資料上傳顯存 StorageBuffer，
    每幀以 GPU Compute 並行測試 6 道視錐平面＋地平線遮擋＋距離 LOD，
-   輸出可見旗標給 city 頂點著色器秒裁（零 CPU 切塊重傳）。 */
+   把看得見的編號擠在一起、順便數好有幾棟，畫的時候直接照這個數量畫（看不見的連頂點都不跑）。 */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 
@@ -21,6 +21,9 @@ const {
   floor,
   step,
   select,
+  uint,
+  atomicAdd,
+  atomicStore,
 } = TSL as any;
 
 export interface GPUCullNodes {
@@ -31,14 +34,19 @@ export interface GPUCullNodes {
   uShowCars: any;
   uTime: any;
   uPlanes: any;
-  computeNode: any;
+  /** 照順序送：先把數量歸零，再篩 */
+  passes: any[];
 }
 
-export function createCityCullCompute(sAAttr: any, sBAttr: any, sCAttr: any, sVisAttr: any, count: number): GPUCullNodes {
+export function createCityCullCompute(sAAttr: any, sBAttr: any, sCAttr: any, sIdxAttr: any, drawAttr: any, count: number): GPUCullNodes {
   const sA = storage(sAAttr, 'vec4', count);
   const sB = storage(sBAttr, 'vec4', count);
   const sC = storage(sCAttr, 'vec4', count);
-  const sVis = storage(sVisAttr, 'float', count);
+  const sIdx = storage(sIdxAttr, 'uint', count);
+  const draw = storage(drawAttr, 'uint', 5).toAtomic(); // 繪圖指令的五個數字，第二個是要畫幾份
+  const reset = Fn(() => {
+    atomicStore(draw.element(uint(1)), uint(0));
+  })().compute(1);
 
   const uEye = uniform(new THREE.Vector3(0, 0, 2));
   const uHorizonCos = uniform(-0.2);
@@ -95,7 +103,10 @@ export function createCityCullCompute(sAAttr: any, sBAttr: any, sCAttr: any, sVi
       }
     });
 
-    sVis.element(idx).assign(vis);
+    If(vis.greaterThan(0.5), () => {
+      const at = atomicAdd(draw.element(uint(1)), uint(1)).toVar();
+      sIdx.element(at).assign(idx);
+    });
   })().compute(count);
 
   return {
@@ -106,6 +117,6 @@ export function createCityCullCompute(sAAttr: any, sBAttr: any, sCAttr: any, sVi
     uShowCars,
     uTime,
     uPlanes: planeArr,
-    computeNode,
+    passes: [reset, computeNode],
   };
 }

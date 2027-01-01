@@ -67,7 +67,7 @@ const uni = {
 };
 const cpuMat = createCityMat(uni);
 const mesh = new THREE.Mesh(brick(), cpuMat);
-let gpuTownBound: any = null;
+let gpuBound: any = null;
 let gpuMat: any = null;
 mesh.frustumCulled = false;
 mesh.visible = false;
@@ -131,6 +131,20 @@ export const city = {
     old.dispose();
     ['iA', 'iB', 'iC'].forEach((k, i) => mesh.geometry.setAttribute(k, this.buf[i]));
   },
+  /** 改用顯示卡篩選的那份材質。緩衝不夠大、換了一批才要重建；只換一座城的話同一支著色器繼續用 */
+  bind(h: any) {
+    if (gpuBound === h) return;
+    gpuMat?.dispose();
+    gpuMat = createCityMat(uni, h);
+    h.draw.array[0] = mesh.geometry.index!.count;
+    mesh.geometry.setIndirect(h.draw);
+    mesh.material = gpuMat;
+    gpuBound = h;
+  },
+  /** 還沒有城就先備好，著色器才能跟著其他的一起在背景編 */
+  arm(cull: any) {
+    if (cull.active && GFX.town && !gpuBound) this.bind(cull.reserve(1));
+  },
   /** 每次畫圖前：看得到哪幾塊、要不要畫一般樓房。鏡頭用這次真的要畫的那一台，無人機拍照也對 */
   gather(cam: any) {
     const T = this.town;
@@ -158,21 +172,17 @@ export const city = {
     if (cull?.active && T) {
       const h = cull.build(T);
       if (h) {
-        if (gpuTownBound !== T) {
-          if (gpuMat?.dispose) gpuMat.dispose();
-          gpuMat = createCityMat(uni, h);
-          mesh.material = gpuMat;
-          gpuTownBound = T;
-        }
+        this.bind(h);
         cull.dispatch(cam, body.matrixWorld, eye, A, B, low, cars, U.uTime.value);
-        this.count = mesh.geometry.instanceCount = h.count;
+        this.count = mesh.geometry.instanceCount = h.count; // 真正畫幾棟由顯示卡填在 h.draw
         mesh.visible = h.count > 0;
         return;
       }
     }
-    if (gpuTownBound) {
+    if (gpuBound) {
       mesh.material = cpuMat;
-      gpuTownBound = null;
+      mesh.geometry.setIndirect(null);
+      gpuBound = null;
       this.key = '';
     }
     let key = low ? 'l' : 't';

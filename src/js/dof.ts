@@ -5,7 +5,7 @@
 import * as THREE from './three';
 import { GFX, clamp } from './core';
 import { pike } from './pike';
-import { blit, post, quad, renderer } from './render';
+import { blit, cook, post, renderer } from './render';
 import { ship } from './ship';
 import { createDofBlurMat, createDofMaskMat } from '../tsl/post/dof';
 
@@ -35,10 +35,18 @@ export const dof = new (class {
     if (!GFX.blur) return Promise.resolve();
     if (!this.L.length) this.mask(ship.hull);
     if (this.L.length < 2 && pike.hand) this.mask(pike.hand);
-    return Promise.all([
-      renderer.compileAsync(this.sc, cam),
-      renderer.compileAsync(new THREE.Mesh(quad.geometry, this.mat), cam),
-    ]);
+    // 編好的著色器只認得同一種畫布：要照真的畫時的那兩塊來編
+    const [m, b] = this.pair(),
+      was = renderer.getRenderTarget();
+    renderer.setRenderTarget(m);
+    const job = renderer.compileAsync(this.sc, cam);
+    renderer.setRenderTarget(was);
+    return Promise.all([job, cook(this.mat, b)]);
+  }
+  pair() {
+    return (this.rt ||= [THREE.UnsignedByteType, THREE.HalfFloatType].map(
+      type => new THREE.WebGLRenderTarget(4, 4, { type: type as any, depthBuffer: false }),
+    ));
   }
   /** 場景畫好、調色之前 */
   draw(cam: THREE.Camera) {
@@ -51,10 +59,8 @@ export const dof = new (class {
     const { width: w, height: h } = post.rt,
       W = w >> 1,
       H = h >> 1;
-    this.rt ||= [THREE.UnsignedByteType, THREE.HalfFloatType].map(
-      type => new THREE.WebGLRenderTarget(4, 4, { type: type as any, depthBuffer: false }),
-    );
-    for (const r of this.rt) r.setSize(W, H);
+    const rt = this.pair();
+    for (const r of rt) r.setSize(W, H);
     if (!this.L.length) this.mask(ship.hull);
     if (this.L.length < 2 && pike.hand) this.mask(pike.hand);
     for (const m of this.L) {
@@ -63,14 +69,14 @@ export const dof = new (class {
       m.geometry = o.geometry;
       m.matrixWorld.copy(o.matrixWorld);
     }
-    renderer.setRenderTarget(this.rt[0]);
+    renderer.setRenderTarget(rt[0]);
     renderer.clear();
     renderer.render(this.sc, cam);
     const U = this.mat.uniforms;
     U.t.value = post.pic.texture;
-    U.m.value = this.rt[0].texture;
+    U.m.value = rt[0].texture;
     U.uD.value.set(k * MOST, far ? 1 : 0, w / h);
-    blit(this.mat, this.rt[1]);
-    u.tDof.value = this.rt[1].texture;
+    blit(this.mat, rt[1]);
+    u.tDof.value = rt[1].texture;
   }
 })();

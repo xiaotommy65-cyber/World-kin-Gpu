@@ -2,7 +2,9 @@
 import * as THREE from './three';
 import { $, PLANETS, typeOf } from './core';
 import { bakeMat, camera, canvas, cook, post, quad, renderer, scene } from './render';
-import { air, detail, land, skins } from './planet';
+import { aaa } from './aaa';
+import { city } from './city';
+import { air, detail, globe, land, skins } from './planet';
 import { store } from './store';
 import { EXO, heaven, rig, skyBake, univ } from './universe';
 import { ship } from './ship';
@@ -49,18 +51,29 @@ export const gpu = {
     if (b?.gl) return b.gl.getParameter(b.gl.MAX_TEXTURE_SIZE) || 4096;
     return 4096;
   },
-  // 把這些物件的著色器送去背景編譯。物件留在原本的場景裡：搬進別的群組會從畫面上消失
-  send(list: any[]) {
+  /* 把這些物件（連同底下的）送去背景編譯。引擎只編看得見的，所以先全部打開，收集完立刻還原；
+     物件留在原本的場景裡：搬進別的群組會從畫面上消失 */
+  send(list: THREE.Object3D[], cam: any = camera, into: any = scene) {
+    const was: [any, boolean, boolean][] = [];
+    for (const o of list)
+      o.traverse((c: any) => {
+        was.push([c, c.visible, c.frustumCulled]);
+        c.visible = true;
+        c.frustumCulled = false;
+      });
     const rt = renderer.getRenderTarget();
-    renderer.setRenderTarget(post.rt);
-    for (const o of list) {
-      const was = [o.visible, o.frustumCulled];
-      o.visible = true;
-      o.frustumCulled = false;
-      renderer.compileAsync(o, camera, scene).catch(() => {});
-      [o.visible, o.frustumCulled] = was;
-    }
+    renderer.setRenderTarget(post.stage);
+    // 引擎預編時看的是畫布有沒有深度，不是上面那塊有沒有：不先打開，編出來的沒有深度、真的要畫時用不上，又得當場重編
+    (renderer as any).depth = true;
+    const jobs = list.map(o =>
+      renderer
+        .compileAsync(o, cam, into)
+        .catch((e: any) => console.warn('著色器編譯失敗', o.name || (o as any).material?.name || o.type, e)),
+    );
+    (renderer as any).depth = false;
     renderer.setRenderTarget(rt);
+    for (const [c, v, f] of was) [c.visible, c.frustumCulled] = [v, f];
+    return Promise.all(jobs);
   },
   cooking: new Map<object, Promise<void>>(),
   done: new WeakSet<object>(),
@@ -69,7 +82,10 @@ export const gpu = {
     if (!p) {
       p = cook(m, land.on[0]).then(
         () => void this.done.add(m),
-        () => void this.done.add(m), // 編不成也放行，畫的時候會再試一次並把錯誤印出來
+        e => {
+          this.done.add(m); // 編不成也放行，畫的時候會再試一次
+          console.warn('地表著色器編譯失敗', m.name, e);
+        },
       );
       this.cooking.set(m, p);
     }
@@ -96,7 +112,7 @@ export const gpu = {
     BOOT.to(0.75, '正在準備畫面…');
     try {
       const rt = renderer.getRenderTarget();
-      renderer.setRenderTarget(post.rt);
+      renderer.setRenderTarget(post.stage);
       const all = renderer.compileAsync(group, camera);
       renderer.setRenderTarget(rt);
       await Promise.all([all, ...B]);
@@ -116,19 +132,37 @@ export const gpu = {
     const g = new THREE.Group(),
       q = quad.geometry;
     for (const k in EXO) g.add(new THREE.Mesh(q, (EXO as any)[k].m));
-    const rt = renderer.getRenderTarget();
-    renderer.setRenderTarget(post.rt);
     cockpit.build(ship.mech ? 1 : 0);
+    if (aaa.on && aaa.isWebGPU) {
+      // 火雨、熱擴散與城市剔除的運算，以及後製
+      const [fx] = await Promise.allSettled([late.gpuFx.load(), late.postAAA.load()]);
+      if (fx.status === 'fulfilled') {
+        city.arm(fx.value.gpuFx.gpuCull);
+        await fx.value.gpuFx.warm();
+      }
+      await post.rehearse();
+    }
     await Promise.allSettled([
-      renderer.compileAsync(scene, camera),
-      renderer.compileAsync(g, camera, scene),
-      renderer.compileAsync(cockpit.scene, cockpit.cam),
+      this.send([...scene.children]),
+      this.send([g]),
+      this.send([cockpit.scene], cockpit.cam, cockpit.scene),
     ]);
+    // 地表有好幾支（沒受傷、受傷……），編好一支才准換上一支：第一次開火就會從沒受傷的換成什麼都會畫的
+    for (let i = 0; i < skins.all.length; i++) {
+      if (aaa.on && i > 1) break; // 遠看的那兩支新管線不用
+      const m = globe.material;
+      globe.material = skins.all[i];
+      const job = this.send([globe]);
+      globe.material = m;
+      await job;
+      skins.ok[i] = true;
+    }
+    const rt = renderer.getRenderTarget();
+    renderer.setRenderTarget(post.stage);
     await Promise.allSettled([dof.warm(camera) as Promise<any>]);
     renderer.setRenderTarget(null);
-    await Promise.allSettled([helm.warm()]);
+    await Promise.allSettled([helm.warm(), cook(air.h, air.halo), cook(air.b, air.blow)]); // 後兩支是岩漿餘光與震波推雲，第一次開火才用到
     renderer.setRenderTarget(rt);
-    skins.ok.fill(true);
     if (!now) this.stock();
   },
   eager: false,
@@ -149,18 +183,83 @@ export const gpu = {
   get leaving() {
     return performance.now() - this.gone < 10000;
   },
-  tm: null as any,
-  mark(_n?: any) {},
-  time(_on: boolean) {
-    return null;
+  // 分段計時（?prof=1 或效能測試時才開）：從 mark(甲) 到下一個 mark 之間送出的繪圖與運算都算在甲頭上。
+  // 瀏覽器不開放計時的話量不到，報告會寫明
+  tm: null as null | { live: any; name: string; free: any[]; wait: number; sum: Record<string, number[]> },
+  mark(n?: string) {
+    const T = this.tm;
+    if (!T) return;
+    const { live, name } = T;
+    T.live = null;
+    if (live) {
+      T.wait++;
+      live.end().then((r: any) => {
+        T.wait--;
+        T.free.push(live);
+        if (!r || !(r.delta >= 0 && r.delta < 1e3)) return;
+        const s = (T.sum[name] ||= [0, 0, 0]);
+        s[0] += r.delta;
+        s[1]++;
+        s[2] = Math.max(s[2], r.delta);
+        const g = post.graph.gpu;
+        g[name] = name in g ? g[name] * 0.9 + r.delta * 0.1 : r.delta;
+      });
+    }
+    if (!n || T.wait > 90) return; // 還沒讀回來的太多：這幾段先跳過，不要越積越多
+    T.live = T.free.pop() || new (THREE as any).GPUTimer(renderer);
+    T.name = n;
+    T.live.begin();
   },
-  poll() {},
+  time(on: boolean) {
+    const sum = this.tm?.sum;
+    if (on) {
+      this.tm = (renderer as any).backend?.hasTimestamp
+        ? { live: null, name: '', free: [], wait: 0, sum: {} }
+        : null;
+      return null;
+    }
+    this.mark();
+    this.tm = null;
+    return sum || null;
+  },
+  // 卡頓那一幀停在哪（效能測試時才開）：「當場編」是沒有預先編好的著色器，單位是支；其餘是毫秒
   spent: {} as Record<string, number>,
-  watch(_on: boolean) {
+  watch(on: boolean) {
+    const b = (renderer as any).backend,
+      d = b?.device;
     this.spent = {};
+    const hook = (o: any, name: string, keys: string[], count = false) => {
+      for (const k of keys) {
+        delete o[k]; // 拿掉上一次包的，露出原本的
+        if (!on) continue;
+        const f = o[k];
+        if (!f) continue;
+        o[k] = (...a: any[]) => {
+          const t = performance.now(),
+            r = f.apply(o, a);
+          this.spent[name] = (this.spent[name] || 0) + (count ? 1 : performance.now() - t);
+          return r;
+        };
+      }
+    };
+    if (d) {
+      hook(d, '當場編', ['createRenderPipeline', 'createComputePipeline'], true);
+      hook(d, '準備著色器', ['createShaderModule']);
+      hook(d.queue, '上傳', ['writeBuffer', 'writeTexture', 'copyExternalImageToTexture']);
+      hook(d.queue, 'submit', ['submit']);
+    } else if (b?.gl) {
+      hook(b.gl, '編著色器', ['compileShader', 'linkProgram', 'getProgramParameter']);
+      hook(b.gl, '讀回', ['readPixels', 'getBufferSubData', 'clientWaitSync']);
+      hook(b.gl, '上傳', ['texImage2D', 'texSubImage2D', 'texSubImage3D', 'bufferData', 'bufferSubData']);
+    }
   },
   waits() {
-    return '';
+    const s = Object.entries(this.spent)
+      .filter(([n, v]) => v >= (n === '當場編' ? 1 : 5))
+      .map(([n, v]) => `，${n} ${v.toFixed(0)}${n === '當場編' ? ' 支' : ''}`)
+      .join('');
+    this.spent = {};
+    return s;
   },
   say(s: string) {
     $('#bootmsg').textContent = s;
@@ -209,3 +308,4 @@ export const gpu = {
 };
 gpu.init();
 post.mark = n => gpu.mark(n);
+if (post.graph.wantProf) gpu.time(true);

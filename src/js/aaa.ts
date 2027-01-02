@@ -170,9 +170,10 @@ function applyTier(t: AAATier) {
       if (pick.includes(k)) aaaCfg[k] = true;
       if (pick.includes('-' + k)) aaaCfg[k] = false;
     }
+  // 立體雲紋理會把低空整片的雲海削成幾塊薄霧，使用者選了雲海（01-02）。想比較就加 ?fx=cloud3d
+  if (!pick.includes('cloud3d')) aaaCfg.cloud3dSize = 0;
   // 太空薄霧在手機上只剩背景灰一點點，卻要為它把整張深度留下來
-  if (SLIM && t === 'mobile')
-    Object.assign(aaaCfg, { cloud3dSize: 0, xLights: 0, volumetric: pick.includes('volumetric') });
+  if (SLIM && t === 'mobile') Object.assign(aaaCfg, { xLights: 0, volumetric: pick.includes('volumetric') });
   aaaU.uAAA.value = t === 'off' ? 0 : 1;
   aaaU.uLook.value = t !== 'off' && Q.get('look') === 'film' ? 1 : 0;
 }

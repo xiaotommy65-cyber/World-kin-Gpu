@@ -14,8 +14,8 @@ export const KIN = { render: 'ultra skins fine stills vistas', core: 'pace', lea
 const js = {
   // 底層：誰都會用到，壞了到處都壞
   'core state space three main wire bus glsl range pool spring': ALL,
-  render: LOOK + ' lean photo',
-  'aaa ibl render-graph compute ocean-fft pbr-pack post-aaa gpu-fx cloud3d gpu-embers lava-compute gpu-cull cinematic-luts': LOOK + ' lean photo',
+  render: LOOK + ' lean photo passes',
+  'aaa ibl render-graph compute ocean-fft pbr-pack post-aaa gpu-fx cloud3d gpu-embers lava-compute gpu-cull cinematic-luts': LOOK + ' lean photo passes',
   wear: LOOK + ' wear lean photo universe',
   'planet scars': LOOK + ' weapons collapse lean mend',
   crew: 'save weapons collapse mend',
@@ -167,7 +167,7 @@ add(data, f => [`src/data/${f}.ts`]);
 const RULES = [
   [/^src\/.*\.d\.ts$|^src\/sim\/tsconfig\.json$|^tsconfig\.json$/, NONE], // 只影響型別檢查
   [/^src\/js\/armory\//, 'menu touch phone arsenal course fit'], // 武器庫的造型，一把一檔
-  [/^src\/tsl\//, LOOK + ' photo'],
+  [/^src\/tsl\//, LOOK + ' photo passes'],
   [/^src\/[\w-]*phone[\w-]*\.css$/, 'hush phone touch thumbs menu fit'],
   [/^src\/guide\.css$/, 'guide feel'],
   [/^src\/.*\.css$/, 'hush touch phone menu weapons photo fit'],

@@ -1,6 +1,7 @@
 // 棘輪：這幾個數字只准變好，不准變差。基準在 tests/ratchet.json，由 tests/sim.mjs 一起檢查（npm run check 與 GitHub 都會跑到）
 //   npm run tighten   變好之後收緊基準。這個指令只會收緊，不會放寬
 // 真的需要放寬：手動改 ratchet.json 的數字，並在同一個檔的「放寬」寫上「名稱: 理由」，沒寫理由會被擋下。
+// 每張畫面畫幾趟也算棘輪，但要開遊戲才數得到，所以在 tests/parts/passes.mjs，基準放同一個檔。
 // 幀率不在這裡：雲端沒有顯示卡，量出來的不能信。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -66,7 +67,7 @@ export function ratchet() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const now = measure();
   if (!process.argv.includes('--tighten')) { console.log(JSON.stringify(now, null, 2)); process.exit(0); }
-  const base = JSON.parse(read(FILE)), next = { any: {}, big: {}, floor: {}, idle: base.idle.filter(k => now.idle.includes(k)), 放寬: base['放寬'] || {} };
+  const base = JSON.parse(read(FILE)), next = { any: {}, big: {}, floor: {}, idle: base.idle.filter(k => now.idle.includes(k)), 趟數: base['趟數'], 放寬: base['放寬'] || {} };
   for (const k in now.any) next.any[k] = Math.min(base.any[k] ?? now.any[k], now.any[k]);
   for (const f of Object.keys(base.big).sort()) if (now.big[f]) next.big[f] = Math.min(base.big[f], now.big[f]);
   for (const k in now.floor) next.floor[k] = Math.max(base.floor[k] ?? 0, now.floor[k]);

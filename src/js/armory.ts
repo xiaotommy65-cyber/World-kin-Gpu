@@ -1,20 +1,20 @@
 /* ───────────── 武器庫模型 ─────────────
    每種武器的原創 3D 模型：幾何、材質、棚燈全部由程式產生，沒有外部檔案。
    armory.get(id) 取得模型（原點置中、半徑約 1、長軸 +X 略朝前）；armory.tick(t) 推動動畫；
-   armory.thumb(id,px,renderer) 產生透明背景縮圖。輸出為線性 HDR，亮度大於 1 的部分交給遊戲泛光。
+   armory.thumbAsync(id,px,renderer) 產生透明背景縮圖。輸出為線性 HDR，亮度大於 1 的部分交給遊戲泛光。
    作法：每件武器的靜態零件合併成一個網格，材質編號寫在頂點裡（建模器在 solid.ts）；另烘一張小型 3D 佔據格，
    片段著色器用它算環境遮蔽、主燈投影與反射遮擋，所以不需要燈光物件或陰影貼圖。 */
 import * as THREE from './three';
 import { armoryKit, armoryPal, armoryPool, armoryTmp } from './solid';
-import { createArmoryGlowMat, createArmorySolidMat, createArmoryThumbMat } from '../tsl/craft/armory';
+import { createArmoryGlowMat, createArmorySolidMat } from '../tsl/craft/armory';
 import { armoryBox, armoryGrid } from './armory/grid';
 import { armorySpec } from './armory/specs';
+import { shoot } from './armory/thumb';
 
 /* ── 對外介面 ── */
 export const armory = {
-  stage: undefined as any,
-  cache: {} as Record<string, any>,
-  thumbs: {} as Record<string, any>,
+  cache: {} as Record<string, THREE.Group>,
+  thumbs: {} as Record<string, ReturnType<typeof shoot>>,
   u: {
     uT: { value: 0 },
     uPal: { value: armoryPal.map(p => new THREE.Vector4(p[0], p[1], p[2], p[3])) },
@@ -47,7 +47,7 @@ export const armory = {
     };
     const solid = createArmorySolidMat(u),
       glow = createArmoryGlowMat(u);
-    const parts: Record<string, any> = {};
+    const parts: Record<string, THREE.Mesh> = {};
     let R = 0,
       lo = [9, 9, 9],
       hi = [-9, -9, -9],
@@ -102,7 +102,7 @@ export const armory = {
     this.pose(out, this.u.uT.value);
     return out;
   },
-  pose(g: any, t: number) {
+  pose(g: THREE.Group, t: number) {
     const d = g.userData,
       S = armorySpec[d.id];
     d.u.uGl.value = S.glow(t);
@@ -112,141 +112,19 @@ export const armory = {
     this.u.uT.value = t;
     for (const id in this.cache) this.pose(this.cache[id], t);
   },
-  // 縮圖：獨立場景、4 倍超取樣＋MSAA，自動取景填滿畫面，再於著色器內縮小、泛光、色調映射
-  thumb(id: string, px: any, r: any) {
-    const key = id + ':' + px;
-    if (this.thumbs[key]) return this.thumbs[key];
+  /** 透明背景的縮圖。畫布當場就有，像素要等 thumbAsync */
+  thumb(id: string, px: number, r: THREE.WebGPURenderer) {
+    const key = id + ':' + px,
+      old = this.thumbs[key];
+    if (old) return old;
     const g = this.get(id),
-      d = g.userData,
-      root = d.root,
-      S = armorySpec[id],
-      T = this.u.uT.value,
-      ss = px > 160 ? 3 : px > 64 ? 4 : 6,
-      W = px * ss;
-    const st = (this.stage ??= (() => {
-      const scene = new THREE.Scene(),
-        hold = new THREE.Group(),
-        cam = new THREE.PerspectiveCamera(24, 1, 0.1, 20),
-        qs = new THREE.Scene(),
-        qg = new THREE.PlaneGeometry(2, 2);
-      scene.add(hold);
-      cam.position.z = 5.2;
-      const mat = createArmoryThumbMat({ t: { value: null }, uN: { value: 1 }, uP: { value: 1 } });
-      const m = new THREE.Mesh(qg, mat);
-      m.frustumCulled = false;
-      qs.add(m);
-      return { scene, hold, cam, qs, qc: new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1), mat };
-    })());
-    // 保存渲染器狀態
-    const rt = r.getRenderTarget(),
-      fc = r.getActiveCubeFace(),
-      ml = r.getActiveMipmapLevel(),
-      ca = r.getClearAlpha(),
-      cc = r.getClearColor(new THREE.Color()),
-      ac = r.autoClear;
-    const A = new THREE.WebGLRenderTarget(W, W, {
-        type: THREE.HalfFloatType,
-        samples: 4,
-        generateMipmaps: true,
-        minFilter: THREE.LinearMipmapLinearFilter,
-        magFilter: THREE.LinearFilter,
-      }),
-      B = new THREE.WebGLRenderTarget(px, px, { depthBuffer: false });
-    this.tick(1.6);
-    const keep = { p: root.position.clone(), q: root.quaternion.clone() };
-    st.hold.add(root);
-    root.quaternion.setFromEuler(new THREE.Euler(S.view[1], S.view[0], S.view[2], 'XYZ'));
-    root.position.set(-d.c[0] * d.s, -d.c[1] * d.s, -d.c[2] * d.s).applyQuaternion(root.quaternion);
-    st.scene.updateMatrixWorld(true);
-    const cam = st.cam;
-    cam.coordinateSystem = r.coordinateSystem;
-    cam.updateMatrixWorld(true);
-    cam.updateProjectionMatrix();
-    {
-      // 以投影後的外框重新取景
-      const v = new THREE.Vector3();
-      let x0 = 9,
-        x1 = -9,
-        y0 = 9,
-        y1 = -9;
-      for (const n in d.parts)
-        if (n[0] !== 'E') {
-          const m = d.parts[n],
-            a = m.geometry.attributes.position;
-          for (let i = 0; i < a.count; i += 3) {
-            v.fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld).project(cam);
-            x0 = Math.min(x0, v.x);
-            x1 = Math.max(x1, v.x);
-            y0 = Math.min(y0, v.y);
-            y1 = Math.max(y1, v.y);
-          }
-        }
-      const k = 1.9 / Math.max(x1 - x0, y1 - y0);
-      const M = new THREE.Matrix4().set(
-        k,
-        0,
-        0,
-        (-(x0 + x1) / 2) * k,
-        0,
-        k,
-        0,
-        (-(y0 + y1) / 2) * k,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-      );
-      cam.projectionMatrix.premultiply(M);
-      cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
-    }
-    r.autoClear = true;
-    r.setClearColor(0, 0);
-    r.setRenderTarget(A);
-    r.clear();
-    r.render(st.scene, cam);
-    const U = st.mat.uniforms;
-    U.t.value = A.texture;
-    U.uN.value = ss;
-    U.uP.value = px;
-    r.setRenderTarget(B);
-    r.render(st.qs, st.qc);
-    // 還原場景與渲染目標（先取得非同步讀回 Promise，WebGPU 與 WebGL2 皆適用）
-    const readP = r.readRenderTargetPixelsAsync(B, 0, 0, px, px);
-    g.add(root);
-    root.position.copy(keep.p);
-    root.quaternion.copy(keep.q);
-    g.updateMatrixWorld(true);
-    U.t.value = null;
+      T = this.u.uT.value;
+    this.tick(1.6); // 一律拍同一個時刻的姿勢
+    const shot = shoot(g, armorySpec[id].view, px, r);
     this.tick(T);
-    r.setRenderTarget(rt, fc, ml);
-    r.setClearColor(cc, ca);
-    r.autoClear = ac;
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = px;
-    const fill = readP.then((raw: any) => {
-      const buf = raw instanceof Uint8Array ? raw : new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
-      const x = cv.getContext('2d')!,
-        im = x.createImageData(px, px);
-      const flipY = !(r as any).backend?.isWebGPUBackend;
-      for (let y = 0; y < px; y++) {
-        const sy = flipY ? px - 1 - y : y;
-        im.data.set(buf.subarray(sy * px * 4, (sy + 1) * px * 4), y * px * 4);
-      }
-      x.putImageData(im, 0, 0);
-      A.dispose();
-      B.dispose();
-      return cv;
-    });
-    (cv as any)._ready = fill;
-    return (this.thumbs[key] = cv);
+    return (this.thumbs[key] = shot);
   },
-  async thumbAsync(id: any, px = 128, r: any) {
-    const cv = this.thumb(id, px, r);
-    if ((cv as any)._ready) await (cv as any)._ready;
-    return cv;
+  thumbAsync(id: string, px = 128, r: THREE.WebGPURenderer) {
+    return this.thumb(id, px, r).done;
   },
 };

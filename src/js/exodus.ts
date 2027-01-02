@@ -12,7 +12,7 @@ import { viewU } from './space';
 import { store } from './store';
 import { baked } from './survey';
 import { univ } from './universe';
-import { createExodusMat } from '../tsl/cosmos/objects';
+import { createExodusMat } from '../tsl/cosmos/yard';
 
 export const exodus = new (class {
   declare max: number;

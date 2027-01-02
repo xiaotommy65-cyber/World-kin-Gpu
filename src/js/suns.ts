@@ -6,7 +6,8 @@ import { AU, info } from '../sim/index';
 import { CALM, GFX, QUALITY, TAU, V3, clamp, lerp, prng, sstep } from './core';
 import { SUN, camera, scene, setStage } from './render';
 import { starU, sunF, sunLight, sunT } from './space';
-import { createCoilsMat, createExoMat, createFlowMat, createSunBallMat, createSunGlowMat } from '../tsl/cosmos/sky';
+import { createCoilsMat, createFlowMat, createSunBallMat, createSunGlowMat } from '../tsl/cosmos/sun';
+import { createExoMat } from '../tsl/cosmos/exo';
 import { rig } from './rig';
 import { skyU } from './heaven';
 

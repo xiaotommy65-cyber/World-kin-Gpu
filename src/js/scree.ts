@@ -7,7 +7,7 @@ import * as Sim from '../sim/index';
 import { V3, prng, sstep } from './core';
 import { camera, scene, setStage, SUN } from './render';
 import { lightU } from './space';
-import { createScreeMat } from '../tsl/cosmos/objects';
+import { createScreeMat } from '../tsl/cosmos/rocks';
 
 const N = 150;
 /** 一顆有稜有角的石頭 */

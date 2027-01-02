@@ -5,7 +5,7 @@ import { PI, typeOf } from './core';
 import { bake, mapOpt, mapRT, setStage } from './render';
 import { U, ring, ringMat, vec4s } from './planet';
 import { sunLight } from './space';
-import { createFarPlanetMat } from '../tsl/cosmos/sky';
+import { createFarPlanetMat } from '../tsl/cosmos/far-planet';
 import { univ } from './universe';
 
 /* 遠方行星：固定十二個位子重複使用，換恆星系只換內容，所以不必重編著色器，貼圖數量也不會變。

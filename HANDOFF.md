@@ -140,7 +140,7 @@
 
 **城市沿著河長**：只有類地星（`planets.ts` 的 `banks`）、只用在沒去過的恆星系。去過的恆星系紀錄在 `been`，1 是舊的城市、2 是沿河（`nav.ts` 的 `cityEra`），回來時永遠是當時那一版。沖刷來不及算時先畫舊的，算好再連人口與樓房一起換。`?river=0`、`1` 強制比較（要配 `wear=2`）。沒做：熔岩、冰封、海洋星；街道沒有對齊河岸。
 
-**真正的城市**：配方在 `data/cities.ts`（積木 `PARTS` → 市區 `DISTRICTS` → 文明 `CIVS`），規劃在 `sim/city.ts`，畫在 `js/city.ts` 與 `src/tsl/cosmos/objects.ts` 的 `createCityMat`。
+**真正的城市**：配方在 `data/cities.ts`（積木 `PARTS` → 市區 `DISTRICTS` → 文明 `CIVS`），規劃在 `sim/city.ts`，畫在 `js/city.ts` 與 `src/tsl/cosmos/city.ts` 的 `createCityMat`。
 - `hubsOf()` 同時給烘焙的地面與樓房用，路才對得上。類地、海洋、岩石等星球只在人多的地方長出小城，地面不動。
 - 每一格各用一個雜湊，與畫質、旁邊有沒有蓋都無關：之後要站到街上，可以從種子重算單獨一棟樓。
 - 星球載完才蓋（`univ.step` 的 `city.due`）。軌道上只畫地標，離地 0.75 半徑以內才畫一般樓房。

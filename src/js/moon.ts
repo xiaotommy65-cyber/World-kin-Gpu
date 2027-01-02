@@ -24,7 +24,7 @@ import { ruin } from './ruin';
 import { aimAt, ray } from './input';
 import { TALL } from './ui';
 import { fit } from './loop';
-import { createMoonMat } from '../tsl/cosmos/objects';
+import { createMoonMat } from '../tsl/cosmos/moon';
 
 const MW = GFX.scale < 0.8 ? 512 : 1024; // 隕石坑貼圖的寬度
 const MOONS = [

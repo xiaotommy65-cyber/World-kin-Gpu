@@ -2,7 +2,7 @@
   "any": {
     "src/js": 2245,
     "src/sim 與 src/data": 0,
-    "src/tsl 每百行": 4.1
+    "src/tsl 每百行": 3.9
   },
   "big": {
     "src/js/armor-legs.ts": 1208,
@@ -20,8 +20,6 @@
     "src/sim/foes.ts": 1062,
     "src/tsl/combat/vfx.ts": 971,
     "src/tsl/cosmos/bake.ts": 1124,
-    "src/tsl/cosmos/objects.ts": 1247,
-    "src/tsl/cosmos/sky.ts": 1605,
     "src/tsl/craft/armory.ts": 815,
     "src/tsl/craft/dock.ts": 992
   },

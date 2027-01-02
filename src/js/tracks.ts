@@ -13,7 +13,7 @@ import { flight } from './flight';
 import { late } from './late';
 import { rig } from './rig';
 import { univ } from './universe';
-import { createTracksMat } from '../tsl/cosmos/sky';
+import { createTracksMat } from '../tsl/cosmos/far-planet';
 
 const N = 12, // 和 tracks.vert 的陣列一樣大
   EVEN = 96;

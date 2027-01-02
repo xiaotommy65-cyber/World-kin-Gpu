@@ -10,7 +10,7 @@ import { U, body, globe, scars } from './planet';
 import { viewU } from './space';
 import { ahead } from './crowd';
 import { late } from './late';
-import { createCityMat } from '../tsl/cosmos/objects';
+import { createCityMat } from '../tsl/cosmos/city';
 
 const S = Sim.STRIDE,
   PLAIN: NonNullable<Sim.Civ['ground']>['tone'] = [

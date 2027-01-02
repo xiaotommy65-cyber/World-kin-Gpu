@@ -9,7 +9,7 @@ import { GFX, QUALITY, TAU, V3, clamp, lerp, mix32, prng, rnd, rvec, sstep } fro
 import { game } from './state';
 import { SUN, scene, setStage } from './render';
 import { quadGeo, starU, sunLight, sunT, viewU } from './space';
-import { createBeltFarMat, createBeltRockMat } from '../tsl/cosmos/objects';
+import { createBeltFarMat, createBeltRockMat } from '../tsl/cosmos/rocks';
 import { K, fx, parts } from './fx';
 import { rig } from './rig';
 import { comp, systemOf } from './system';

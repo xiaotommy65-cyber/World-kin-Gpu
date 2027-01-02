@@ -89,7 +89,7 @@
 - 畫面中央用 `mid()`、準心用 `aimAt()`、飛行中瞄準用 `hitAt`，不要自己寫 `innerHeight/2` 或直接用 `pick`：直向手機的星球會往上讓。介面位置要先除以 `ui.z`。
 - 恆星用 `univ.suns`，不要假設只有一顆在原點；`info(s).R` 是不可靠近的半徑，行星軌道一律用 `R0` 推算。要記住或用 `===` 比對的恆星先過 `oneStar()`。
 - 武器以外的運鏡放 `camwork.ts`：只用倍率與角度疊在 `orbit`、`flight` 上面，不寫死距離，玩家一動手就讓開。畫面平移一律走 `reframe()`，不要自己呼叫 `setViewOffset`。
-- 遠方行星最多十二顆（行星八、伴星三），由 `far` 一起畫，`p.mesh` 只是記位置的空物件。改數量要連 `src/tsl/cosmos/sky.ts` 的 `createFarPlanetMat`、`createTracksMat` 的陣列一起改。
+- 遠方行星最多十二顆（行星八、伴星三），由 `far` 一起畫，`p.mesh` 只是記位置的空物件。改數量要連 `src/tsl/cosmos/far-planet.ts` 的 `createFarPlanetMat`、`createTracksMat` 的陣列一起改。
 - 伴星（`p.host` 是它的巨行星）排在 `univ.planets` 最後面，`a`、`e`、`inc` 是相對於巨行星的：要位置用 `kepler()`，不要直接用 `orbitAt()`；要照順序列出來用 `Sim.tourOf()`。巨行星與伴星離得近，「最近的天體」可能不是腳下那顆，要問腳下用 `univ.held()`。
 
 - **地形沖刷**：河谷在 `sim/erode.ts` 算、`wear.ts` 排隊、`src/tsl/cosmos/bake.ts` 的 `reliefCalc()` 畫。`eroder` 只准用加減乘除、`Math.floor`、`Math.sqrt`，否則不同裝置會長出不同的河；它的雜訊和 `src/tsl/lib/noise.ts` 是同一條，兩邊要一起改。第 3 層的坑洞雜訊不能讀沖刷結果，人口只有沿河的城市（`banks()`）可以；改 `banks()` 會讓已經去過的新星球換一座城，要改就在 `nav.ts` 的 `cityEra` 加一版。地表貼圖一律經過 `land.on`，坡度在雲圖的 B、A。

@@ -7,7 +7,7 @@ import * as Sim from '../sim/index';
 import { V3, prng, sstep } from './core';
 import { scene, setStage, SUN } from './render';
 import { lightU } from './space';
-import { createYardMat } from '../tsl/cosmos/objects';
+import { createYardMat } from '../tsl/cosmos/yard';
 
 /** 所有方塊併成一個網格。q 是方塊自己的方向；k 是窗戶多密（0 沒有窗） */
 function build() {

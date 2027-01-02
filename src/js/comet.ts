@@ -11,7 +11,7 @@ import { belt } from './belt';
 import { rig } from './rig';
 import { comp } from './system';
 import { univ } from './universe';
-import { createCometMat } from '../tsl/cosmos/objects';
+import { createCometMat } from '../tsl/cosmos/rocks';
 
 const _o = new V3(),
   _m = new THREE.Matrix4(),

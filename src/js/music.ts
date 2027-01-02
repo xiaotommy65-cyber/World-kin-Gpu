@@ -15,6 +15,7 @@ import { sfx } from './sound';
 import { SR, synth } from './synth';
 import { ui } from './ui';
 import { bgm } from './stream';
+import { gate } from './line';
 
 const BPM = 100,
   STEP = 60 / BPM / 4;
@@ -187,6 +188,7 @@ class Score {
   declare motif: number[][];
   declare rnd: any;
   declare next: any;
+  gap = false;
   constructor(c: any, out: any, wet: any, inst: any) {
     this.c = c;
     this.inst = inst;
@@ -319,7 +321,7 @@ class Score {
       r = this.rnd,
       hum = t + r() * 0.009,
       B = STEP * 32;
-    if (pad && p === 0) {
+    if (pad && (p === 0 || (this.gap && p < 24))) {
       // 殘骸只留空心的五度；平時是三和弦加九度（九度太刺耳的和弦改疊八度）
       for (const [i, q] of (dead ? [0, 4] : [0, 2, 4, this.deg(d + 8) - this.deg(d) === 14 ? 8 : 7]).entries())
         this.play(
@@ -328,9 +330,10 @@ class Score {
           t,
           this.fold(this.deg(d + q), i ? 55 : 43),
           i === 3 ? 0.4 : i ? 0.62 : 0.9,
-          B - 0.2,
+          B - p * STEP - 0.2,
           1.9,
         );
+      this.gap = false;
     }
     if (lead && (dead ? k % 4 === 0 : k % 4 !== 1)) {
       const m = this.motif.find(m => m[0] === p);
@@ -403,6 +406,8 @@ class Score {
   run(t: number) {
     const late = Math.floor((this.c.currentTime - this.t0) / STEP);
     if (late > 1) {
+      // 跳過的格子裡有換和弦：鋪底已經沒了，接手那一格要補上，不然會空好幾秒
+      if (this.n % 32 === 0 || (this.n + late) >> 5 > this.n >> 5) this.gap = true;
       this.n += late;
       this.t0 += late * STEP;
     }
@@ -419,6 +424,8 @@ export const music = {
   wet: undefined as any,
   live: undefined as any, // 即時作曲那一條；有錄好的曲子在播時收起來
   bed: undefined as any,
+  out: undefined as any, // 最後一關：切到背景時淡出
+  hall: false, // 即時作曲的殘響接著嗎
   door: undefined as any,
   master: undefined as any,
   Score,
@@ -468,10 +475,11 @@ export const music = {
       cp.threshold.value = -12;
       cp.ratio.value = 4;
       this.bed = g(1);
+      this.out = g(1);
       this.live = g(1);
       this.live.connect(this.master);
       bgm.join(c, this.master);
-      this.master.connect(this.door).connect(cp).connect(this.bed).connect(c.destination);
+      this.master.connect(this.door).connect(cp).connect(this.bed).connect(this.out).connect(c.destination);
       if (GFX !== QUALITY.low) {
         const ir = c.createBuffer(2, c.sampleRate * 3, c.sampleRate);
         for (let k = 0; k < 2; k++) {
@@ -484,11 +492,10 @@ export const music = {
         }
         this.wet = c.createConvolver();
         this.wet.buffer = ir;
-        this.wet.connect(this.live);
       }
       this.make();
     }
-    if (this.c.state !== 'running' && !document.hidden) this.c.resume();
+    if (this.c.state !== 'running' && !document.hidden) gate(this.c, this.out, true);
     bgm.wake();
   },
   // 大爆炸時退到一半以下，兩秒內慢慢回來
@@ -501,7 +508,7 @@ export const music = {
     g.setTargetAtTime(1, t + 0.6, 0.5);
   },
   hide(on: any) {
-    if (this.c) on ? this.c.suspend() : this.c.resume();
+    if (this.c) gate(this.c, this.out, !on);
     bgm.hide(on);
   },
   // 現在該是什麼場面
@@ -542,6 +549,9 @@ export const music = {
     bgm.want(v ? this.now : 'silent');
     const rec = bgm.on;
     if (rec !== this.rec) this.live.gain.setTargetAtTime((this.rec = rec) ? 0 : 1, t, 0.6);
+    // 殘響接著就一直在算，用不到時拔掉
+    const done = !v || (rec && t - bgm.since > 4);
+    if (this.wet && this.hall === done) (this.hall = !done) ? this.wet.connect(this.live) : this.wet.disconnect();
     if (!v) return;
     const S = (this.score ||= new Score(c, this.live, this.wet, this.inst)),
       s = univ.star.home ? 0 : univ.star.seed | 0,
@@ -554,7 +564,7 @@ export const music = {
     }
     S.want = this.now;
     // 錄好的曲子完全接手之後就不必再作曲；要用時從現在的拍子接著走
-    if (rec && t - bgm.since > 4) return;
+    if (done) return;
     if (won) S.cheer(t + 0.05);
     S.run(t + 0.4);
   },

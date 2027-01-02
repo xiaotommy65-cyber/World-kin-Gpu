@@ -108,6 +108,7 @@
 - 新武器不必另外接星球反應。反應自己的坑用 `react.dig()`，延後的動作用 `react.at()`，離開或重建會自動取消。
 - 在 `planet.st` 加欄位，要同時改 `store.apply`、`store.put`、`rebuild`、`touched()` 與 `sim/save.ts` 的 `readPlanet()`。讀某顆星球的紀錄走 `store.rec(key)`。統計欄位要列在 `STAT0`。星球寫進資料庫一律用 `store.jot()`，不要直接 `tx()`：連線斷掉或空間滿時才會補寫。
 - 素材一律走 `assets.load()`，新種類用 `assets.kind()` 登記，不要自己寫 `fetch`。
+- 改音量、停止、暫停聲音一律用 `line.ts` 的 `soft()`、`gate()`，不要直接寫 `.value`、`cancelScheduledValues` 或 `suspend()`：耳機會聽到「啪」。改到聲音跑 `clicks`。
 - 聲音有位置就給 `at`（渲染座標），會動的每幀 `move()`；沒有位置的才用 `pan`。
 - 陀螺儀的角度只能由 `gyro.look()` 拿，不要塞進 `hand.ax`：會被當成拇指拖曳，軟鎖定會因此鬆開。iPhone 的 `requestPermission()` 前面不能有 `await`。
 - 手機多指時瀏覽器不送 `click`，由 `taps` 補送，按鈕照常寫 `onclick`。遊戲中的介面一律 `touch-action:none`。安全區用 `--sl --sr --st --sb` 或 `ui.safe()`。

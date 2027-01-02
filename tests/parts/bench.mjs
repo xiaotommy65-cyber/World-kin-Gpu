@@ -7,5 +7,10 @@ export default async function bench() {
   ok(await ev(() => { const s = document.documentElement.style; return [...s].every(k => s.getPropertyValue(k).length < 200); }), '介面材質只放短網址，換樣式時不必重讀整張圖');
   // 一鍵測試：以訪客身分重新載入，不動存檔；開場沿用上次跑得順的清晰度
   await ev(() => { window.old = 1; }); await p.evaluate(() => document.querySelector('#bLab').click()); await p.waitForFunction(() => !window.old && document.querySelector('#lab') && window.WORLDKILN, null, { timeout: 90000 });
-  ok(await ev(() => { const S = WORLDKILN.store, a = localStorage.getItem('worldkiln.data'); S.s.guide = 5; S.mark = ''; S.save(); return !!a && S.off && !S.pl.size && localStorage.getItem('worldkiln.data') === a; }), '一鍵測試不讀也不寫存檔'); await p.click('#lab [data-a=quit]'); await p.waitForFunction(() => !document.querySelector('#lab') && window.WORLDKILN?.game.mode === 'play', null, { timeout: 90000 }); ok(await ev(() => !WORLDKILN.store.off), '結束後回到自己的進度'); await g.close('效能測試段');
+  ok(await ev(() => { const S = WORLDKILN.store, a = localStorage.getItem('worldkiln.data'); S.s.guide = 5; S.mark = ''; S.save(); return !!a && S.off && !S.pl.size && localStorage.getItem('worldkiln.data') === a; }), '一鍵測試不讀也不寫存檔'); await p.click('#lab [data-a=quit]'); await p.waitForFunction(() => !document.querySelector('#lab') && window.WORLDKILN?.game.mode === 'play', null, { timeout: 90000 }); ok(await ev(() => !WORLDKILN.store.off), '結束後回到自己的進度');
+  // 快速測試與光影都會重新載入，號碼那兩段不按，在這裡真的按一次
+  const press = async (sel, js) => { await ev(s => { window.old = 1; document.querySelector(s).click(); }, sel); await p.waitForFunction(js => !window.old && window.WORLDKILN && new Function('return ' + js)(), js, { timeout: 90000 }); };
+  await press('#lux [data-x="1"]', `document.querySelector('#lux [data-x="1"]').getAttribute('aria-pressed') === 'true'`); await press('#lux [data-x="0"]', `document.querySelector('#lux [data-x="0"]').getAttribute('aria-pressed') === 'true'`); ok(true, '光影按下去真的會換，也換得回來');
+  await press('#bQuick', `document.querySelector('#lab')`); ok(true, '快速測試按了會開始');
+  await g.close('效能測試段');
 }

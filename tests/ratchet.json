@@ -1,6 +1,6 @@
 {
   "any": {
-    "src/js": 2260,
+    "src/js": 2252,
     "src/sim 與 src/data": 0,
     "src/tsl 每百行": 4.2
   },
@@ -19,9 +19,9 @@
     "src/js/mecha.ts": 1091,
     "src/js/patches.ts": 1504,
     "src/js/rack.ts": 974,
-    "src/js/render.ts": 877,
+    "src/js/render.ts": 839,
     "src/js/solid.ts": 825,
-    "src/js/ui.ts": 912,
+    "src/js/ui.ts": 900,
     "src/js/weapons.ts": 1026,
     "src/sim/arms.ts": 904,
     "src/sim/foes.ts": 1062,

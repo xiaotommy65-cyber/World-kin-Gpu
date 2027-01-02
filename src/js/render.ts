@@ -3,6 +3,9 @@ import * as THREE from './three';
 import * as TSL from 'three/tsl';
 import { $, CALM, GFX, PI, Q, TOUCH, TUNE, V3, typeOf } from './core';
 import { parcel } from './parcel';
+import { fold } from './fold';
+import { FrameClock } from './frame-clock';
+import type { Glow } from './glow';
 import { SLIM, aaa, aaaCfg, aaaU } from './aaa';
 import { settle } from './settle';
 import { late } from './late';
@@ -76,7 +79,8 @@ renderer.init().then(() => {
     ready = P.isReady.bind(P);
   if (B.device && new URLSearchParams(location.search).get('parcel') !== '0') parcel(B.device); // ?parcel=0 關掉來比較
   P.isReady = (o: any) => {
-    if (ready(o) || !(must || (window as any).WORLDKILN?.hold) || !o.pipeline) return ready(o); // 測試自己走時間時也等，不然畫面少了什麼要看當時編到哪
+    if (ready(o) || !(must || o.object === fold.mesh || (window as any).WORLDKILN?.hold) || !o.pipeline)
+      return ready(o); // 測試自己走時間時也等，不然畫面少了什麼要看當時編到哪
     if (B.isWebGPUBackend) B.createRenderPipeline(o, null);
     else if (B.get(o.pipeline).programGPU) B._completeCompile(o, o.pipeline);
     return ready(o);
@@ -235,9 +239,9 @@ export const post = new (class {
   declare m3: M4;
   declare fresh: boolean;
   declare big: boolean;
-  gpuTimer: any = null;
-  gpuTimerBusy = false;
-  gpuTimerFailed = false;
+  clock = new FrameClock();
+  /** WebGPU 的光暈不經過引擎；還沒備好或備援模式時是 null */
+  lamp: Glow | null = null;
 
   // 保留與上層（lab.ts / fx.ts / swarm.ts / verify.mjs）相容的公開屬性
   toss = true;
@@ -250,15 +254,9 @@ export const post = new (class {
   };
   lens: (cam: any) => void = () => {};
   mark: (name?: string) => void = () => {};
-  soft: THREE.Mesh[] = [];
-  fold = new THREE.Mesh(new THREE.BufferGeometry());
-  folding = false;
+  soft = fold.soft;
 
   constructor() {
-    this.fold.visible = false;
-    this.fold.renderOrder = 4.95;
-    this.fold.frustumCulled = false;
-
     const hf = { type: THREE.HalfFloatType, depthBuffer: false };
     this.rt = new THREE.RenderTarget(4, 4, {
       type: THREE.HalfFloatType,
@@ -589,6 +587,7 @@ export const post = new (class {
     this.rt.setSize(w, h);
     this.rtD.setSize(w, h);
     this.cmpRT.setSize(w, h);
+    fold.full.setSize(w, h);
     this.mips.forEach((m, i) => m.setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1))));
     this.graph.resize(w, h);
     this.fresh = true;
@@ -600,21 +599,7 @@ export const post = new (class {
     this.graph.mark = this.mark;
     this.mark('場景');
     const cpuStart = this.graph.wantProf ? performance.now() : 0;
-    let timingThis = false;
-    if (this.graph.wantProf && !this.gpuTimerBusy && !this.gpuTimerFailed && aaa.isWebGPU) {
-      try {
-        const GPUTimerCtor = (THREE as any).GPUTimer;
-        if (GPUTimerCtor && !this.gpuTimer && (renderer as any)._initialized !== false) {
-          this.gpuTimer = new GPUTimerCtor(renderer);
-        }
-        if (this.gpuTimer) {
-          this.gpuTimer.begin();
-          timingThis = true;
-        }
-      } catch {
-        this.gpuTimerFailed = true;
-      }
-    }
+    const timed = this.graph.wantProf && aaa.isWebGPU && this.clock.begin(renderer);
     const C = this.comp.uniforms;
     const useDepth = aaa.on;
     const splitPos = aaaU.uSplit.value;
@@ -652,10 +637,12 @@ export const post = new (class {
     // 1. 繪製主世界（若在座艙中先由 prep() 壓入座艙遮罩深度 0.0，確保主世界與空間場皆準確被座艙框遮蔽）
     renderer.setRenderTarget(target);
     const twice = this.over.k > 0, // 座艙要再疊一趟；只畫一趟時，多出來的樣本合併完就丟，不必寫回記憶體
-      deep = twice || aaaCfg.volumetric || aaaCfg.godrays || aaaCfg.gtao; // 沒有人要讀深度的話，深度也不寫回
-    if (useDepth && keepSamples(target, twice, deep)) renderer.setRenderTarget(target);
+      split = !useDepth && target.samples > 0 && fold.want(twice), // 手機：特效等抗鋸齒合併完再疊
+      deep = twice || split || aaaCfg.volumetric || aaaCfg.godrays || aaaCfg.gtao; // 沒有人要讀深度的話，深度也不寫回
+    if (keepSamples(target, twice, deep)) renderer.setRenderTarget(target);
     const masked = this.over.k > 0 && whole(true, () => this.over.prep(cam)); // 座艙先畫的話，由它那一趟清
-    whole(!masked, () => renderer.render(scene, cam));
+    if (split) this.pic = fold.draw(renderer, whole, () => renderer.render(scene, cam));
+    else whole(!masked, () => renderer.render(scene, cam));
 
     // 準備 RenderGraph 共用幀上下文
     this.currVP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
@@ -690,7 +677,7 @@ export const post = new (class {
 
     // 4. 光暈；覆蓋後階段（post_overlay：寬銀幕變形耀斑）夾在中間，這時 mips[0] 還是只縮過、沒疊過的亮部
     this.mark('光暈');
-    this.glow(target, () => {
+    this.glow(this.pic, () => {
       if (!useDepth) return this.graph.disableAll(ctx);
       this.graph.runStage('post_overlay', ctx, true);
       this.mark('光暈');
@@ -717,20 +704,21 @@ export const post = new (class {
 
     if (!this.big) {
       this.tone(null);
-      this.endGpuTimer(timingThis);
+      if (timed) this.clock.end(this.graph);
       this.over.top();
       return this.mark();
     }
     this.tone(this.ldr);
     this.upx.uniforms.t.value = this.ldr.texture;
     blit(this.upx, null);
-    this.endGpuTimer(timingThis);
+    if (timed) this.clock.end(this.graph);
     this.over.top();
     this.mark();
   }
 
   /** 把 src 的亮部收成一張光暈，結果在 mips[0]；mid 在縮完、還沒疊回去時跑 */
   glow(src: RT, mid?: () => void) {
+    if (this.lamp) return this.lamp.draw(src, mid);
     this.mips.forEach((m, i) => {
       const D = this.down[i].uniforms;
       D.t.value = src.texture;
@@ -815,34 +803,12 @@ export const post = new (class {
     renderer.setRenderTarget(rt);
     whole(true, () => this.pipeline.render());
   }
-
-  endGpuTimer(timingThis: boolean) {
-    if (!timingThis || !this.gpuTimer) return;
-    this.gpuTimerBusy = true;
-    try {
-      Promise.resolve(this.gpuTimer.end())
-        .then((res: any) => {
-          this.gpuTimerBusy = false;
-          if (res && typeof res.delta === 'number' && Number.isFinite(res.delta)) {
-            this.graph.gpuMs = this.graph.gpuMs >= 0 ? this.graph.gpuMs * 0.9 + res.delta * 0.1 : res.delta;
-          }
-        })
-        .catch(() => {
-          this.gpuTimerBusy = false;
-          this.gpuTimerFailed = true;
-        });
-    } catch {
-      this.gpuTimerBusy = false;
-      this.gpuTimerFailed = true;
-    }
-  }
 })();
 
 export const scene = new THREE.Scene(),
   camera = new THREE.PerspectiveCamera(38, 1, 0.05, 300),
   shakeCam = camera.clone(),
   eye = { cam: camera };
-scene.add(post.fold);
 
 const grey = (v: number) => {
   const t = new THREE.DataTexture(new Uint8Array([v, v, v, 255]), 1, 1);

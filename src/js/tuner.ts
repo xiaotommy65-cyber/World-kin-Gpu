@@ -14,6 +14,10 @@ import { hud } from './hud';
 import { pace, scale } from './loop';
 import { gpu } from './gpu';
 import { lab, probe } from './lab';
+import { aaa } from './aaa';
+import { line } from './line';
+import { music } from './music';
+import { sfx } from './sound';
 
 export const tuner = {
   init() {
@@ -84,7 +88,7 @@ export const tuner = {
     }
   },
 };
-// 固定流程：靜止 5 秒 → 介面 2 秒（3D 停著不畫，只看瀏覽器自己要花多少）→ 顯示卡實測 → 快速縮放 4 秒 → 轟炸 9 秒，最後特效還在時實測 → 躍遷到下一顆行星 → 抵達後 2 秒 → 低空 5 秒 → 小行星帶 5 秒 → 換到隔壁恆星系 → 飛回來。低空之後也實測一次。
+// 固定流程：靜止 5 秒 → 介面 2 秒（3D 停著不畫，只看瀏覽器自己要花多少）→ 顯示卡實測 → 快速縮放 4 秒 → 轟炸 9 秒，最後特效還在時實測 → 躍遷到下一顆行星 → 抵達後 2 秒 → 低空 5 秒 → 小行星帶 5 秒 → 換到隔壁恆星系 → 飛回來。低空之後也實測一次。快速測試（probe.quick）只走靜止、轟炸、躍遷、抵達、低空，在低空結束。
 // 記錄每一幀的實際間隔、繪圖指令數，以及換星系前後的著色器、模型與貼圖數量
 export const bench = {
   report: undefined as any,
@@ -108,8 +112,10 @@ export const bench = {
   /** 這段時間 3D 不畫，畫面停在上一張 */
   bare: false,
   /** 設定裡的「測試這台裝置」：著色器備好、畫面穩定後自動開始 */
-  async auto(warm: Promise<unknown>) {
+  async auto(warm: Promise<unknown>, quick = false) {
+    probe.quick = quick;
     await lab.open();
+    sfx.unlock(); // 重新載入後沒人按過畫面，聲音不會自己開
     warm.catch(() => {});
     // 著色器還在編的時候量，數字會偏慢。第一次開可能要編一兩分鐘，之後瀏覽器會記住
     const t0 = performance.now();
@@ -131,6 +137,8 @@ export const bench = {
     hud.time(1);
     gpu.time(true);
     gpu.watch(true);
+    line.drops = {};
+    line.most = line.wide = 0;
     this.wait = this.was = '';
     this.on = true;
     this.f = [];
@@ -173,30 +181,32 @@ export const bench = {
     // 實測的最後一次會算進下一幀，那不是卡頓，記在實測頭上
     const ph = this.was.endsWith('實測') ? this.was : this.ph;
     this.was = this.ph;
+    line.at = ph;
     this.f.push([ph, ms, c, this.all, renderer.info.render.drawCalls, (renderer.info.memory as any).programs || 0, W]);
     renderer.info.reset();
     if (!this.ph.endsWith('實測')) this.play += ms / 1000; // 慢的機器光是實測就要好幾分鐘，不算進時限
     if (this.play > this.most) return this.end('測試超時，已取消');
     if (this.ph === '靜止') {
       if (this.t > 5) {
-        this.bare = true;
+        this.bare = !probe.quick;
         this.next('介面');
       }
     } else if (this.ph === '介面') {
-      if (this.t > 2) {
+      if (this.t > 2 || probe.quick) {
         this.bare = false;
         probe.start('軌道');
         this.next('實測');
       }
     } else if (this.ph.endsWith('實測')) {
       if (!probe.step()) return;
-      if (this.ph === '實測') return this.next('縮放');
+      if (this.ph === '實測') return this.next(probe.quick ? '轟炸' : '縮放');
       if (this.ph === '轟炸實測') {
         const L = univ.planets;
         univ.aim(L[(L.indexOf(univ.focus) + 1) % L.length]);
         univ.jump();
         return this.next('躍遷');
       }
+      if (probe.quick) return this.end();
       this.belt();
     } else if (this.ph === '縮放') {
       // 一秒一趟，從遠處衝到貼近再拉開
@@ -281,6 +291,7 @@ export const bench = {
     $('#tbench').disabled = false;
     const G = gpu.time(false);
     gpu.watch(false);
+    line.at = '';
     if (err) {
       lab.done('', err + '。按「結束」回到遊戲後可以再試一次。');
       return tuner.say(err);
@@ -293,7 +304,7 @@ export const bench = {
         `顯示卡：${gpu.backendName}`,
         `瀏覽器：${navigator.userAgent}`,
         `裝置：${navigator.hardwareConcurrency || '?'} 核心，記憶體 ${(navigator as any).deviceMemory || '?'} GB 以上，螢幕 ${innerWidth}×${innerHeight}（${devicePixelRatio} 倍）`,
-        `解析度：內部 ${r.width}×${r.height}，螢幕 ${s.x}×${s.y}，畫質${GFX.name}，倍率 ${this.s0.toFixed(2)} → ${scale.toFixed(2)}`,
+        `解析度：內部 ${r.width}×${r.height}，螢幕 ${s.x}×${s.y}，畫質${GFX.name}，${aaa.on ? '新光影' : '原版光影'}，倍率 ${this.s0.toFixed(2)} → ${scale.toFixed(2)}`,
         `流暢度：螢幕每秒更新 ${pace.hz} 次，目標 ${Math.round(pace.goal())}（設定「${{ auto: '跟著螢幕', 60: '約 60', 30: '約 30' }[pace.pref]}」${pace.lock ? '，撐不住已自動降低' : ''}）`,
       ];
     for (const p of ['靜止', '介面', '縮放', '轟炸', '躍遷', '抵達', '低空', '小行星帶', '換星系', '回程']) {
@@ -337,6 +348,7 @@ export const bench = {
       `著色器準備：${gpu.side ? '背景編譯' : '不支援背景編譯，趁空檔一支一支編'}，${gpu.full ? '測試前已全部備好' : '測試時還沒備好'}（等了 ${this.prep.toFixed(0)} 秒）`,
       `模型 ${m.geo} → ${e.geo}，貼圖 ${m.tex} → ${e.tex}`,
     );
+    out.push(line.report(sfx.ctx, music.c));
     const d = tuneDiff();
     if (Object.keys(d).length) out.push('調整值：' + JSON.stringify(d));
     this.report = out.join('\n');

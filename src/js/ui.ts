@@ -1,5 +1,6 @@
 /* ───────────── 選單、武器庫、圖鑑、設定、開始畫面 ───────────── */
-import { $, CALM, KNOBS, PI, PLANETS, Q, TUNE, clamp, gfxPref, lerp, rnd, saveTune, sstep } from './core';
+import { look } from './look';
+import { $, CALM, KNOBS, PI, PLANETS, TUNE, clamp, lerp, rnd, saveTune, sstep } from './core';
 import { game } from './state';
 import { orbit } from './render';
 import { FEATS, store } from './store';
@@ -10,6 +11,7 @@ import { CLASS_IDS, ODD_IDS, type Run } from '../sim/index';
 import { backup } from './backup';
 import { WEAPONS, unwind } from './weapons';
 import { foes } from './foes';
+import { line, snip } from './line';
 import { sfx } from './sound';
 import { input } from './input';
 import { bus, emit } from './bus';
@@ -67,7 +69,7 @@ const spot = () => {
 /* 介面音：短促的金屬輕敲。開選單時遊戲音訊會暫停，所以自己用一個音訊環境 */
 export const chime = {
   c: null as any,
-  s: null as any,
+  s: null as null | { s: AudioBufferSourceNode; v: GainNode },
   t: 0,
   // 有錄音就播錄音，沒有就敲合成音（f 是 0 代表沒錄音時不出聲）。
   // 一個動作只留一聲：按鈕打開選單時，開門聲會蓋過按鍵聲
@@ -76,13 +78,13 @@ export const chime = {
     if (!b || !(b instanceof AudioBuffer)) return f && this.play(f, g);
     if (sfx.muted || !sfx.ctx) return;
     try {
-      const c = (this.c ||= new AudioContext()),
+      const c = (this.c ||= line.open()),
         s = c.createBufferSource(),
         v = c.createGain(),
         now = performance.now();
-      if (now - this.t < 80) this.s?.stop();
+      if (now - this.t < 80 && this.s) snip(c, this.s.s, this.s.v);
       this.t = now;
-      this.s = s;
+      this.s = { s, v };
       this.last = name;
       s.buffer = b;
       s.playbackRate.value = rate;
@@ -96,7 +98,7 @@ export const chime = {
   knock(a: number, b: number, d: number, g: number) {
     if (sfx.muted || !sfx.ctx) return;
     try {
-      const c = (this.c ||= new AudioContext()),
+      const c = (this.c ||= line.open()),
         t = c.currentTime,
         o = c.createOscillator(),
         v = c.createGain();
@@ -113,7 +115,7 @@ export const chime = {
   play(f = 1, g = 0.05) {
     if (sfx.muted || !sfx.ctx) return;
     try {
-      const c = (this.c ||= new AudioContext()),
+      const c = (this.c ||= line.open()),
         t = c.currentTime;
       for (const [k, a, d] of [
         [1240, 1, 0.05],
@@ -309,22 +311,7 @@ export const ui: UiShape = {
       };
       this.foes();
     }
-    for (const b of document.querySelectorAll<any>('#gfx button')) {
-      b.setAttribute('aria-pressed', b.dataset.q === gfxPref);
-      b.onclick = () => {
-        if (b.dataset.q === gfxPref) return;
-        try {
-          localStorage.setItem('worldkiln.gfx', b.dataset.q);
-        } catch {}
-        store.save();
-        sessionSet('go');
-        if (Q.has('q')) {
-          const u = new URL(location.href);
-          u.searchParams.delete('q');
-          location.replace(u);
-        } else location.reload();
-      };
-    }
+    look();
     for (const b of document.querySelectorAll<any>('#pace button'))
       b.onclick = () => {
         pace.set(b.dataset.f);
@@ -390,9 +377,10 @@ export const ui: UiShape = {
       if (this.title) this.start();
       openStudio();
     };
-    $('#bLab').onclick = () => {
+    const test = (quick = false) => {
       store.save();
       sessionSet('bench');
+      if (quick) sessionSet('quick');
       if (sessionHas('bench')) return location.reload();
       // 不准記東西的瀏覽器帶不過重新載入：就地測，之後都不存檔，按「結束」才重新載入
       store.off = true;
@@ -400,9 +388,11 @@ export const ui: UiShape = {
       if (this.title) this.start();
       openTuner().then(() => {
         late.tuner.now!.tuner.open(false);
-        late.tuner.now!.bench.auto(Promise.resolve());
+        late.tuner.now!.bench.auto(Promise.resolve(), quick);
       });
     };
+    $('#bLab').onclick = () => test();
+    $('#bQuick').onclick = () => test(true);
     $('#bTune').setAttribute(
       'aria-pressed',
       KNOBS.some(k => TUNE[k[1]] !== k[3]),

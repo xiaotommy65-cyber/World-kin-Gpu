@@ -316,14 +316,16 @@ export const fx: FxShape = {
   },
   light(n, { h = 0.25, c = [6, 3.4, 1.4], d = 0.5, f = 9 }) {
     this.li = (this.li % (NL - 1)) + 1;
-    Object.assign(this.lights[this.li], { t: 0, d, c });
-    U.uLA.value[this.li].set(n.x * (1 + h), n.y * (1 + h), n.z * (1 + h), f);
-    if (aaa.on && aaaCfg.xLights > 0) {
-      const cap = Math.min(24, aaaCfg.xLights);
-      const i = (this.xLi = (this.xLi + 1) % cap);
-      Object.assign(this.xLights[i], { t: 0, d: Math.max(d, 0.35), c });
-      aaaU.uXLA.value[i].set(n.x * (1 + h), n.y * (1 + h), n.z * (1 + h), f);
+    const o = this.lights[this.li],
+      at = U.uLA.value[this.li];
+    // 位子滿了、原本那盞還亮著：移到擴充的那一組繼續亮完。同一盞只在一邊，否則會亮兩次
+    if (o.t < o.d && aaa.on && aaaCfg.xLights > 0) {
+      const i = (this.xLi = (this.xLi + 1) % Math.min(24, aaaCfg.xLights));
+      Object.assign(this.xLights[i], { t: o.t, d: o.d, c: o.c.map((v: number) => v / 0.58) }); // 擴充的那組在著色器裡只算 0.58 倍
+      aaaU.uXLA.value[i].copy(at);
     }
+    Object.assign(o, { t: 0, d, c });
+    at.set(n.x * (1 + h), n.y * (1 + h), n.z * (1 + h), f);
   },
   punch(shake, stop = 0, flash = 0, c = [1, 0.85, 0.65]) {
     this.shake = Math.min(1.7, this.shake + shake);

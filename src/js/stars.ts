@@ -3,7 +3,7 @@
 import * as THREE from './three';
 import * as Sim from '../sim/index';
 import { HOME, LV, cellStars, info, tint } from '../sim/index';
-import { V3, sstep } from './core';
+import { V3, prng, sstep } from './core';
 import { camera, setStage } from './render';
 import { quadGeo, viewU } from './space';
 import { createDustMat, createStarsMat } from '../tsl/cosmos/sky';
@@ -188,6 +188,8 @@ export const stars = new (class {
     return a.map(({ s }: any) => ({ s: oneStar(s), d: Math.hypot(s.x - g.x, s.y - g.y, s.z - g.z) }));
   }
 })();
+// 太空塵用自己的亂數：共用的話，別處多抽一次，固定鏡位比對就會多出一道星塵
+const speck = prng(360);
 /* 無尺度太空塵：兩層單位方盒依速度的對數接力淡入淡出，任何速度都有掠過感 */
 export const dust = new (class {
   declare o: V3[];
@@ -196,7 +198,7 @@ export const dust = new (class {
   constructor(n = 360) {
     const g = quadGeo(n * 2),
       a = new Float32Array(n * 8);
-    for (let i = 0; i < n * 2; i++) a.set([Math.random(), Math.random(), Math.random(), i < n ? 0 : 1], i * 4);
+    for (let i = 0; i < n * 2; i++) a.set([speck(), speck(), speck(), i < n ? 0 : 1], i * 4);
     g.setAttribute('aA', new THREE.InstancedBufferAttribute(a, 4));
     this.o = [new V3(), new V3()];
     this.u = {
@@ -221,7 +223,7 @@ export const dust = new (class {
         o = this.o[slot];
       if ((o as any).box !== box) {
         (o as any).box = box;
-        o.set(Math.random(), Math.random(), Math.random());
+        o.set(speck(), speck(), speck());
       }
       o.addScaledVector(v, dt / box);
       o.set(o.x - Math.floor(o.x), o.y - Math.floor(o.y), o.z - Math.floor(o.z));

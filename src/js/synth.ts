@@ -1,7 +1,9 @@
 /* ───────────── 合成音 ─────────────
    沒有錄音檔時用算的：每種聲音一段配方，由幾個振盪器與雜訊疊起來。播放、音量與位置在 sound.ts。 */
-import { rnd } from './core';
+import { prng, rnd } from './core';
 
+// 雜訊用自己的亂數：聲音在背景合成，快慢每次不同，共用的話會打亂遊戲其他地方的亂數（固定鏡位比對就會偶爾多一道星塵）
+const hush = prng(20270102);
 export const SR = 44100;
 export const synth = {
   async render(d: number, build: any) {
@@ -13,7 +15,7 @@ export const synth = {
     const b = c.createBuffer(2, d * SR, SR);
     for (let k = 0; k < 2; k++) {
       const x = b.getChannelData(k);
-      for (let i = 0; i < x.length; i++) x[i] = Math.random() * 2 - 1;
+      for (let i = 0; i < x.length; i++) x[i] = hush() * 2 - 1;
     }
     const s = c.createBufferSource();
     s.buffer = b;

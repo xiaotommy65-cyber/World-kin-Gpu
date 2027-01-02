@@ -4,7 +4,7 @@ import { game } from './state';
 import { orbit } from './render';
 import { FEATS, store } from './store';
 import { CLS, ODD, info, rig, tint, univ } from './universe';
-import { CLASS_IDS, ODD_IDS } from '../sim/index';
+import { CLASS_IDS, ODD_IDS, type Run } from '../sim/index';
 import { backup } from './backup';
 import { WEAPONS, unwind } from './weapons';
 import { foes } from './foes';
@@ -835,7 +835,7 @@ export const ui: UiShape = {
   /* 毀滅結算 */
   result() {
     const p = game.planet,
-      r = p.st.run || { t: 0, w: {} as Record<string, any> },
+      r: Run = p.st.run || { t: 0, w: {} },
       w = WEAPONS.filter(w => r.w[w.id]).sort((a, b) => r.w[b.id] - r.w[a.id]),
       f = (this.fresh || []).filter((f: any) => store.s.feats[f.id] >= (r.at || 0));
     this.q = this.q.filter((x: any) => !f.includes(x)); // 已經列在結算的，之後不再跳一次

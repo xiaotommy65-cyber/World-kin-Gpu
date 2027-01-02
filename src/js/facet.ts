@@ -241,6 +241,25 @@ export const facet = {
 };
 /* 收零件的籃子：每個零件轉到定位後寫進同一組陣列，順便記下材質、骨頭與邊線資料。
    bn 現在這個零件屬於哪根骨頭；later 是陣列時邊線先排隊，由 run() 一件一件算 */
+type Add = {
+  (
+    g: Geo,
+    mat: number,
+    x: number,
+    y: number,
+    z: number,
+    rx?: number,
+    ry?: number,
+    rz?: number,
+    sx?: number,
+    sy?: number,
+    sz?: number,
+  ): void;
+  /** 每個頂點轉到定位後再改一次（貼合身形用） */
+  fit?: ((v: V3) => void) | null;
+  /** 邊緣效果縮小幾倍，見 facet.add 的 k */
+  fine?: number;
+};
 export class Basket {
   P: number[] = [];
   M: number[] = [];
@@ -253,7 +272,7 @@ export class Basket {
   private e = new THREE.Euler();
   private q = new THREE.Quaternion();
   private v = new V3();
-  add: any = (g: any, mat: number, x: any, y: any, z: any, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
+  add: Add = (g, mat, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
     const { P, M, B, FC, v, m4 } = this;
     if (g.index) g = g.toNonIndexed();
     const p0 = P.length,
@@ -295,19 +314,19 @@ export class Basket {
   }
 }
 /* 裝甲造型：一段段切角截面往上疊。每一列是 [高, 半寬, 半深, 切角, 偏右, 偏後]。S.b 是上下兩端要倒角多寬（大塊裝甲用） */
-export function loft(S: any) {
+export function loft(S: number[][] & { b?: number }) {
   const up = S[S.length - 1][0] > S[0][0];
   if (S.b) {
-    const cap = (a: any, c: any) => {
-      const u = Math.min(0.5, S.b / Math.abs(c[0] - a[0])),
+    const cap = (a: number[], c: number[]) => {
+      const u = Math.min(0.5, S.b! / Math.abs(c[0] - a[0])),
         m = [0, 1, 2, 3, 4, 5].map(i => lerp(a[i] ?? (i === 3 ? 0.35 : 0), c[i] ?? (i === 3 ? 0.35 : 0), u));
-      return [[a[0], a[1] - S.b, a[2] - S.b, a[3], a[4], a[5]], m];
+      return [[a[0], a[1] - S.b!, a[2] - S.b!, a[3], a[4], a[5]], m];
     };
     const n = S.length;
     S = [...cap(S[0], S[1]), ...S.slice(1, -1), ...cap(S[n - 1], S[n - 2]).reverse()];
   }
-  const P: any = [],
-    R = S.map(([y, w, d, c = 0.35, x = 0, z = 0]: any) => {
+  const P: number[] = [],
+    R = S.map(([y, w, d, c = 0.35, x = 0, z = 0]) => {
       const k = Math.min(w, d) * c;
       return [
         [-w, -d + k],
@@ -320,7 +339,7 @@ export function loft(S: any) {
         [-w + k, -d],
       ].map(([a, b]) => [a + x, y, b + z]);
     }),
-    t = (...v: any) => v.forEach((q: any) => P.push(...q));
+    t = (...v: number[][]) => v.forEach(q => P.push(...q));
   for (let i = 1; i < R.length; i++)
     for (let k = 0; k < 8; k++) {
       const a = R[i - 1][k],
@@ -332,7 +351,7 @@ export function loft(S: any) {
   for (const [r, o] of [
     [R[0], !up],
     [R[R.length - 1], up],
-  ])
+  ] as [number[][], boolean][])
     for (let k = 1; k < 7; k++) o ? t(r[0], r[k], r[k + 1]) : t(r[0], r[k + 1], r[k]);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));

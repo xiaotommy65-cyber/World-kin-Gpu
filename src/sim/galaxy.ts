@@ -4,6 +4,7 @@ import { type P3, type Rand, TAU, clamp, lerp, mix32, prng, sstep, unit } from '
 import { dressPlanets, dressSun, landmarkOf } from './landmark';
 import { girth, lot, resize } from './size';
 import type { PlanetType, RGB } from './planet-type';
+import type { Run } from './save';
 
 export const AU = 23481,
   LY = 1.48496e9;
@@ -73,7 +74,15 @@ export interface Planet extends Orbit {
   tough: number;
   v: number;
   /** ev：在這顆星球上發生過、不會再來一次的事件 */
-  st: { integrity: number; alive: number; dead: boolean; snap: unknown; ev?: string[]; [k: string]: unknown };
+  st: {
+    integrity: number;
+    alive: number;
+    dead: boolean;
+    snap: unknown;
+    ev?: string[];
+    run?: Run;
+    [k: string]: unknown;
+  };
 }
 
 // 銀河密度：指數盤 × 對數螺旋臂 ＋ 核球（與天空著色器同一公式）

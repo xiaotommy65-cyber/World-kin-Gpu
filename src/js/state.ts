@@ -4,7 +4,7 @@ import * as Sim from '../sim/index';
 
 export const game = {
   mode: 'boot',
-  planet: null as any,
+  planet: null as unknown as Sim.Planet,
   weapon: 0,
   time: 1,
   integrity: 100,

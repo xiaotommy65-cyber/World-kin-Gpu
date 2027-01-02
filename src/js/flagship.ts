@@ -10,7 +10,7 @@ import { front, rear } from './flagship/hull';
 import { engines, guns, shield } from './flagship/gear';
 import { core } from './flagship/core';
 
-export const flagship = (add: any, L: any, on: any) => {
+export const flagship = (add: any, L: any, on: (part: number) => void) => {
   const Y = yard(add, L);
   // 順序不能換：斷口與排氣管共用一串固定的亂數
   for (const part of [front, rear, guns, shield, engines, core]) part(Y, on);

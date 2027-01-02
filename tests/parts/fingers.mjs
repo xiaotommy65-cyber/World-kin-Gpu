@@ -35,5 +35,4 @@ export default async function fingers() {
   // 長槍快飛回來時先點了：回來就出手，不吃鍵
   const early = await ev(() => { const W = WORLDKILN, n = () => W.store.s.w.lance || 0; let t = 0; while (W.lance.out && t++ < 400) W.advance(1 / 60); W.lance.cd = .08; const a = n(); W.input.aim = true; W.hud.arm(W.game.weapon); document.querySelector('#bFire').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 77, pointerType: 'touch' })); dispatchEvent(new Event('blur')); for (let i = 0; i < 30; i++) W.advance(1 / 60); return n() - a; }); ok(early === 1, '早按 0.1 秒的長槍會記住，不吃鍵', String(early));
   await g.close('多指段（直向）');
-  await this.thumbs();
 }

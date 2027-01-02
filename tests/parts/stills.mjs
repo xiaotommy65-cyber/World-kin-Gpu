@@ -2,6 +2,6 @@
 import { ok } from '../kit.mjs';
 import { stills } from '../stills.mjs';
 
-export default async function stills() {
+export default async function part() {
   await stills(ok, 'stills');
 }

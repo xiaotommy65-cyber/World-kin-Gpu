@@ -1,6 +1,7 @@
 /* ───────────── 輕量 RenderGraph 管線註冊表與 Pass 耗時探針（Phase 2A） ─────────────
    統一管理 WebGPU AAA 後製 Pass 的生命週期、尺寸縮放、階段執行（主世界深度階段 pre_overlay vs 座艙覆蓋後 post_overlay）
    與即時 EMA 耗時統計（stats 是程式送出指令的時間，gpu 才是顯示卡真的花的時間），避免 render.ts 膨脹並確保主世界深度緩衝不被座艙 clearDepth() 汙染。 */
+import type { RenderTarget } from './three';
 import { Q } from './core';
 
 export type RenderStage = 'pre_overlay' | 'post_overlay';
@@ -32,6 +33,16 @@ export interface RenderPass {
   resize?(w: number, h: number): void;
   run(ctx: RenderPassContext): void;
   off?(ctx: RenderPassContext): void;
+}
+
+/** 抗鋸齒多出來的樣本（顏色、深度）畫完要不要寫回記憶體。寫回很貴，手機尤其明顯。建立時就定了，變了要重建，這時回傳 true */
+export function keepSamples(rt: RenderTarget, color: boolean, depth: boolean) {
+  if (!rt.samples || (rt.storeMultisampledColorBuffer === color && rt.storeMultisampledDepthBuffer === depth))
+    return false;
+  rt.storeMultisampledColorBuffer = color;
+  rt.storeMultisampledDepthBuffer = depth;
+  rt.dispose();
+  return true;
 }
 
 const showProf = Q.get('prof') === '1';

@@ -2,9 +2,10 @@
 import * as THREE from './three';
 import * as TSL from 'three/tsl';
 import { $, CALM, GFX, PI, Q, TOUCH, TUNE, V3, typeOf } from './core';
-import { aaa, aaaCfg, aaaU } from './aaa';
+import { parcel } from './parcel';
+import { SLIM, aaa, aaaCfg, aaaU } from './aaa';
 import { late } from './late';
-import { RenderGraph, RenderPassContext } from './render-graph';
+import { RenderGraph, RenderPassContext, keepSamples } from './render-graph';
 import { HUBS } from './glsl';
 import { civOf, hubsOf } from '../sim/city';
 import { createBakeMat } from '../tsl/cosmos/bake';
@@ -33,6 +34,7 @@ export const renderer = new THREE.WebGPURenderer({
 });
 renderer.toneMapping = THREE.NoToneMapping;
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+renderer.lighting.enabled = false; // 打光全是自己算的，沒有用引擎的燈：不必每畫一樣東西都重查一次燈光有沒有變
 renderer.autoClear = false;
 
 export const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)),
@@ -71,6 +73,7 @@ renderer.init().then(() => {
   const P = (renderer as any)._pipelines,
     B = (renderer as any).backend,
     ready = P.isReady.bind(P);
+  if (B.device && new URLSearchParams(location.search).get('parcel') !== '0') parcel(B.device); // ?parcel=0 關掉來比較
   P.isReady = (o: any) => {
     if (ready(o) || !(must || (window as any).WORLDKILN?.hold) || !o.pipeline) return ready(o); // 測試自己走時間時也等，不然畫面少了什麼要看當時編到哪
     if (B.isWebGPUBackend) B.createRenderPipeline(o, null);
@@ -541,7 +544,7 @@ export const post = new (class {
           }
           if (!this.ana1Mat) {
             this.ana1Mat = M.createAnamorphicPass1Mat({
-              t: { value: ctx.colorRT.texture },
+              t: { value: (SLIM ? this.mips[0] : ctx.colorRT).texture },
               uPx: { value: new THREE.Vector2() },
               uThresh: { value: 2.65 },
             });
@@ -550,7 +553,8 @@ export const post = new (class {
               uPx: { value: new THREE.Vector2() },
             });
           }
-          this.ana1Mat.uniforms.t.value = ctx.colorRT.texture;
+          // 手機讀光暈已經縮半、只留亮部的那張，不必再把整張原圖讀一遍
+          this.ana1Mat.uniforms.t.value = (SLIM ? this.mips[0] : ctx.colorRT).texture;
           this.ana1Mat.uniforms.uPx.value.set(1 / this.ana1RT.width, 1 / this.ana1RT.height);
           this.ana2Mat.uniforms.uPx.value.set(1 / this.ana2RT.width, 1 / this.ana2RT.height);
           blit(this.ana1Mat, this.ana1RT);
@@ -647,12 +651,9 @@ export const post = new (class {
 
     // 1. 繪製主世界（若在座艙中先由 prep() 壓入座艙遮罩深度 0.0，確保主世界與空間場皆準確被座艙框遮蔽）
     renderer.setRenderTarget(target);
-    const twice = this.over.k > 0; // 座艙要再疊一趟；只畫一趟時，多出來的樣本合併完就丟，不必寫回記憶體
-    if (target.samples && useDepth && target.storeMultisampledColorBuffer !== twice) {
-      target.storeMultisampledColorBuffer = twice;
-      target.dispose(); // 丟不丟在建立時就定了，要重建
-      renderer.setRenderTarget(target);
-    }
+    const twice = this.over.k > 0, // 座艙要再疊一趟；只畫一趟時，多出來的樣本合併完就丟，不必寫回記憶體
+      deep = twice || aaaCfg.volumetric || aaaCfg.godrays || aaaCfg.gtao; // 沒有人要讀深度的話，深度也不寫回
+    if (useDepth && keepSamples(target, twice, deep)) renderer.setRenderTarget(target);
     const masked = this.over.k > 0 && whole(true, () => this.over.prep(cam)); // 座艙先畫的話，由它那一趟清
     whole(!masked, () => renderer.render(scene, cam));
 
@@ -687,20 +688,19 @@ export const post = new (class {
 
     this.lens(cam);
 
-    // 4. 覆蓋後階段（post_overlay）：GTAO、寬銀幕變形耀斑
-    if (useDepth) {
+    // 4. 光暈；覆蓋後階段（post_overlay：GTAO、寬銀幕變形耀斑）夾在中間，這時 mips[0] 還是只縮過、沒疊過的亮部
+    this.mark('光暈');
+    this.glow(target, () => {
+      if (!useDepth) return this.graph.disableAll(ctx);
       this.graph.runStage('post_overlay', ctx, true);
-      this.pic = ctx.colorRT;
-    } else {
-      this.graph.disableAll(ctx);
-    }
+      this.mark('光暈');
+    });
     if (this.graph.wantProf) {
       const cpuMs = performance.now() - cpuStart;
       this.graph.cpuMs = this.graph.cpuMs > 0 ? this.graph.cpuMs * 0.9 + cpuMs * 0.1 : cpuMs;
     }
     this.graph.tickHUD(aaa.tier, aaa.isWebGPU, late.gpuFx.now?.gpuFx.statusLine() || '');
 
-    this.mark('光暈');
     C.t.value = this.pic.texture;
     const M = this.meter.uniforms;
     M.t.value = this.pic.texture;
@@ -713,7 +713,6 @@ export const post = new (class {
     C.uAd.value = (TUNE.adapt as any) * (1 - 0.7 * this.over.k);
     C.uOut.value = this.big ? 1 : 0;
     this.sceneTexNode.value = this.pic.texture;
-    this.glow(this.pic);
     this.mark('調色');
 
     if (!this.big) {
@@ -730,8 +729,8 @@ export const post = new (class {
     this.mark();
   }
 
-  /** 把 src 的亮部收成一張光暈，結果在 mips[0] */
-  glow(src: RT) {
+  /** 把 src 的亮部收成一張光暈，結果在 mips[0]；mid 在縮完、還沒疊回去時跑 */
+  glow(src: RT, mid?: () => void) {
     this.mips.forEach((m, i) => {
       const D = this.down[i].uniforms;
       D.t.value = src.texture;
@@ -739,6 +738,7 @@ export const post = new (class {
       blit(this.down[i], m);
       src = m;
     });
+    mid?.();
     for (let i = this.mips.length - 1; i > 0; i--) {
       const s = this.mips[i],
         U = this.up[i - 1].uniforms;

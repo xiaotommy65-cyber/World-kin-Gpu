@@ -93,13 +93,14 @@ const CASES: Case[] = [
   ['不畫鏡頭橫光', layer('anamorphic')],
   ['原版畫面', classic],
   ['連同影子與大氣表', () => ((full = true), () => (full = false))],
-  ['全部再一次', () => () => 0], // 和第一項差很多，代表中途發燙降速，中間那幾項不能直接相減
 ];
 /** 特效滿天飛的那一刻只量和特效有關的 */
 const FIRE: Case[] = [CASES[0], ['不抗鋸齒', edge(0)]];
 export const probe = {
   list: CASES,
   i: 0,
+  /** 上一次量「全部」要幾毫秒 */
+  base: 0,
   at: '',
   out: [] as [string, string[]][],
   size: '',
@@ -132,15 +133,29 @@ export const probe = {
       this.size = `${post.rt.width}×${post.rt.height}`;
       await shoot(12); // 顯示卡閒著時會降速，先讓它熱起來
     }
-    const back = c[1](),
+    const out = this.out[this.out.length - 1][1];
+    if (this.i === 1) {
+      this.base = await time();
+      out.push(`${c[0]} ${this.base.toFixed(1)}（其中程式 ${cpu.toFixed(1)}）`);
+      return;
+    }
+    // 手機越跑越燙會降速，前後差可以比要量的東西還大：每一項的前後都量一次「全部」，只報和它們平均差多少
+    const back = c[1]();
+    let ms = 0;
+    try {
       ms = await time();
-    back();
-    this.out[this.out.length - 1][1].push(
-      `${c[0]} ${ms.toFixed(1)}${c[0] === '全部再一次' ? `（其中程式 ${cpu.toFixed(1)}）` : ''}`,
-    );
+    } finally {
+      back();
+    }
+    const was = this.base;
+    this.base = await time();
+    const d = ms - (was + this.base) / 2;
+    out.push(`${c[0]} ${d > 0 ? '+' : ''}${d.toFixed(1)}（全部 ${this.base.toFixed(1)}）`);
   },
   lines() {
-    return this.out.map(([at, L]) => `顯示卡實測・${at}（${this.size}，每張毫秒）：${L.join('、')}`);
+    return this.out.map(
+      ([at, L]) => `顯示卡實測・${at}（${this.size}，每張毫秒；+ 是比「全部」慢，- 是比「全部」快）：${L.join('、')}`,
+    );
   },
 };
 

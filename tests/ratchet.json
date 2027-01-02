@@ -1,6 +1,6 @@
 {
   "any": {
-    "src/js": 2263,
+    "src/js": 2260,
     "src/sim 與 src/data": 0,
     "src/tsl 每百行": 4.2
   },
@@ -19,7 +19,7 @@
     "src/js/mecha.ts": 1091,
     "src/js/patches.ts": 1504,
     "src/js/rack.ts": 974,
-    "src/js/render.ts": 878,
+    "src/js/render.ts": 877,
     "src/js/solid.ts": 825,
     "src/js/ui.ts": 912,
     "src/js/weapons.ts": 1026,
@@ -28,7 +28,7 @@
     "src/tsl/combat/vfx.ts": 971,
     "src/tsl/cosmos/bake.ts": 1124,
     "src/tsl/cosmos/objects.ts": 1247,
-    "src/tsl/cosmos/planet.ts": 1236,
+    "src/tsl/cosmos/planet.ts": 1191,
     "src/tsl/cosmos/sky.ts": 1605,
     "src/tsl/craft/armory.ts": 815,
     "src/tsl/craft/dock.ts": 992
@@ -40,12 +40,6 @@
     "ultra": 0.85
   },
   "idle": [],
-  "放寬": {
-    "src/js/flight.ts": "用說的叫它前進、副駕代瞄的兩個接點",
-    "src/js/ui.ts": "設定頁的手勢與語音開關",
-    "src/assist/patchTracker.ts": "使用者另外做的手勢語音套件，原樣收進來，不拆",
-    "src/assist/voiceCommandRouter.ts": "使用者另外做的手勢語音套件，原樣收進來，不拆"
-  },
   "趟數": {
     "low": {
       "遠": [
@@ -87,5 +81,11 @@
         3.7
       ]
     }
+  },
+  "放寬": {
+    "src/js/flight.ts": "用說的叫它前進、副駕代瞄的兩個接點",
+    "src/js/ui.ts": "設定頁的手勢與語音開關",
+    "src/assist/patchTracker.ts": "使用者另外做的手勢語音套件，原樣收進來，不拆",
+    "src/assist/voiceCommandRouter.ts": "使用者另外做的手勢語音套件，原樣收進來，不拆"
   }
 }

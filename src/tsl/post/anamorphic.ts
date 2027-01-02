@@ -3,6 +3,7 @@
    高門檻（uThresh = 2.65）僅對真正極端 HDR 光核（太陽本體、軌道光矛核心、重武器爆發、高塔航空警戒燈）
    拉出銳利克制的科幻電影冷青／暖金細光絲，絕不讓正常行星邊緣或夜面艦體環泛白糊成一片。 */
 import * as TSL from 'three/tsl';
+import { SLIM } from '../../js/aaa';
 import { makePassMat, passUV, refTex2D, refU } from '../helpers';
 
 const { Fn, float, vec2, vec3, vec4, max, min, clamp, smoothstep, mix } = TSL as any;
@@ -22,7 +23,9 @@ export function createAnamorphicPass1Mat(U: Record<string, any>) {
     for (let i = -5; i <= 5; i++) {
       const w = WEIGHTS[Math.abs(i)];
       const su = clamp(uv.add(vec2(uPx.x.mul(i * 1.8), 0.0)), vec2(0.001), vec2(0.999));
-      const c = max(t.sample(su).level(0.0).rgb, vec3(0.0));
+      const raw = max(t.sample(su).level(0.0).rgb, vec3(0.0)).toVar();
+      // 手機讀的是光暈那張，亮部壓過（見 createBloomDownMat），先還原
+      const c = SLIM ? raw.div(max(vec3(1.0).sub(raw.mul(0.22)), vec3(0.05))) : raw;
       const lum = max(c.r, max(c.g, c.b));
       // 嚴格高門檻：一般行星晨昏弧、雲層與艦身自發光不觸發糊霧，僅極高能核心拉出細銳光絲
       const mask = smoothstep(uThresh, uThresh.mul(1.85), lum);

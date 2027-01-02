@@ -10,7 +10,7 @@ const ALL = '*';
 const NONE = '';
 const LOOK = 'render core exotic'; // 改到外觀一定要跑的三段
 // 一段太久就拆成幾段，才能分給不同機器同時跑。下面的表只寫左邊的名字，同一家的會一起跑
-export const KIN = { render: 'ultra skins fine stills vistas', core: 'pace', lean: 'full', collapse: 'swarm', files: 'sounds', react: 'burn', exodus: 'trail', save: 'wipe', mend: 'lost', tuner: 'bench', assist: 'numbers copilot' };
+export const KIN = { render: 'ultra skins fine stills vistas', core: 'pace', lean: 'full', collapse: 'swarm', files: 'sounds', react: 'burn', exodus: 'trail', save: 'wipe', mend: 'lost', tuner: 'bench', assist: 'numbers dial copilot' };
 const js = {
   // 底層：誰都會用到，壞了到處都壞
   'core state space three main wire bus glsl range pool spring': ALL,
@@ -137,7 +137,7 @@ const sim = {
   save: 'save backup mend',
   'voyage dawn': 'camera universe course wards',
   wards: 'wards seed course',
-  'assist heard': 'assist',
+  'assist heard dial': 'assist',
 };
 const data = {
   arms: 'weapons arsenal rack foes grapple rift',

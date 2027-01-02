@@ -392,6 +392,7 @@ function frame(now: number) {
   const Y = late.dock.now?.dock; // 改裝所開著：遊戲停住，整張畫面歸它
   if (Y?.on) {
     Y.frame(WORLDKILN.hold ? 0 : rd);
+    if (!WORLDKILN.hold) late.assist.now?.assist.tick(rd); // 遊戲停住了，還是要能用說的換塗裝
     return Y.ready ? perf.tick(raw, performance.now() - c0) : perf.relax();
   }
   if (!WORLDKILN.hold) advance(rd);

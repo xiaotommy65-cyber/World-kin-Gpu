@@ -6,7 +6,9 @@
 import { AIMS, ARMS, DEEDS, ORDERS, WORDS } from '../data/assist';
 import { SOUNDS } from '../data/sounds';
 
-export type Syl = { c: string; s: string; f: string };
+/** o 是另一個讀音（音樂、快樂；調高、調查） */
+export type Syl = { c: string; s: string; f: string; o?: string };
+const TWO: Record<string, string> = { 樂: 'le', 調: 'diao', 重: 'chong', 還: 'hai', 度: 'duo' };
 export type Way = '' | 'open' | 'shut' | 'use' | 'pick' | 'not';
 /** 一句話拆成的三樣：換哪把、瞄哪裡、打不打 */
 export interface Plan {
@@ -51,7 +53,7 @@ export const hear = (t: string): Syl[] => {
   if (L) return L;
   L = [...t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')].map(c => {
     const s = say.get(c) || c;
-    return { c, s, f: fold(s) };
+    return { c, s, f: fold(s), o: TWO[c] };
   });
   if (memo.size > 3000) memo.clear();
   memo.set(t, L);
@@ -61,7 +63,7 @@ const head = (f: string) => /^[^aeiouv]*/.exec(f)![0];
 /** 兩個字的聲音有多像 */
 const near = (a: Syl, b: Syl): number => {
   if (a.c === b.c) return 1;
-  if (a.s === b.s) return 0.97;
+  if (a.s === b.s || (a.o && a.o === b.s) || (b.o && a.s === b.o)) return 0.97;
   if (a.f === b.f) return 0.9;
   const x = head(a.f),
     y = head(b.f);

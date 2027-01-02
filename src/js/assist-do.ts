@@ -8,7 +8,7 @@ import { hud } from './hud';
 import { blade } from './blade';
 import { input } from './input';
 import { latch } from './latch';
-import { snapView, openReplay } from './late';
+import { late, snapView, openReplay } from './late';
 import { map } from './map';
 import { soon } from './moves';
 import { camera } from './render';
@@ -19,9 +19,12 @@ import { game } from './state';
 import { ui } from './ui';
 import { rig, univ } from './universe';
 
-const free = () => !ui.on && !ui.title && !map.on,
+/** 在改裝所裡：遊戲停住，只能換塗裝與離開 */
+const docked = () => document.body.classList.contains('dock'),
+  free = () => !ui.on && !ui.title && !map.on && !docked(),
   play = () => free() && ['orbit', 'flight'].includes(rig.mode),
   page = (tab: string) => () => {
+    if (docked()) return 'cant';
     if (map.on) map.open(false);
     ui.on ? ui.show(tab) : ui.open(tab);
     return ui.on ? 'open' : 'cant';
@@ -105,7 +108,18 @@ export const DO: Record<string, () => string> = {
   },
   set: page('set'),
   codex: page('codex'),
+  dock() {
+    if (ui.title || docked()) return 'cant';
+    if (map.on) map.open(false);
+    assist.loose();
+    $('#bDock').click();
+    return 'open';
+  },
   close() {
+    if (docked()) {
+      late.dock.load().then(m => m.dock.leave());
+      return 'close';
+    }
     if (ui.on) ui.close();
     else if (map.on) map.open(false);
     else return 'cant';

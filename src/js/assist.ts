@@ -6,6 +6,7 @@
 import { EnvelopeCalibrator, type HandObservation } from '../assist/hands';
 import { VoiceCommandRouter, normalizeVoiceText } from '../assist/voiceCommandRouter';
 import { AIMS, ARMS, FEATURES, LINES, NAME, ORDERS, type Feature } from '../data/assist';
+import { nudge as short } from '../sim/dial';
 import { answer, early, sounds, verdict, plan, type Guess, type Plan } from '../sim/heard';
 import { called, Dwell, edge, Pointer, spoken, Utterance } from '../sim/assist';
 import { copilot } from './assist-aim';
@@ -13,7 +14,7 @@ import { cam, type CamState } from './assist-cam';
 import { DO, nudge } from './assist-do';
 import { ear, puff, type EarState, type Where } from './assist-ear';
 import { lang, on, put, val } from './assist-opt';
-import { revert, adjust, HAND, hold, mine, now } from './assist-set';
+import { adjustHeld, grab, held, revert, touch, adjust, HAND, hold, mine, now } from './assist-set';
 import { kin, wake } from './assist-say';
 import { blade } from './blade';
 import { bus } from './bus';
@@ -134,7 +135,9 @@ export const assist = {
       q('#aidn').setAttribute('role', 'status');
       cam.see = (o, t) => this.feed(o, t);
       cam.note = ear.note = () => this.notes();
-      ear.text = (s, f, also) => this.hear(s, f, also);
+      ear.text = (s, f, also, soft) => this.hear(s, f, also, soft);
+      ear.next = () => this.say.end();
+      touch();
       puff.hit = () => this.blip();
       addEventListener('resize', () => this.spin());
       addEventListener('blur', () => this.loose());
@@ -255,6 +258,7 @@ export const assist = {
     !ui.on &&
     !ui.title &&
     !map.on &&
+    !document.body.classList.contains('dock') &&
     !late.drone.now?.drone.on,
   grip(why: Why) {
     if (fire.why && why === 'dwell') return;
@@ -345,7 +349,15 @@ export const assist = {
     if (!this.live) return;
     document.body.classList.toggle('aiding', on('cam'));
     $('#pHit').setAttribute('aria-pressed', String(!!fire.why));
-    const menu = ui.on ? 'menu' : map.on ? 'map' : ui.title ? 'title' : '';
+    const menu = ui.on
+      ? 'menu'
+      : map.on
+        ? 'map'
+        : ui.title
+          ? 'title'
+          : document.body.classList.contains('dock')
+            ? 'dock'
+            : '';
     if (menu !== this.was) {
       this.was = menu;
       if (box.matches(':popover-open')) box.hidePopover();
@@ -563,8 +575,10 @@ export const assist = {
     ]);
   },
   spoke: false,
-  hear(all: string, final: boolean, also: string[] = []) {
-    if (this.say.same(all)) return final ? this.say.end() : undefined; // 收尾時整句被改寫：剛才已經照做了
+  /** soft：字停住不動就先當作講完，辨識程式之後還會再送同一句（可能更長），做過的那段不能再做一次 */
+  hear(all: string, final: boolean, also: string[] = [], soft = false) {
+    const over = () => (final && !soft ? this.say.end() : undefined);
+    if (this.say.same(all)) return over(); // 收尾時整句被改寫：剛才已經照做了
     const words = LINES[kin.last]?.[1]; // 她說的是英文
     // 喇叭放出來的是她自己剛說的話
     if (
@@ -576,7 +590,7 @@ export const assist = {
     )
       return ear.jot('擋掉', '像是她自己的聲音');
     let s = this.say.rest(all);
-    if (s !== all && hearLen(s) < 2) return final ? this.say.end() : undefined; // 「停火」在聽到「停」時就做了，剩下的「火」不是換武器
+    if (s !== all && hearLen(s) < 2 && !(held() && short(s))) return over(); // 「停火」在聽到「停」時就做了，剩下的「火」不是換武器
     const c = called(s, [...NAME.zh.ear, ...NAME.en.ear]);
     if (c.hit) {
       if (this.nap || !c.rest) {
@@ -586,8 +600,7 @@ export const assist = {
         this.near = performance.now() + 6000;
       }
       s = c.rest;
-    } else if (this.nap || (val('listen') === 1 && performance.now() > this.near))
-      return final ? this.say.end() : undefined;
+    } else if (this.nap || (val('listen') === 1 && performance.now() > this.near)) return over();
     if (s) {
       if (!ear.buds && on('duck')) sfx.heed(1.6, 0.12); // 聽到你開口：遊戲聲音先讓開
       this.pill(`「${s}」`, 1.8);
@@ -596,7 +609,7 @@ export const assist = {
         this.spoke = true;
       } else if (final) this.lost(s, c.hit || val('listen') === 2);
     }
-    if (final) this.say.end();
+    over();
   },
   near: 0,
   /** 聽不準：說出聽到什麼，猜最像的一個問。說「對」或點「對」才做 */
@@ -606,6 +619,12 @@ export const assist = {
     const zh = lang('say') === 'zh',
       v = zh ? verdict(s) : null,
       g = v?.g || (zh ? null : this.maybe);
+    if (held() && s.length < 6) {
+      // 選好一項卻沒聽懂：別沒反應，告訴他怎麼說比較清楚
+      ear.jot('沒聽懂', s);
+      this.pill(`聽到「${s}」。要改${held()!.label}，說「${held()!.kind === 'flip' ? '打開」或「關掉' : '高一點」或「低一點'}」`, 3.5); // prettier-ignore
+      return;
+    }
     if (g) {
       const name = this.nameOf(g);
       ear.jot('反問', name);
@@ -720,6 +739,22 @@ export const assist = {
       if (a && final) return (this.reply(a), true);
       if (a) return false;
     }
+    // 話還沒說完，聽起來像在說選好的那一項：等他說完，別先搶去做別的（「多」像「躲」）
+    const tag = this.show && !!this.list[spoken(s) - 1]; // 畫面上有這個號碼：是在叫號碼，不是調到多少
+    if (!final && ui.on && !tag && held() && short(s)) return false;
+    // 已經選好設定裡的一項：「高」「再大一點」「關」就是在說它。選的時候就是要改它，所以比別的意思優先
+    if (final && !tag && held() && answer(s) >= 0)
+      for (const t of [s, ...also]) {
+        const v = verdict(t),
+          said = adjustHeld(t, v?.how === 'do' && v.g.whole);
+        if (!said) continue;
+        ear.jot('改設定', said);
+        kin.hush();
+        this.toast();
+        this.pill(`「${s}」→ ${said}`, 3);
+        kin.tell(said);
+        return true;
+      }
     // 「不對」：把剛才改的換回去
     if (final && answer(s) < 0) {
       if (revert) return (kin.tell(revert()), true);
@@ -752,6 +787,7 @@ export const assist = {
         const own = { pGo: 'dash', pLock: 'lock', bSlash: 'slash', bCam: 'photo' }[e.id];
         if (own) return (kin.say(DO[own]()), true);
         if (!bar) this.tap(e);
+        if (it && !bar) grab(it);
         const same = was && e.isConnected && e.matches('[aria-selected=true],[aria-pressed=true],[aria-current],.on'),
           said = bar || (same ? `已經是「${nm}」了。` : now(it, e)) || (e.closest('#jumps') ? `${nm}。` : '');
         if (said) kin.tell(said);

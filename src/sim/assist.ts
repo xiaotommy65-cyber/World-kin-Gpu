@@ -339,7 +339,11 @@ export function spoken(s: string): number {
 export class Utterance {
   private done = '';
   rest(text: string): string {
-    return this.done && text.startsWith(this.done) ? text.slice(this.done.length).trim() : text;
+    return this.done && (text.startsWith(this.done) || this.grew(text)) ? text.slice(this.done.length).trim() : text;
+  }
+  /** 前面被改寫了，但後面又多說了兩個字以上：多的那段是新的話 */
+  private grew(text: string) {
+    return text.length > this.done.length + 1;
   }
   took(text: string) {
     this.done = text;
@@ -349,7 +353,7 @@ export class Utterance {
   }
   /** 這句話剛才做過了，而且收尾時整句被改寫（前面對不上）：當成同一句 */
   same(text: string): boolean {
-    return !!this.done && !text.startsWith(this.done);
+    return !!this.done && !text.startsWith(this.done) && !this.grew(text);
   }
 }
 /** 有沒有叫她的名字，去掉名字之後剩下什麼 */

@@ -63,7 +63,12 @@ export const ear = {
   blank: 0,
   got: 0,
   /** s 是最可能的那個，also 是它猜的其他字 */
-  text: (_s: string, _final: boolean, _also: string[]) => {},
+  text: (_s: string, _final: boolean, _also: string[], _soft?: boolean) => {},
+  /** 上一句真的結束了（辨識程式開始新的一句，或重新開始聽） */
+  next: () => {},
+  at: -1,
+  last: '',
+  lastT: 0,
   note: () => {},
   put(s: EarState) {
     if (s === this.state) return;
@@ -128,11 +133,20 @@ export const ear = {
         const fin = e.results[i].isFinal,
           [s, ...also] = Array.from(e.results[i], a => a.transcript.trim());
         if (!s) continue;
+        const fresh = i !== this.at;
+        if (fresh) this.next();
+        this.at = i;
+        // Android 有時把同一句當成兩句各送一次
+        if (fin && fresh && s === this.last && performance.now() - this.lastT < 700) {
+          this.jot('重複', s);
+          continue;
+        }
+        if (fin) ((this.last = s), (this.lastT = performance.now()));
         this.jot(fin ? '整句' : '半句', s);
         this.text(s, fin, also);
         // 背景一直有爆炸聲時，辨識程式等不到安靜，就永遠不說「講完了」：字停住不變就當作講完
         if (!fin)
-          this.calm = +setTimeout(() => this.rec === r && (this.jot('不等了', s), this.text(s, true, also)), 600);
+          this.calm = +setTimeout(() => this.rec === r && (this.jot('不等了', s), this.text(s, true, also, true)), 600);
       }
     };
     r.onerror = e => {
@@ -144,6 +158,8 @@ export const ear = {
     // 瀏覽器安靜一陣子就會自己停：只要還想聽就接著開，一直失敗就慢慢拉長間隔
     r.onend = () => {
       if (this.rec === r) this.rec = null;
+      this.at = -1;
+      this.next();
       if (this.mic) ((this.end = performance.now()), this.jot('停了'));
       this.mic = this.loud = false;
       if (this.want) this.timer = +setTimeout(() => this.go(), Math.min(8000, 30 * 2.2 ** this.tries++));

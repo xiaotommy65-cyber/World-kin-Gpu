@@ -75,7 +75,7 @@ const js = {
   exodus: 'exodus react',
   'damage ruin shutter': 'camera collapse weapons arsenal foes save replay',
   // 聲音
-  sound: 'files collapse music feel models',
+  'sound synth': 'files collapse music feel models',
   'music stream': 'music models files',
   'feel radio haptics': 'feel react fingers',
   // 操作與介面
@@ -152,6 +152,7 @@ const data = {
   ride: 'flight ship helm view',
   tracks: 'music models',
   radio: 'feel',
+  sounds: 'files collapse music feel models',
   shots: 'photo replay camera',
   vfx: 'lance rack replay',
   cine: 'cine lance',

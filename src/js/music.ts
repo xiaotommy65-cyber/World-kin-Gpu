@@ -11,7 +11,8 @@ import { flight } from './flight';
 import { foes } from './foes';
 import { fort } from './fort';
 import { moon } from './moon';
-import { SR, sfx, synth } from './sound';
+import { sfx } from './sound';
+import { SR, synth } from './synth';
 import { ui } from './ui';
 import { bgm } from './stream';
 

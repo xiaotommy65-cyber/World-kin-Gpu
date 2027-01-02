@@ -13,7 +13,7 @@ import { foes } from './foes';
 import { line, snip } from './line';
 import { sfx } from './sound';
 import { input } from './input';
-import { bus } from './bus';
+import { bus, emit } from './bus';
 import { late, lateFill, lateSrc, openDock, openStudio, openTuner } from './late';
 import { kit } from './kit';
 import { suit } from './suit';
@@ -215,6 +215,7 @@ interface UiShape {
   keep(P: any, c: any): void;
   foes(): void;
   drag(): void;
+  aid(): void;
   pct(i: any): void;
   set(): void;
   q: any[];
@@ -461,6 +462,19 @@ export const ui: UiShape = {
     };
     $('#gCodex').onclick = () => this.open('codex');
     $('#gSet').onclick = () => this.open('set');
+    $('#gAid').onclick = () => {
+      this.open('set');
+      $('#sbody').scrollTop += $('#aidj').getBoundingClientRect().top - $('#sbody').getBoundingClientRect().top - 60;
+    };
+    for (const [id, k] of [
+      ['#bCamOn', 'cam'],
+      ['#bMicOn', 'mic'],
+    ] as const)
+      $(id).onclick = () =>
+        late.assist.load().then(
+          m => m.assist.flip(k),
+          () => emit('part.miss', {}),
+        );
   },
   open(tab) {
     if (this.on || map.on || (rig.mode === 'warp' && tab === 'arms' && !univ.focus)) return this.on && this.show(tab);
@@ -764,6 +778,14 @@ export const ui: UiShape = {
   keep(P, c) {
     store.s.th[PLANETS[P.type].id] ||= c.toDataURL();
   },
+  /** 手勢與語音的開關。細項由 assist.ts 畫，沒開過就不載 */
+  aid() {
+    if (late.assist.now) return late.assist.now.assist.panel();
+    flip('#bCamOn', '手勢（用鏡頭）', store.s.aid.cam);
+    flip('#bMicOn', '語音（用麥克風）', store.s.aid.mic !== 0);
+    $('#aidm').textContent =
+      '手勢：影像只在這台裝置上算，不會上傳，第一次開要下載約 9 MB。語音：有些瀏覽器會把聲音送到廠商的伺服器辨識，打開前會先告訴你。';
+  },
   foes() {
     flip('#bFoes', '敵方小隊會反擊', store.s.foes);
   },
@@ -787,6 +809,7 @@ export const ui: UiShape = {
     this.here();
     backup.reset();
     this.drag();
+    this.aid();
     this.heads();
     for (const i of document.querySelectorAll<any>('.vols input')) {
       i.value = TUNE[i.id.slice(2)];

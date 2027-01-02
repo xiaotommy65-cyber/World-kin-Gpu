@@ -9,7 +9,6 @@ export type RenderStage = 'pre_overlay' | 'post_overlay';
 export interface RenderPassContext {
   scene: any;
   cam: any;
-  activeCam: any;
   rd: number;
   width: number;
   height: number;

@@ -4,3 +4,5 @@ dist/
 worldkiln.html
 .cache/
 review/
+# 她的錄音：公開使用的條件確認前不放進版本庫（檔案在作者手上）
+assist/vesper/

@@ -3,7 +3,7 @@
    它毀了自動換下一個，沒有了就放開；再按一次、或用力拖曳視角也會放開。
    鎖定時 foes.find 一律回傳它，所以每一種武器與光刃都會打它。附近沒有敵人時，鎖定星球就是回到公轉。
    轉向在 sim/glide.ts 的 track()，戰場跟著滑步轉在 sim/foes.ts 的 frame()。 */
-import { $, PI, V3, clamp } from './core';
+import { $, V3, clamp } from './core';
 import { camera } from './render';
 import { game } from './state';
 import { flight } from './flight';
@@ -13,7 +13,7 @@ import { hud } from './hud';
 import { mid } from './input';
 import { ship } from './ship';
 import { sfx } from './sound';
-import { FOV, rig } from './rig';
+import { rig } from './rig';
 import { univ } from './universe';
 
 const dir = new V3(),
@@ -21,6 +21,8 @@ const dir = new V3(),
 export const latch = {
   /** 咬住的那一個，沒有就是 null */
   o: null as any,
+  /** 副駕代瞄：沒咬敵人時，鏡頭慢慢轉向這個方向（城市、地面、隕石、低空的前方）。回傳 null 就放開 */
+  at: null as null | (() => V3 | null),
   /** 用手拖了多少角度：超過就當成想放開 */
   tug: 0,
   alive: (o: any) =>
@@ -55,6 +57,7 @@ export const latch = {
   on(o: any) {
     if (rig.mode === 'orbit') univ.undock(); // 公轉時鏡頭只能看星球，先離軌才轉得過去
     this.o = o;
+    this.at = null;
     this.tug = 0;
     flight.auto = false;
     flight.stop();
@@ -73,8 +76,10 @@ export const latch = {
   },
   /** 每幀檢查還咬不咬得住 */
   tick(rd: number) {
-    if (!this.o) return;
+    if (!this.o && !this.at) return;
     this.tug *= Math.exp(-rd * 1.5);
+    if (this.at && (rig.mode !== 'flight' || this.tug > 0.9 || this.o)) this.at = null;
+    if (!this.o) return;
     if (rig.mode !== 'flight' || game.mode !== 'play' || flight.goal || this.tug > 0.9) return this.free();
     if (this.alive(this.o)) return;
     const was = this.o;
@@ -85,17 +90,20 @@ export const latch = {
   },
   /** 要對準的方向，以及準心在鏡頭裡的方向（直向手機的準心比畫面中央高） */
   aim() {
-    if (!this.o || ship.stun > 0) return null;
-    const [x, y] = mid(),
-      t = Math.tan((FOV * PI) / 360);
+    const to = this.o ? null : this.at?.();
+    if ((!this.o && !to) || ship.stun > 0) return null;
+    // 從投影矩陣反推：直向手機的畫面整個往上讓過，照視角自己算會差五六度，鎖定的東西會偏離準心
+    const [x, y] = mid();
     from
-      .set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, -1)
-      .multiply(new V3(t * camera.aspect, t, 1))
+      .set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5)
+      .applyMatrix4(camera.projectionMatrixInverse)
       .normalize();
-    dir
-      .copy(this.o.D.moon ? this.o.c : whereIs(this.o))
-      .sub(camera.position)
-      .normalize();
+    if (to) dir.copy(to);
+    else
+      dir
+        .copy(this.o.D.moon ? this.o.c : whereIs(this.o))
+        .sub(camera.position)
+        .normalize();
     return { dir, from };
   },
   /** 滑步時戰場轉多快（弧度／秒） */

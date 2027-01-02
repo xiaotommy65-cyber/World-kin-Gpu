@@ -23,8 +23,8 @@ self.addEventListener('fetch', e => {
     const hit = await c.match(page ? './' : e.request, q) || (page ? null : await caches.match(e.request, q));
     if (hit) return hit;
     const r = await fetch(e.request);
-    // 安裝時漏抓的音檔與模型，這時補存起來
-    if (r.status === 200 && /\/(sfx|models)\//.test(u.pathname)) { const k = r.clone(); e.waitUntil(c.put(e.request, k).catch(() => {})); }
+    // 安裝時漏抓的音檔與模型、開了才需要的手勢與語音，這時補存起來
+    if (r.status === 200 && /\/(sfx|models|assist)\/|\/part-/.test(u.pathname)) { const k = r.clone(); e.waitUntil(c.put(e.request, k).catch(() => {})); }
     return r;
   })());
 });

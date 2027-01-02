@@ -181,8 +181,8 @@ const RULES = [
   [/^tests\/relief\.json$/, 'wear'],
   [/^tests\/stills(\.mjs|\/)|^tools\/scenes\.mjs$/, 'stills vistas'],
   [/^tests\/glb\.mjs$|^tools\/model\.mjs$/, 'models'],
-  [/^tests\/(affected|sim|run)\.mjs$/, NONE],
-  [/^tools\/(build|slim-three)\.mjs$|^package(-lock)?\.json$|^tests\/(harness|bakes)\.mjs$/, ALL],
+  [/^tests\/(affected|sim|run|verify)\.mjs$/, NONE],
+  [/^tools\/(build|slim-three)\.mjs$|^package(-lock)?\.json$|^tests\/(harness|bakes|kit)\.mjs$/, ALL],
   [/^tools\/|\.md$|^\.|^start\./, NONE],
 ];
 
@@ -191,11 +191,12 @@ export function partsOf(file) {
   const v = table.get(file) ?? RULES.find(([re]) => re.test(file))?.[1];
   return v === undefined ? null : v.split(' ').filter(Boolean);
 }
-/** 一批檔案要跑的分段，照 all 的順序。verify.mjs 自己的改動由呼叫的人比對內容，這裡不管 */
+/** 一批檔案要跑的分段，照 all 的順序 */
 export function affected(files, all) {
   const want = new Set(), unknown = [];
   for (const f of files) {
-    if (f === 'tests/verify.mjs') continue;
+    const own = f.match(/^tests\/parts\/(\w+)\.mjs$/)?.[1]; // 測試本身改了：跑那一段；刪掉的不算
+    if (own) { if (all.includes(own)) want.add(own); continue; }
     const p = partsOf(f);
     if (!p) unknown.push(f);
     for (const n of p || [ALL]) n === ALL ? all.forEach(x => want.add(x)) : [n, ...(KIN[n]?.split(' ') || [])].forEach(x => want.add(x));

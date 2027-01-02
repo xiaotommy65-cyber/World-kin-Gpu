@@ -314,11 +314,11 @@ const battle = (p, integrity, on, tick, sec) => { const pilot = new Sim.Pilot(),
   ok(f(A, B) === B && f(B, A) === B && f(A, undefined) === A && f(null, A) === A && f({ v: 2, w: 5 }, A) !== A && f(old, B) === old && f(null, null) === null, '兩份統計挑新的；讀不懂就用另一份；沒有時間的舊存檔以主要那份為準'); }
 
 { // 每個原始檔都登記了要跑哪些測試分段，npm run check 才不會漏跑或白跑
-  const all = [...fs.readFileSync(path.join(ROOT, 'tests/verify.mjs'), 'utf8').matchAll(/^  async (\w+)\(\)/gm)].map(m => m[1]), bad = audit(all); ok(!bad.length, '每個檔案都登記了受影響的測試分段（tests/affected.mjs）', bad.join('、'));
+  const PARTS = fs.readdirSync(path.join(ROOT, 'tests/parts')).map(f => 'parts/' + f), all = PARTS.map(f => f.slice(6, -4)), bad = audit(all); ok(!bad.length, '每個檔案都登記了受影響的測試分段（tests/affected.mjs）', bad.join('、'));
   // 說明文件每個新對話都會讀：`xxx` 裡的檔名要真的存在，寫了 src/ 開頭的路徑也要對
-  const names = new Set(execFileSync('git', ['-c', 'core.quotepath=off', 'ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(f => f && fs.existsSync(path.join(ROOT, f))).map(f => path.basename(f))), PLAN = ['files.json', 'kit.mjs']; // PLAN：產生出來的，或還沒做的
+  const names = new Set(execFileSync('git', ['-c', 'core.quotepath=off', 'ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(f => f && fs.existsSync(path.join(ROOT, f))).map(f => path.basename(f))), PLAN = ['files.json']; // PLAN：產生出來的，或還沒做的
   const gone = fs.readdirSync(ROOT).filter(f => f.endsWith('.md')).flatMap(f => [...new Set([...fs.readFileSync(path.join(ROOT, f), 'utf8').matchAll(/`([^`\n]*?)([\w-]+\.(?:ts|mjs|js|frag|vert|glsl|css|py|json|yml|md))`/g)].filter(m => !PLAN.includes(m[2]) && (!names.has(m[2]) || (/^(src|tests|tools)\/[\w/-]*$/.test(m[1]) && !fs.existsSync(path.join(ROOT, m[1] + m[2]))))).map(m => `${f}：${m[1]}${m[2]}`))]);
   ok(!gone.length, '說明文件提到的檔案都存在', gone.join('、'));
   // 只肯等幾秒就放棄的檢查，換到慢機器就會誤報。條件成立時本來就會馬上往下走，等久一點不花時間
-  const hasty = fs.readFileSync(path.join(ROOT, 'tests/verify.mjs'), 'utf8').split('\n').flatMap((l, i) => [...l.matchAll(/timeout: (\d+)/g)].filter(m => +m[1] < 60000).map(m => `第 ${i + 1} 行 ${m[1]} 毫秒`)); ok(!hasty.length, '等條件成立的檢查都至少肯等一分鐘', hasty.join('、')); }
+  const hasty = [...PARTS, 'kit.mjs'].flatMap(f => fs.readFileSync(path.join(ROOT, 'tests', f), 'utf8').split('\n').flatMap((l, i) => [...l.matchAll(/timeout: (\d+)/g)].filter(m => +m[1] < 60000).map(m => `${f} 第 ${i + 1} 行 ${m[1]} 毫秒`))); ok(!hasty.length, '等條件成立的檢查都至少肯等一分鐘', hasty.join('、')); }
 console.log(`結果：${pass} 通過，${fail} 失敗`); process.exit(fail ? 1 : 0);

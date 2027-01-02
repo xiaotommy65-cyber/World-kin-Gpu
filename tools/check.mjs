@@ -24,7 +24,7 @@ if (fs.readFileSync(path.join(ROOT, 'HANDOFF.md'), 'utf8').split('\n## 各功能
 
 // 先跑幾秒的：格式、型別、純邏輯。沒過就不必開瀏覽器
 if (!has('--list')) {
-  const quick = [['格式', 'npx', ['prettier', '--check', 'src/{js,sim,data}/*.ts']], ['型別', 'npm', ['run', '-s', 'types']], ['純邏輯', 'node', ['tests/sim.mjs']]];
+  const quick = [['格式', 'npx', ['prettier', '--check', 'src/{js,sim,data}/**/*.ts']], ['型別', 'npm', ['run', '-s', 'types']], ['純邏輯', 'node', ['tests/sim.mjs']]];
   const bad = (await Promise.all(quick.map(([n, c, a]) => new Promise(done => {
     let o = '';
     const p = spawn(c, a, { cwd: ROOT, shell: win });
@@ -60,12 +60,6 @@ if (has('--cloud')) {
 const all = JSON.parse(execFileSync(process.execPath, [VERIFY, '--list'], { encoding: 'utf8' }).trim().split('\n').pop());
 let { parts, unknown } = affected(files, all);
 if (unknown.length) console.log('沒登記在 tests/affected.mjs，所以跑全部：' + unknown.join('、'));
-// 測試本身改了：只有內容和 main 不同的那幾段要跑
-if (files.includes('tests/verify.mjs')) {
-  const old = spawnSync('git', ['show', `${base}:tests/verify.mjs`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1e8 }).stdout, now = fs.readFileSync(VERIFY, 'utf8');
-  const cut = s => { const m = new Map(), L = s.split('\n'); let n = null; for (const l of L) { const k = l.match(/^  async (\w+)\(\)/); if (k) n = k[1]; else if (l === '};') n = null; if (n) m.set(n, (m.get(n) || '') + l + '\n'); } return m; }, a = cut(old), b = cut(now);
-  parts = all.filter(n => parts.includes(n) || a.get(n) !== b.get(n));
-}
 if (has('--all')) parts = all;
 console.log(files.length ? `改了 ${files.length} 個檔案，要跑 ${parts.length}／${all.length} 段${parts.length && parts.length < all.length ? '：' + parts.join(' ') : ''}` : '和 origin/main 相同');
 if (has('--list') || !parts.length) process.exit(0);

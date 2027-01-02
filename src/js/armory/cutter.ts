@@ -13,14 +13,14 @@ export const cutter: WeaponModel = {
   turn: -1.0,
   glow: (t: number) => 0.94 + 0.08 * Math.sin(t * 6),
   move: {
-    a: (g: any, t: number) => {
+    a: (g, t) => {
       g.rotation.x = t * 0.35;
     },
-    Ea: (g: any, t: number) => {
+    Ea: (g, t) => {
       g.rotation.x = t * 0.35;
     },
   },
-  build(k: any) {
+  build(k) {
     const seg = 12,
       d = armoryTau / seg;
     k.mat('GUN').rev(

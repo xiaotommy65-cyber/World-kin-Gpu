@@ -966,7 +966,7 @@ export const foes = new (class extends Sim.Squad {
               : Math.max(70, Math.min(innerWidth, innerHeight) * 0.36)
             : 44
           : 28) *
-        (TUNE.lock as any) *
+        TUNE.lock *
         k;
     let b = null,
       m = 1e9;
@@ -990,7 +990,7 @@ export const foes = new (class extends Sim.Squad {
   /* ── 爆炸與火花 ── */
   sparks(w: any, n: number, c = [4.6, 2.4, 0.8]) {
     const a = this.a;
-    for (let i = n * (TUNE.parts as any); i > 0; i--) {
+    for (let i = n * TUNE.parts; i > 0; i--) {
       const d = rvec(rnd(0.4, 2.2) * a),
         k = n > 8 ? rnd(0.02, n > 50 ? 0.2 : 0.1) : 0; // 一次很多顆時先散開，全疊在同一點會變成一大團白光
       parts.emit(

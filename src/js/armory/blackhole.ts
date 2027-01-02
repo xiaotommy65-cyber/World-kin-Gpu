@@ -12,18 +12,26 @@ export const blackhole: WeaponModel = {
   view: [-0.46, 0.34, 0.1],
   glow: (t: number) => 0.96 + 0.06 * Math.sin(t * 1.7),
   move: {
-    a: (g: any, t: number) => {
+    a: (g, t) => {
       g.rotation.set(t * 0.32 - 0.02, 0, 0);
     },
-    b: (g: any, t: number) => {
+    b: (g, t) => {
       g.rotation.set(t * 0.32 - 0.02, t * 0.47 - 0.12, 0, 'XYZ');
     },
   },
-  build(k: any) {
-    const hoop = (R: number, w: number, h: number, M: any, seg: number, g: number, o = {}) => {
+  build(k) {
+    const hoop = (
+      R: number,
+      w: number,
+      h: number,
+      M: string[],
+      seg: number,
+      g: number,
+      o: { w?: number; a?: number } = {},
+    ) => {
       const d = armoryTau / seg;
       for (let i = 0; i < seg; i++) {
-        k.mat(M[i % M.length], (o as any).w || 0).rev(
+        k.mat(M[i % M.length], o.w || 0).rev(
           [
             [-w, R - h],
             [-w, R + h * 0.25],
@@ -36,8 +44,8 @@ export const blackhole: WeaponModel = {
             closed: 1,
             b: 0.009,
             s: Math.ceil(72 / seg),
-            a0: i * d + g + ((o as any).a || 0),
-            a1: (i + 1) * d - g + ((o as any).a || 0),
+            a0: i * d + g + (o.a || 0),
+            a1: (i + 1) * d - g + (o.a || 0),
           },
         );
       }

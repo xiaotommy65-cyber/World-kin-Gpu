@@ -1,9 +1,9 @@
 /* ───────────── 武器的佔據格 ─────────────
    把模型灑點成一張小型 3D 貼圖，片段著色器用它算環境遮蔽、投影與反射遮擋。 */
 import * as THREE from '../three';
-import { armoryTmp } from '../solid';
+import { type armoryBuf, armoryTmp } from '../solid';
 
-export const armoryBox = (o: any, lo: any, hi: any) => {
+export const armoryBox = (o: armoryBuf, lo: number[], hi: number[]) => {
   const P = o.P,
     e = o.n * 3;
   for (let k = 0; k < 3; k++) {
@@ -19,7 +19,7 @@ export const armoryBox = (o: any, lo: any, hi: any) => {
   }
 };
 /* ── 佔據格：把不透明網格灑點到約 65 格的 3D 貼圖。R＝薄殼密度（投影用），G＝模糊密度（環境遮蔽用）── */
-export function armoryGrid(o: any) {
+export function armoryGrid(o: armoryBuf) {
   const P = o.P,
     I = o.I,
     lo = [1e9, 1e9, 1e9],

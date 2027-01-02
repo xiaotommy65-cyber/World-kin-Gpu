@@ -12,7 +12,7 @@ export const laser: WeaponModel = {
   view: [-0.62, 0.3, 0.56],
   size: 1.14,
   glow: (t: number) => 0.92 + 0.1 * Math.sin(t * 2.1),
-  build(k: any) {
+  build(k) {
     const RR = armoryRR;
     k.mat('GRAPH').loft(
       RR(0.92, 1, 0.34),

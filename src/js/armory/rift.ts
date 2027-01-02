@@ -14,12 +14,12 @@ export const rift: WeaponModel = {
   glow: (t: number) => 0.7 + 0.3 * Math.sin(t * 1.4),
   move: {
     // 刀身慢慢拔出一截，停一下，俐落地收回去
-    Blade: (g: any, t: number) => {
+    Blade: (g, t) => {
       const s = (t % 5) / 5;
       g.position.x = 0.17 * Math.min(1, s / 0.55) ** 2 * (s < 0.86 ? 1 : Math.max(0, 1 - (s - 0.86) / 0.03));
     },
   },
-  build(k: any) {
+  build(k) {
     // 鞘：扁長的六角斷面，上下兩片裝甲夾著中間的導槽，尾端收成斜角
     k.mat('GRAPH').prism(
       [

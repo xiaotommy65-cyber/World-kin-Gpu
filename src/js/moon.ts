@@ -442,7 +442,7 @@ export const moon = new (class {
     M.m.geometry.setDrawRange(0, Infinity);
     // 裂開的瞬間：碎石往外噴，火光從裂縫透出來
     const R = M.R;
-    for (let i = 260 * (TUNE.parts as any); i > 0; i--) {
+    for (let i = 260 * TUNE.parts; i > 0; i--) {
       const d = rvec(1),
         v = rnd(0.05, 0.9) * R * 3;
       parts.emit(
@@ -515,7 +515,7 @@ export const moon = new (class {
   // 碎片拖著的火與煙，越接近地面越亮
   trail(M: any, c: any, r: number, dt: number) {
     const near = sstep(2.4, 1.2, r);
-    for (let j = dt * (TUNE.parts as any) * (5 + 26 * near); j > 0; j--)
+    for (let j = dt * TUNE.parts * (5 + 26 * near); j > 0; j--)
       if (Math.random() < j) {
         const d = rvec(M.R * 0.28);
         parts.emit(
@@ -540,7 +540,7 @@ export const moon = new (class {
     // 濺起的一圈岩漿簾幕，往外倒下來
     const e = tangent(w),
       f = new V3().crossVectors(w, e);
-    for (let i = 0; i < 220 * (TUNE.parts as any); i++) {
+    for (let i = 0; i < 220 * TUNE.parts; i++) {
       const a = rnd(0, TAU),
         c = Math.cos(a),
         s = Math.sin(a),

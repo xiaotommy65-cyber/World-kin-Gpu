@@ -12,7 +12,7 @@ export const missile: WeaponModel = {
   view: [-0.74, 0.36, 0.4],
   size: 1.08,
   glow: (t: number) => 0.95 + 0.08 * Math.sin(t * 3),
-  build(k: any) {
+  build(k) {
     const one = (noseM: string, band: string) => {
       // 單枚飛彈：噴嘴、彈體分段、鴨翼、卵形彈頭
       k.mat('GUN').rev(
@@ -220,7 +220,7 @@ export const missile: WeaponModel = {
       3,
       0.446,
       -0.14,
-      (i: any) => {
+      i => {
         k.mat('HULL', 6).box(0.62, 0.052, 0.058, 0.012);
         k.mat('GUN').at([0, 0.027, 0], null, () => k.box(0.24, 0.01, 0.036, 0.003));
         k.mat(i ? 'FIRE' : 'CYAN').at([0.0, 0.033, 0], null, () => k.box(0.1, 0.005, 0.01, 0.002));

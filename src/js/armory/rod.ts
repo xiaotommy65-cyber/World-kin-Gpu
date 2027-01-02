@@ -12,7 +12,7 @@ export const rod: WeaponModel = {
   view: [-0.5, 0.26, 0.74],
   size: 1.18,
   glow: (t: number) => 0.9 + 0.12 * Math.sin(t * 4),
-  build(k: any) {
+  build(k) {
     // 棒身：槍尖、熱變色前段、環形凹槽傳動段
     k.mat('TUNG').rev(
       [

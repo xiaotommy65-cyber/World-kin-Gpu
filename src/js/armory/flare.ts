@@ -13,14 +13,14 @@ export const flare: WeaponModel = {
   size: 1.1,
   glow: (t: number) => 0.92 + 0.08 * Math.sin(t * 9) + 0.05 * Math.sin(t * 23),
   move: {
-    Ea: (g: any, t: number) => {
+    Ea: (g, t) => {
       g.rotation.x = -t * 1.7;
     },
-    Eb: (g: any, t: number) => {
+    Eb: (g, t) => {
       g.rotation.x = t * 1.1;
     },
   },
-  build(k: any) {
+  build(k) {
     // 尾段：配重、錨鏈環
     k.mat('GUN').rev(
       [
@@ -192,7 +192,7 @@ export const flare: WeaponModel = {
     // 電漿束：兩層反向旋轉的細絲
     const S = (n: number, R: number, r: number, x0: number, x1: number, tw: number, f: number) => {
       for (let j = 0; j < n; j++) {
-        const p: any[] = [];
+        const p: number[][] = [];
         for (let i = 0; i <= 26; i++) {
           const u = i / 26,
             a = (j / n) * armoryTau + u * tw,

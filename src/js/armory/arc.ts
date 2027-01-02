@@ -13,14 +13,14 @@ export const arc: WeaponModel = {
   size: 1.12,
   glow: (t: number) => 0.7 + 0.3 * Math.abs(Math.sin(t * 23) * Math.sin(t * 7.3)),
   move: {
-    Core: (g: any, t: number) => {
+    Core: (g, t) => {
       g.rotation.x = t * 1.7;
     },
-    Coil: (g: any, t: number) => {
+    Coil: (g, t) => {
       g.rotation.x = -t * 0.35;
     },
   },
-  build(k: any) {
+  build(k) {
     // 機匣：前後兩截，中間露出線圈
     k.mat('GRAPH').rev(
       [
@@ -130,7 +130,10 @@ export const arc: WeaponModel = {
       });
     }
     k.on('Core', () => {
-      k.mat('CYAN', 2).rev(armoryBall(0.075).map(([x, y]) => [x + 0.52, y]) as any, { b: 0, s: 28, sm: -1 });
+      k.mat('CYAN', 2).rev(
+        armoryBall(0.075).map(([x, y]) => [x + 0.52, y]),
+        { b: 0, s: 28, sm: -1 },
+      );
     });
     // 握把與電纜
     k.mat('BLACK').at([-0.5, -0.3, 0], [0, 0, 0.26], () => k.box(0.1, 0.25, 0.085, 0.022));

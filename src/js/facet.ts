@@ -5,20 +5,27 @@
 import * as THREE from './three';
 import { V3, clamp, lerp } from './core';
 
+/** 邊線資料，照頂點順序接下去 */
+export interface Edges {
+  N: number[];
+  G: number[];
+  E: number[];
+}
+
 export const facet = {
   /* P：一個零件的三角形座標（頂點不共用）。結果接在 out.N、out.G、out.E 後面。
      k：邊緣效果縮小幾倍。小板子要給大一點，不然整片都落在磨損範圍裡，遠看就成了灰的 */
-  add(P: any, out: any, k = 1) {
+  add(P: ArrayLike<number>, out: Edges, k = 1) {
     const n = P.length / 9,
       CR = 0.79, // 夾角小於 38 度算同一個曲面
       vid = new Int32Array(n * 3),
       ang = new Float32Array(n * 3),
-      U: any = [],
-      ids = new Map(),
-      at: any[] = [],
-      edges = new Map(),
+      U: V3[] = [],
+      ids = new Map<string, number>(),
+      at: number[][] = [],
+      edges = new Map<number, number[]>(),
       p = (i: number) => new V3(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]),
-      T: any = [];
+      T: V3[] = [];
     for (let i = 0; i < n * 3; i++) {
       const v = p(i),
         k = Math.round(v.x * 2e5) + ',' + Math.round(v.y * 2e5) + ',' + Math.round(v.z * 2e5);
@@ -27,7 +34,7 @@ export const facet = {
         at.push([]);
       }
       T.push(v);
-      at[(vid[i] = ids.get(k))].push(i);
+      at[(vid[i] = ids.get(k)!)].push(i);
     }
     const ek = (a: number, b: number) => (a < b ? a * 2 ** 26 + b : b * 2 ** 26 + a);
     for (let t = 0; t < n; t++) {
@@ -43,12 +50,12 @@ export const facet = {
         if (A === B) continue;
         const k = ek(A, B);
         if (!edges.has(k)) edges.set(k, []);
-        edges.get(k).push(t);
+        edges.get(k)!.push(t);
       }
     }
     // 每一面自己的銳邊；另外記下共平面的鄰居，方形板子的兩個三角形才會看到全部四條邊
-    const hard: any[] = [],
-      flat: any[] = [];
+    const hard: [number, number][][] = [],
+      flat: number[][] = [];
     for (let t = 0; t < n; t++) {
       hard.push([]);
       flat.push([]);
@@ -56,9 +63,9 @@ export const facet = {
         const A = vid[t * 3 + j],
           B = vid[t * 3 + ((j + 1) % 3)];
         if (A === B || !U[t].lengthSq()) continue;
-        const near = edges.get(ek(A, B)).filter((o: number) => o !== t && U[o].lengthSq());
-        if (!near.length || near.some((o: any) => U[o].dot(U[t]) < CR)) hard[t].push([t, j]);
-        else flat[t].push(...near.filter((o: any) => U[o].dot(U[t]) > 0.9995));
+        const near = edges.get(ek(A, B))!.filter(o => o !== t && U[o].lengthSq());
+        if (!near.length || near.some(o => U[o].dot(U[t]) < CR)) hard[t].push([t, j]);
+        else flat[t].push(...near.filter(o => U[o].dot(U[t]) > 0.9995));
       }
     }
     const s = new V3(),
@@ -66,7 +73,7 @@ export const facet = {
     for (let t = 0; t < n; t++) {
       const set = new Set([t]);
       for (const o of set) for (const q of flat[o]) set.add(q);
-      let L: any[] = [];
+      let L: [number, number[], number, number][] = [];
       for (const o of set)
         for (const [q, j] of hard[o]) {
           const a = T[q * 3 + j],
@@ -108,18 +115,23 @@ export const facet = {
       }
     }
   },
-  set(g: any, out: any) {
+  set(g: Geo, out: Edges) {
     for (const [k, a, w] of [
       ['aN', out.N, 3],
       ['aG', out.G, 3],
       ['aE', out.E, 4],
-    ])
+    ] as const)
       g.setAttribute(k, new THREE.Float32BufferAttribute(a, w));
   },
   /* 縫隙陰影：照實際形狀算每個角被周圍擋住多少（1 全開、0 全擋），寫進 aO。
      先把站直的機甲灑進一公釐的格子，再從每個角往外側走十六個方向，一公分內撞到東西就算被擋，越近擋越多。
      P 站姿座標、N 平滑法線、on(i) 第 i 個角要不要算、solid(i) 會不會擋光 */
-  *shade(P: any, N: any, on: any, solid: any): Generator<void, Float32Array> {
+  *shade(
+    P: ArrayLike<number>,
+    N: ArrayLike<number>,
+    on: (i: number) => boolean,
+    solid: (i: number) => boolean,
+  ): Generator<void, Float32Array> {
     const n = P.length / 3,
       A = new Float32Array(n).fill(1),
       h = 0.001,
@@ -151,13 +163,13 @@ export const facet = {
         }
     }
     // 半球上的十六個方向，越靠近法線的越密
-    const D: any[] = [];
+    const D: number[][] = [];
     for (let i = 0; i < 16; i++) {
       const r = Math.sqrt((i + 0.5) / 16) * 0.96,
         a = i * 2.39996;
       D.push([Math.cos(a) * r, Math.sin(a) * r, Math.sqrt(1 - r * r)]);
     }
-    const seen = new Map(); // 同一個位置、同一個朝向的角共用結果，板子上才不會出現三角形的痕跡
+    const seen = new Map<number, number>(); // 同一個位置、同一個朝向的角共用結果，板子上才不會出現三角形的痕跡
     for (let i = 0; i < n; i++) {
       if (!on(i)) continue;
       if (i % 512 === 0) yield;
@@ -207,16 +219,16 @@ export const facet = {
     return A;
   },
   // 剔除三個角都被完全擋住的面（板子疊在一起時的背面），on(i) 決定哪些可以剔。回傳剩下幾個頂點
-  prune(g: any, on: any) {
+  prune(g: Geo, on: (i: number) => boolean) {
     const A = g.attributes.aO.array,
       thr = A instanceof Uint8Array ? 14 : 14 / 255,
-      keep: any[] = [];
+      keep: number[] = [];
     for (let i = 0; i < A.length; i += 3)
       if (!on(i) || Math.max(A[i], A[i + 1], A[i + 2]) > thr) keep.push(i, i + 1, i + 2);
     for (const k in g.attributes) {
       const a = g.attributes[k],
         w = a.itemSize,
-        b = new a.array.constructor(keep.length * w);
+        b = new (a.array.constructor as new (n: number) => THREE.TypedArray)(keep.length * w);
       keep.forEach((i, j) => {
         for (let c = 0; c < w; c++) b[j * w + c] = a.array[i * w + c];
       });
@@ -268,7 +280,7 @@ export class Basket {
     this.later = null;
   }
   // 寫成網格要的屬性；O 是縫隙陰影（0–255）
-  fill(g: any, O: Uint8Array) {
+  fill(g: Geo, O: Uint8Array) {
     g.setAttribute('aB', new THREE.Float32BufferAttribute(this.B, 1));
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.P, 3));
     g.setAttribute('aM', new THREE.Float32BufferAttribute(this.M, 1));

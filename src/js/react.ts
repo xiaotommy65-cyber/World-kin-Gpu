@@ -356,7 +356,7 @@ export const react: any = Object.assign(
     ACTS,
     // 反應造成的坑：不算「剛被打中的地方」，免得撤離船與下一次反應跟著跑
     dig(n: any, o: any, base: any) {
-      scars.blast(n, { heat: 1, ...o, drop: true, r: o.r * (TUNE.crater as any) }, r => {
+      scars.blast(n, { heat: 1, ...o, drop: true, r: o.r * TUNE.crater }, r => {
         this.hurt(r, base);
       });
     },
@@ -367,7 +367,7 @@ export const react: any = Object.assign(
       this.own = false;
     },
     spray(w: any, k: any, n: number, up: any, side: any, life: any, size: any, c: any) {
-      for (let i = Math.ceil(n * (TUNE.parts as any)); i > 0; i--) {
+      for (let i = Math.ceil(n * TUNE.parts); i > 0; i--) {
         const v = rvec(side).addScaledVector(w, rnd(...(up as [number, number])));
         parts.emit(
           k,

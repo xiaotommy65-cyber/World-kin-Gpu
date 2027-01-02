@@ -12,7 +12,7 @@ export const drones: WeaponModel = {
   view: [-0.66, 0.44, 0.3],
   size: 1.16,
   glow: (t: number) => 0.93 + 0.09 * Math.sin(t * 7),
-  build(k: any) {
+  build(k) {
     const craft = () => {
       const RR = armoryRR;
       k.mat('HULL', 5).loft(
@@ -156,7 +156,7 @@ export const drones: WeaponModel = {
       for (const s of [-1, 1])
         for (const x of [-0.34, -0.16, 0.04]) k.at([x, 0.128, s * 0.075], [0, 0, armoryPi / 2], () => k.bolt(0.011));
     };
-    const T = [
+    const T: [number[], number[] | null, number][] = [
       [[0.2, 0.1, 0], null, 0.86],
       [[-0.46, -0.3, 0.6], [0.12, 0.06, 0], 0.5],
       [[-0.52, 0.34, -0.58], [-0.1, -0.05, 0], 0.46],

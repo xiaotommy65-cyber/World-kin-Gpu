@@ -13,14 +13,14 @@ export const grapple: WeaponModel = {
   size: 1.1,
   glow: (t: number) => 0.8 + 0.2 * Math.sin(t * 2.6),
   move: {
-    Drum: (g: any, t: number) => {
+    Drum: (g, t) => {
       g.rotation.z = -t * 0.8;
     },
-    Claw: (g: any, t: number) => {
+    Claw: (g, t) => {
       g.rotation.x = t * 0.35;
     },
   },
-  build(k: any) {
+  build(k) {
     // 絞盤：兩片側板夾著一捲鏈條
     for (const z of [-1, 1])
       k.at([-0.3, 0.02, z * 0.2], null, () => {
@@ -129,7 +129,10 @@ export const grapple: WeaponModel = {
         ],
         { b: 0.008, s: 36 },
       );
-      k.mat('CYAN', 2).rev(armoryBall(0.052).map(([x, y]) => [x + 0.8, y]) as any, { b: 0, s: 24, sm: -1 });
+      k.mat('CYAN', 2).rev(
+        armoryBall(0.052).map(([x, y]) => [x + 0.8, y]),
+        { b: 0, s: 24, sm: -1 },
+      );
       k.ring(
         4,
         0.085,

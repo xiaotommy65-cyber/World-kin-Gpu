@@ -13,14 +13,14 @@ export const antimatter: WeaponModel = {
   size: 1.08,
   glow: (t: number) => 0.92 + 0.1 * Math.sin(t * 2.6) + 0.05 * Math.sin(t * 17),
   move: {
-    a: (g: any, t: number) => {
+    a: (g, t) => {
       g.rotation.x = t * 0.4;
     },
-    Ea: (g: any, t: number) => {
+    Ea: (g, t) => {
       g.rotation.x = -t * 0.9;
     },
   },
-  build(k: any) {
+  build(k) {
     const end = () => {
       // 端蓋（朝 +X）：磁極、線圈、冷卻環、裝甲
       k.mat('STEEL').rev(
@@ -245,7 +245,7 @@ export const antimatter: WeaponModel = {
       0,
       () => {
         const Y = (x: number) => 0.335 + 0.165 * Math.cos(((x / 0.47) * armoryPi) / 2);
-        const p: any[] = [];
+        const p: number[][] = [];
         for (let i = 0; i <= 8; i++) {
           const x = -0.47 + (0.94 * i) / 8;
           p.push([x, Y(x), 0]);
@@ -322,7 +322,7 @@ export const antimatter: WeaponModel = {
     });
     k.on('E', () => {
       k.mat('VIOLET', 1).rev(armoryBall(0.3), { s: 28, b: 0 });
-      const g: any[] = [];
+      const g: number[][] = [];
       for (let i = 0; i <= 16; i++) {
         const x = -0.455 + (0.91 * i) / 16;
         g.push([x, 0.3 + 0.125 * Math.pow(Math.cos(((x / 0.455) * armoryPi) / 2), 0.8)]);

@@ -84,7 +84,7 @@ export const chime = {
       this.last = name;
       s.buffer = b;
       s.playbackRate.value = rate;
-      v.gain.value = gain * Math.min(1, TUNE.vol as any);
+      v.gain.value = gain * Math.min(1, TUNE.vol);
       s.connect(v).connect(c.destination);
       s.start();
     } catch {}
@@ -101,7 +101,7 @@ export const chime = {
       o.type = 'triangle';
       o.frequency.setValueAtTime(a, t);
       o.frequency.exponentialRampToValueAtTime(b, t + d);
-      v.gain.setValueAtTime(g * Math.min(1, TUNE.vol as any), t);
+      v.gain.setValueAtTime(g * Math.min(1, TUNE.vol), t);
       v.gain.exponentialRampToValueAtTime(1e-4, t + d);
       o.connect(v).connect(c.destination);
       o.start(t);
@@ -121,7 +121,7 @@ export const chime = {
         const o = c.createOscillator(),
           v = c.createGain();
         o.frequency.value = k * f;
-        v.gain.setValueAtTime(g * a * Math.min(1, TUNE.vol as any), t);
+        v.gain.setValueAtTime(g * a * Math.min(1, TUNE.vol), t);
         v.gain.exponentialRampToValueAtTime(1e-4, t + d);
         o.connect(v).connect(c.destination);
         o.start(t);

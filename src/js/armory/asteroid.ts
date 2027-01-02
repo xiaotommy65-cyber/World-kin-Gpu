@@ -11,7 +11,7 @@ export const asteroid: WeaponModel = {
   ],
   view: [-0.62, 0.3, 0.22],
   glow: (t: number) => 0.9 + 0.12 * Math.sin(t * 5) * Math.sin(t * 3.1),
-  build(k: any) {
+  build(k) {
     const cr = [
       [0.35, 0.55, 0.75, 0.42, 0.2],
       [0.75, -0.3, 0.55, 0.3, 0.13],
@@ -27,7 +27,7 @@ export const asteroid: WeaponModel = {
       return [c[0] / l, c[1] / l, c[2] / l, c[3], c[4]];
     });
     k.mat('ROCK').at([0.22, 0, 0], null, () =>
-      k.rock(0.565, 5, (v: any) => {
+      k.rock(0.565, 5, v => {
         const [x, y, z] = v,
           n = armoryNoise;
         let r = 0.8 + 0.42 * n(x * 1.5 + 7, y * 1.5 + 3, z * 1.5 + 5);

@@ -13,14 +13,14 @@ export const gatling: WeaponModel = {
   size: 1.1,
   glow: (t: number) => 0.9 + 0.1 * Math.sin(t * 5),
   move: {
-    a: (g: any, t: number) => {
+    a: (g, t) => {
       g.rotation.x = t * 0.9;
     },
-    Ea: (g: any, t: number) => {
+    Ea: (g, t) => {
       g.rotation.x = t * 0.9;
     },
   },
-  build(k: any) {
+  build(k) {
     // 機匣：八角主體、鋼箍、散熱窗
     k.mat('HULL', 5).loft(
       armoryNg(8, armoryPi / 8),

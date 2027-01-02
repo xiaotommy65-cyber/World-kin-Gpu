@@ -1,4 +1,4 @@
-import { armoryPi } from '../solid';
+import { type LoftOpt, armoryPi } from '../solid';
 import { type WeaponModel } from './shapes';
 
 // 機甲鐵拳：一隻握緊的機甲手套。前臂兩側是推進拳頭的液壓桿，指節是發光的重力板
@@ -14,13 +14,13 @@ export const fist: WeaponModel = {
   glow: (t: number) => 0.75 + 0.25 * Math.sin(t * 2.2),
   move: {
     // 拳頭往前頂一下再收回
-    Hand: (g: any, t: number) => {
+    Hand: (g, t) => {
       const x = (t * 0.45) % 1;
       g.position.x = 0.07 * (x < 0.06 ? x / 0.06 : Math.max(0, 1 - (x - 0.06) / 0.5) ** 2);
     },
   },
-  build(k: any) {
-    const turn = (o: any, p: number[][], z = 40) => k.rev(p, { ...o, s: z });
+  build(k) {
+    const turn = (o: LoftOpt, p: number[][], z = 40) => k.rev(p, { ...o, s: z });
     // 前臂：骨架、三片外甲、散熱縫
     k.mat('GRAPH');
     turn({ b: 0.012 }, [

@@ -650,7 +650,7 @@ export const cockpit = new (class {
       X = motion,
       sh = X.shake.x,
       o = (1 - e) * 1.5,
-      a = fx.shake * fx.shake * (CALM ? 0.1 : 1) * (TUNE.shake as any),
+      a = fx.shake * fx.shake * (CALM ? 0.1 : 1) * TUNE.shake,
       t = clock * 41;
     g.position.set(
       -this.sx.x * 0.55 + a * 0.012 * Math.sin(t),

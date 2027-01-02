@@ -14,12 +14,12 @@ export const quake: WeaponModel = {
   size: 1.12,
   glow: (t: number) => 0.75 + 0.3 * Math.pow(0.5 + 0.5 * Math.sin(t * 3), 4),
   move: {
-    h: (g: any, t: number) => {
+    h: (g, t) => {
       const a = t % 2.6;
       g.position.x = -0.07 * Math.max(0, 1 - Math.abs(a - 1.1) / 0.9) * (a < 2 ? 1 : 0);
     },
   },
-  build(k: any) {
+  build(k) {
     // 鑽頭：錐體上繞兩圈切削刃
     k.mat('TUNG').rev(
       [
@@ -31,7 +31,7 @@ export const quake: WeaponModel = {
       { b: 0.004, s: 40 },
     );
     for (const o of [0, armoryPi]) {
-      const p: any[] = [];
+      const p: number[][] = [];
       for (let i = 0; i <= 40; i++) {
         const u = i / 40,
           a = o + u * 7.5,

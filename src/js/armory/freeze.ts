@@ -13,7 +13,7 @@ export const freeze: WeaponModel = {
   view: [-0.66, 0.32, 0.58],
   size: 1.1,
   glow: (t: number) => 0.92 + 0.1 * Math.sin(t * 1.6),
-  build(k: any) {
+  build(k) {
     // 低溫槽：白陶瓷外殼、鋼箍、檢修蓋
     k.mat('CERAM').rev(
       [
@@ -214,7 +214,7 @@ export const freeze: WeaponModel = {
       { b: 0.008, s: 36 },
     );
     {
-      const p: any[] = [];
+      const p: number[][] = [];
       for (let i = 0; i <= 66; i++) {
         const a = (i / 12) * armoryTau;
         p.push([-0.135 + (i / 66) * 0.36, Math.cos(a) * 0.172, Math.sin(a) * 0.172]);

@@ -116,7 +116,7 @@ export const shutter = {
         this.t = 0;
         this.kick(26);
         this.spark();
-        if ((TUNE.shake as any) > 0 && navigator.userActivation?.hasBeenActive) navigator.vibrate?.([50, 30, 110]);
+        if (TUNE.shake > 0 && navigator.userActivation?.hasBeenActive) navigator.vibrate?.([50, 30, 110]);
       }
     } else if (this.mode === 'shut') this.k = 1;
     else if (this.mode === 'open') {
@@ -261,10 +261,10 @@ export const shutter = {
             ? 0.7
             : this.mode === 'open'
               ? Math.max(0, 1 - this.t * 2) * 0.6
-              : sstep(0, 1.5, this.t) * 0.3) * Math.min(1, TUNE.flash as any),
+              : sstep(0, 1.5, this.t) * 0.3) * Math.min(1, TUNE.flash),
       j =
         (shut ? Math.exp(-this.t * 7) * 15 : this.mode === 'open' ? 4 * Math.exp(-this.t * 5) : fx.shake * 3) *
-        (TUNE.shake as any);
+        TUNE.shake;
     x.setTransform(dp, 0, 0, dp, 0, 0);
     x.clearRect(0, 0, W, H);
     x.save();

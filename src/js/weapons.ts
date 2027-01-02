@@ -6,7 +6,7 @@ import { SUN, camera, eye, post, scene } from './render';
 import { link, prong } from './tether';
 import { U } from './planet';
 import { K, fx, parts, rocks, toLocal, toWorld } from './fx';
-import { Crowd } from './crowd';
+import { Crowd, type Part } from './crowd';
 import { Pool } from './pool';
 import { ARMS, entities, range, run, shrink, spot } from './range';
 import { arc, beamIce, ship } from './ship';
@@ -149,8 +149,9 @@ export const missiles = {
 scene.add(missiles.g);
 
 /* 3 小行星：灼熱迎風面 + 雜訊火焰尾 */
+type Rock = THREE.Group & { rock: Mesh3; tail: Part; u: Record<string, { value: any }> };
 export const asteroids = new Pool(() => {
-  const g = new THREE.Group(),
+  const g = new THREE.Group() as Rock,
     geo = new THREE.IcosahedronGeometry(1, 5),
     p = geo.attributes.position,
     v = new V3();
@@ -172,10 +173,10 @@ export const asteroids = new Pool(() => {
     uC: { value: new V3(0.17, 0.13, 0.11) },
     uG: { value: new V3() },
   };
-  (g as any).rock = new THREE.Mesh(geo, createAsteroidMat(u));
-  (g as any).tail = flames();
-  g.add((g as any).rock, (g as any).tail);
-  (g as any).u = u;
+  g.rock = new THREE.Mesh(geo, createAsteroidMat(u));
+  g.tail = flames();
+  g.add(g.rock, g.tail);
+  g.u = u;
   scene.add(g);
   return g;
 });
@@ -271,9 +272,9 @@ function asteroid(n: any) {
 
 /* 4 反物質：內吸時畫面收縮、壓暗、短暫靜音，炸開是一顆白光，再把地表掀起來 */
 export const bombs = new Pool(() => {
-  const g = new THREE.Group();
-  (g as any).rings = [metals.part(2), metals.part(3)];
-  g.add(metals.part(1), ...(g as any).rings);
+  const g = new THREE.Group() as THREE.Group & { rings: Part[] };
+  g.rings = [metals.part(2), metals.part(3)];
+  g.add(metals.part(1), ...g.rings);
   scene.add(g);
   return g;
 });

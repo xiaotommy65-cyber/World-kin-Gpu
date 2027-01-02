@@ -18,7 +18,7 @@ import { soon } from './moves';
 import { entities } from './range';
 import { laser, ship } from './ship';
 import { spaceIBL } from './ibl';
-import { aaa } from './aaa';
+import { SEA_FAR, SLIM, aaa } from './aaa';
 import { cockpit } from './cockpit';
 import { helm } from './helm';
 import { flight } from './flight';
@@ -477,7 +477,7 @@ function frame(now: number) {
         game.t,
         rd,
         !!univ.focus,
-        !!univ.focus && WET.has(typeOf(univ.focus).surface),
+        !!univ.focus && WET.has(typeOf(univ.focus).surface) && !(SLIM && camera.position.length() > SEA_FAR),
         !!univ.focus && typeOf(univ.focus).surface !== 4 && !ruin.t,
       );
     }

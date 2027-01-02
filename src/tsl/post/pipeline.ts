@@ -1,7 +1,7 @@
 /* ───────────── 完整後製管線：自動測光、BloomNode 高光篩選、AgX／次元斬／引力透鏡／動態模糊／景深／黑白閃、邊緣自適應放大（M4 TSL） ───────────── */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { aaaU } from '../../js/aaa';
+import { SLIM, aaaU } from '../../js/aaa';
 import { GFX } from '../../js/core';
 import { makePassMat, passUV, refArr, refTex2D, refTex3D, refU, square } from '../helpers';
 import { glMat3 } from '../lib/noise';
@@ -330,7 +330,8 @@ export function buildPostFinalNode(
     });
 
     // B3 高能光束／爆發熱浪微折射（複用已算好的 tAna 超高能區域，0 額外 RenderTarget；收斂門檻與幅度避免開火時把機砲金屬硬邊吹糊）
-    If(uAAA.greaterThan(0.5).and(uAnaOn.greaterThan(0.5)), () => {
+    // 手機不編：偏移只有千分之 0.75 個畫面寬，手機上不到一個點
+    when(!SLIM, uAAA.greaterThan(0.5).and(uAnaOn.greaterThan(0.5)), () => {
       const eHere = tAna.sample(toRT(uv)).level(0.0).rgb;
       const eLum = max(eHere.r, max(eHere.g, eHere.b));
       const heatMask = smoothstep(0.24, 0.95, eLum);
@@ -449,7 +450,7 @@ export function buildPostFinalNode(
       c.addAssign(tAna.sample(toRT(uv)).level(0.0).rgb.mul(uBloom.mul(0.28).add(0.14)).mul(flareGuard).mul(core));
     });
     // Phase 2E #1：光學鏡頭微塵（僅於強光／太陽／爆炸光暈掃過處浮現）
-    If(uDirtOn.greaterThan(0.5).and(uAAA.greaterThan(0.5)), () => {
+    when(!SLIM, uDirtOn.greaterThan(0.5).and(uAAA.greaterThan(0.5)), () => {
       const dirt = tLensDirt.sample(toRT(uv)).level(0.0).rgb;
       c.addAssign(dirt.mul(bloomSample).mul(0.34).mul(flareGuard).mul(core));
     });

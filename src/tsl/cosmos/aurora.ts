@@ -4,7 +4,7 @@
    在晨昏線與夜側呈現高辨識度、通透而不刺眼的翠綠青→電青藍→電光紫紅極光絲帶。 */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { aaaU } from '../../js/aaa';
+import { SLIM, aaaU } from '../../js/aaa';
 import { makeNodeMat, positionLocal, refU } from '../helpers';
 import { fbm, vn } from '../lib/noise';
 
@@ -119,7 +119,9 @@ export function createAuroraMat(U: Record<string, any>) {
                 const bandDist = abs(abs(n.y).sub(ovalCenter));
                 const ovalMask = exp(bandDist.mul(bandDist).negate().mul(72.0));
 
-                If(ovalMask.greaterThan(0.015), () => {
+                // 手機：白晝那一側只剩 6% 的淡光，看不出來，不算
+                const sunDot = dot(n, uSun);
+                If(SLIM ? ovalMask.greaterThan(0.015).and(sunDot.lessThan(0.17)) : ovalMask.greaterThan(0.015), () => {
                   const q = n.mul(vec3(6.2, 1.3, 6.2)).add(vec3(cos(tFlow).mul(0.55), 0.0, sin(tFlow).mul(0.55)));
                   const ribbon = fbm(q, int(3));
                   // 形成真實有機斷續絲帶（而非均勻一圈光環）
@@ -130,7 +132,6 @@ export function createAuroraMat(U: Record<string, any>) {
                   );
 
                   const vProfile = smoothstep(0.0, 0.14, h).mul(exp(h.negate().mul(2.7)));
-                  const sunDot = dot(n, uSun);
                   // 夜側與晨昏線燦爛綻放，白晝正午收斂為極淡的 6% 高空光絲不干擾白雲
                   const nightWeight = mix(float(0.06), float(1.0), smoothstep(0.18, -0.18, sunDot));
 

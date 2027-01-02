@@ -161,6 +161,10 @@ export const aaaU = {
   uXLCount: { value: 0 },
 };
 
+/** 手機：手機大小的畫面上看不出來的那幾段，編譯著色器前就拿掉（不是跑到才跳過）。?slim=0 留著全部，比較用 */
+export const SLIM = TOUCH && Q.get('slim') !== '0';
+/** 手機：鏡頭離星球中心超過幾個半徑，海浪就平到看不出來，不算也不取樣 */
+export const SEA_FAR = 2.4;
 const forceLegacy = Q.get('legacy') === '1';
 const forceAAA = Q.get('aaa') === '1';
 const initCompare = Q.get('compare') === '1';
@@ -175,6 +179,9 @@ function applyTier(t: AAATier) {
       if (pick.includes(k)) aaaCfg[k] = true;
       if (pick.includes('-' + k)) aaaCfg[k] = false;
     }
+  // 太空薄霧在手機上只剩背景灰一點點，卻要為它把整張深度留下來
+  if (SLIM && t === 'mobile')
+    Object.assign(aaaCfg, { cloud3dSize: 0, xLights: 0, volumetric: pick.includes('volumetric') });
   aaaU.uAAA.value = t === 'off' ? 0 : 1;
   aaaU.uLook.value = t !== 'off' && Q.get('look') === 'film' ? 1 : 0;
 }

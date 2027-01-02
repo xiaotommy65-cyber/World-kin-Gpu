@@ -1,7 +1,7 @@
 /* ───────────── 立體城市／衛星／軌道浮塢／逆光碎石薄霧／彗星／小行星帶（M2-2 TSL 轉譯） ───────────── */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { aaaU } from '../../js/aaa';
+import { SLIM, aaaU } from '../../js/aaa';
 import { NL, NW } from '../../js/glsl';
 import { each, makeNodeMat, modelWorldMatrix, normalLocal, positionLocal, refArr, refTex2D, refU, square } from '../helpers';
 import { sampleSpaceIBL } from '../craft/ibl';
@@ -403,7 +403,7 @@ export function createCityMat(
           });
         });
       });
-      If(uAAA.greaterThan(0.5).and(uXLCount.greaterThan(0.5)), () => {
+      if (!SLIM) If(uAAA.greaterThan(0.5).and(uXLCount.greaterThan(0.5)), () => {
         Loop(24, ({ i }: any) => {
           If(float(i).greaterThanEqual(uXLCount), () => {
             Break();

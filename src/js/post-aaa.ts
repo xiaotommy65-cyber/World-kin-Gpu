@@ -2,8 +2,5 @@
 export { createGTAOBlurMat, createGTAOMat } from '../tsl/post/gtao';
 export { createGodRaysMat } from '../tsl/post/godrays';
 export { createVolumetricBlurMat, createVolumetricMat } from '../tsl/post/volumetric';
-export { createTAAMat } from '../tsl/post/taa';
 export { createAnamorphicPass1Mat, createAnamorphicPass2Mat } from '../tsl/post/anamorphic';
-export { createSSRMat } from '../tsl/post/ssr';
-export { createSSGIBlurMat, createSSGIMat } from '../tsl/post/ssgi';
 export { initCinematicLuts } from './cinematic-luts';

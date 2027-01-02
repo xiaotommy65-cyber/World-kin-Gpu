@@ -50,16 +50,10 @@ const hide = (o: { visible: boolean }) => () => {
   o.visible = false;
   return () => (o.visible = v);
 };
-// 換抗鋸齒的倍數要重建那張圖
-const msaa = (n: number) => () => {
-  const r = (post.pic || post.rt) as unknown as THREE.WebGLRenderTarget,
-    was = r.samples,
-    set = (k: number) => {
-      r.dispose();
-      r.samples = k;
-    };
-  set(n);
-  return () => set(was);
+const edge = (n: number) => () => {
+  const was = post.stage.samples;
+  post.edge(n);
+  return () => post.edge(was);
 };
 const half = () => {
   const s = renderer.getDrawingBufferSize(new THREE.Vector2()),
@@ -74,7 +68,7 @@ const plain = () => {
   return () => (globe.material = m);
 };
 /* 新管線（手機、電腦都有）比原版多出來的幾層，一層一層關掉，就知道各花多少。沒有新管線的裝置關了也沒差，數字會一樣 */
-const layer = (k: 'taa' | 'volumetric' | 'anamorphic') => () => {
+const layer = (k: 'volumetric' | 'anamorphic') => () => {
   const was = aaaCfg[k];
   aaaCfg[k] = false;
   return () => (aaaCfg[k] = was);
@@ -83,12 +77,6 @@ const classic = () => {
   const on = aaa.on;
   aaa.set(false);
   return () => on && aaa.set(true);
-};
-// 手機低空的地平線與機體邊緣有鋸齒；這一項量「每個像素取四個樣」要多少，再決定要不要換（?aa=4 看得到樣子）
-const edge = () => {
-  const was = post.rtD.samples;
-  post.edge(4);
-  return () => post.edge(was);
 };
 type Case = [string, () => () => unknown];
 const CASES: Case[] = [
@@ -99,10 +87,8 @@ const CASES: Case[] = [
   ['不畫天邊大氣', hide(atmo)],
   ['不畫機體', hide(ship.g)],
   ['不畫星星', hide(stars.mesh)], // 一萬八千個小四方形，軟體渲染時佔掉一張畫面的三分之二
-  ['不抗鋸齒', msaa(0)],
+  ['不抗鋸齒', edge(0)],
   ['通用地表', plain],
-  ['不做時間抗鋸齒', layer('taa')],
-  ['平滑邊緣', edge],
   ['不畫星際薄霧', layer('volumetric')],
   ['不畫鏡頭橫光', layer('anamorphic')],
   ['原版畫面', classic],
@@ -110,7 +96,7 @@ const CASES: Case[] = [
   ['全部再一次', () => () => 0], // 和第一項差很多，代表中途發燙降速，中間那幾項不能直接相減
 ];
 /** 特效滿天飛的那一刻只量和特效有關的 */
-const FIRE: Case[] = [CASES[0], ['不抗鋸齒', msaa(0)]];
+const FIRE: Case[] = [CASES[0], ['不抗鋸齒', edge(0)]];
 export const probe = {
   list: CASES,
   i: 0,

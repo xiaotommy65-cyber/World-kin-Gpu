@@ -1,7 +1,7 @@
 /* ───────────── 尺寸、畫質自適應、主迴圈 ───────────── */
 import * as THREE from './three';
 import * as Sim from '../sim/index';
-import { Q, CALM, GFX, PI, QUALITY, TOUCH, TUNE, V3, clamp, gfxPref, lerp, sstep, typeOf } from './core';
+import { Q, CALM, GFX, PI, QUALITY, TOUCH, TUNE, V3, clamp, lerp, sstep, typeOf } from './core';
 import { game } from './state';
 import { NOLOOK, SUN, camera, orbit, post, renderer, scene, shakeCam } from './render';
 import { U, air, deck, ring, ringU, scars, surf, world } from './planet';
@@ -58,7 +58,7 @@ const resOverride = (() => {
   const r = Number(Q.get('res'));
   return Number.isFinite(r) && r >= 0.75 && r <= 1.5 ? r : 0;
 })();
-const forced = !!resOverride || (gfxPref !== 'auto' && !(GFX.real && !Q.has('q'))); // 極致很吃顯示卡：在選單選了也照樣會自動降解析度；網址指定的（?q= 或 ?res=）才固定
+const forced = !!resOverride || Q.has('q'); // 網址指定的才固定；選單選的一樣會自動降，但最低只到 GFX.floor，不會糊
 /* 上次在這台裝置跑得順的清晰度：開場就從這裡開始，不必每次先卡幾秒再慢慢降。
    換了螢幕大小、畫質分級或指定畫質就不採用；跑得順的話 perf 會照常升回去。 */
 const FIT = 'worldkiln.fit2',
@@ -67,7 +67,7 @@ export let scale = (() => {
     if (resOverride) return resOverride;
     try {
       const [k, s] = JSON.parse(localStorage.getItem(FIT) || '[]');
-      if (!forced && k === fitKey() && s >= 0.4 && s < GFX.scale) return s as number;
+      if (!forced && k === fitKey() && s < GFX.scale) return Math.max(s, GFX.floor) as number; // 以前會存到更低的，一律拉回來;
     } catch {}
     return GFX.scale;
   })(),
@@ -80,13 +80,15 @@ addEventListener('pagehide', () => {
     else localStorage.removeItem(FIT);
   } catch {}
 });
+/** 3D 實際畫多大（螢幕的幾倍），全遊戲只在這裡算。不要在別處再乘一次：兩道縮小疊起來就是「極致反而最糊」的原因 */
+export const sharp = () => resOverride || Math.max(GFX.floor, scale * vast);
 export function resize(refit?: any) {
   ui.fit();
   hud.arc();
   const w = innerWidth,
     h = innerHeight,
     dp = devicePixelRatio || 1,
-    pr = Math.min(dp, GFX.real || (aaa.isWebGPU && !TOUCH) ? 2 : 1.75) * scale * vast, // WebGPU 桌機跑滿原生解析度；手機照原版 1.75，多算的三成像素在小螢幕上看不出來
+    pr = Math.min(dp, GFX.real || (aaa.isWebGPU && !TOUCH) ? 2 : 1.75) * sharp(), // WebGPU 桌機跑滿原生解析度；手機照原版 1.75，多算的三成像素在小螢幕上看不出來
     op = Math.max(pr, Math.min(dp, GFX === QUALITY.low ? 1.5 : 2));
   if (renderer.getPixelRatio() !== op || w !== canvasAt.w || h !== canvasAt.h) {
     canvasAt.w = w;
@@ -189,7 +191,7 @@ export const pace = {
 };
 for (const t of ['pointerdown', 'pointermove', 'wheel', 'keydown'])
   addEventListener(t, () => (pace.act = performance.now()), { passive: true, capture: true });
-/* 自動解析度：慢就降、順了再升。標準是「目標幀率」的八成；目標超過 60 時，畫面已經降到七成清晰度就不再為了高幀率繼續犧牲。
+/* 自動解析度：慢就降、順了再升。標準是「目標幀率」的八成；目標超過 60 時，畫面已經降到底就不再為了高幀率繼續犧牲。
    - 切走再回來、換裝置方向時，會有單獨一幀隔很久，那不是跑不動，不列入計算。
    - 降到底還是一樣慢，代表瓶頸不在解析度（例如省電模式鎖在 30 FPS），就還給玩家清楚的畫面，除非之後又明顯變慢；一旦又跑得順，這個判斷就作廢。
    - 剛升回來沒多久又降，代表真的撐不住，下次要順得更久才再升（5 秒起，最久 160 秒）；撐得住就恢復成 5 秒。永遠不會鎖死在模糊的畫面。
@@ -232,7 +234,7 @@ export const perf = {
     this.t = this.n = this.cpu = 0;
     this.held++;
     const G = pace.goal(),
-      low = Math.min(this.low, G > 66 && scale > GFX.scale * 0.7 ? G * 0.8 : 48, G * 0.8);
+      low = Math.min(this.low, G > 66 && scale > GFX.floor ? G * 0.8 : 48, G * 0.8);
     if (document.hidden || --this.wait > 0) return;
     this.calm = this.fps > G * 0.975 ? this.calm + 1 : 0;
     if (G >= 110 && pace.pref === 'auto') {
@@ -257,15 +259,15 @@ export const perf = {
     if (forced) return;
     if (this.calm > 10) this.low = 48;
     if (this.calm > 60) this.hold = 5;
-    if (this.fps < low && scale > 0.45) {
+    if (this.fps < low && scale > GFX.floor) {
       this.from ||= { s: scale, f: this.fps };
-      scale *= clamp(Math.sqrt(this.fps / G), 0.65, 0.82); // 成本跟著像素數走，慢越多一次就降越多，少卡幾秒
+      scale = Math.max(GFX.floor, scale * clamp(Math.sqrt(this.fps / G), 0.65, 0.82)); // 成本跟著像素數走，慢越多一次就降越多，少卡幾秒
       this.due = true;
       this.wait = 2;
       if (this.held < 20) this.hold = Math.min(160, this.hold * 2);
       this.held = 99;
     } else if (this.fps < low && this.from) {
-      if (this.fps < this.from.f * 1.15) {
+      if (this.fps < this.from.f * 1.08) {
         scale = this.from.s;
         this.low = this.fps * 0.7;
         this.due = true;
@@ -435,7 +437,7 @@ function frame(now: number) {
   C.uTime.value = clock % 10;
   C.uBloom.value = 0.55 * (TUNE.bloom as any);
   C.uExpo.value = TUNE.expo;
-  C.uSharp.value = aaa.on ? lerp(0.72, 0.48, sstep(0.5, 1, scale)) : lerp(0.55, 0.16, sstep(0.5, 1, scale));
+  C.uSharp.value = lerp(0.55, 0.16, sstep(0.5, 1, sharp())); // 縮得越小補得越多；滿解析度再多就會長出顆粒
   {
     const L = univ.focus ? typeOf(univ.focus).look : NOLOOK,
       g = C.uGrade.value,
@@ -468,6 +470,7 @@ function frame(now: number) {
   ship.light();
   if (aaa.on) {
     late.postAAA.load();
+    late.postAAA.now?.initCinematicLuts();
     if (aaa.isWebGPU) {
       late.pbr.now?.pbrPack.load();
       gpu.mark('compute');
@@ -490,6 +493,6 @@ function frame(now: number) {
   else D?.peek(shakeCam);
   pace.rest ? perf.relax() : perf.tick(raw, performance.now() - c0);
   if (!WORLDKILN.hold && !pace.rest && !D?.on) swarm.guard(raw, pace.goal());
-  deck.tick(rd, scale / GFX.scale);
+  deck.tick(rd, scale > GFX.floor ? scale / GFX.scale : 0);
   late.tuner.now?.bench.tick(raw * 1000, performance.now() - c0);
 }

@@ -50,7 +50,7 @@ export const late = {
   dock: part(() => import('./dock')),
   /** 毀滅重播 */
   replay: part(() => import('./replay')),
-  /** WebGPU AAA 後製著色器（GTAO / GodRays / Volumetric / TAA / Anamorphic / SSR） */
+  /** WebGPU AAA 後製著色器（GTAO / GodRays / Volumetric / Anamorphic） */
   postAAA: part(() => import('./post-aaa')),
   /** WebGPU Compute 特效管線（FFT 海洋 / 3D 體積雲 / GPU 粒子 / 熔岩 / 剔除） */
   gpuFx: part(() => import('./gpu-fx')),

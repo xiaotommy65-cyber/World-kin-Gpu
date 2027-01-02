@@ -191,10 +191,6 @@ export function buildPostFinalNode(
   const uVolOn = refU(U.uVolOn, 'float');
   const tAna = refTex2D(U.tAna);
   const uAnaOn = refU(U.uAnaOn, 'float');
-  const tSSR = refTex2D(U.tSSR);
-  const uSSROn = refU(U.uSSROn, 'float');
-  const tSSGI = refTex2D(U.tSSGI);
-  const uSSGIOn = refU(U.uSSGIOn, 'float');
   const tLut3D = refTex3D(aaaU.tLut3D);
   const uLook = refU(aaaU.uLook, 'float');
   const uLutOn = refU(aaaU.uLutOn, 'float');
@@ -451,16 +447,6 @@ export function buildPostFinalNode(
     });
     If(uAnaOn.greaterThan(0.5), () => {
       c.addAssign(tAna.sample(toRT(uv)).level(0.0).rgb.mul(uBloom.mul(0.28).add(0.14)).mul(flareGuard).mul(core));
-    });
-    // D4 半解析螢幕空間反射合成（火光／雷射／切割環／日光倒映於海面、機甲與座艙）
-    when(has.near, uSSROn.greaterThan(0.5), () => {
-      c.addAssign(tSSR.sample(toRT(uv)).level(0.0).rgb.mul(0.42).mul(flareGuard).mul(core));
-    });
-    // Phase 2E #2：半解析螢幕空間全域光照間接反彈（高發光體自動豁免，防止火焰／太陽二次增亮）
-    when(has.near, uSSGIOn.greaterThan(0.5), () => {
-      const lC = max(c.r, max(c.g, c.b));
-      const giGuard = float(1.0).div(float(1.0).add(lC.mul(lC).mul(0.85)));
-      c.addAssign(tSSGI.sample(toRT(uv)).level(0.0).rgb.mul(0.38).mul(giGuard).mul(flareGuard).mul(core));
     });
     // Phase 2E #1：光學鏡頭微塵（僅於強光／太陽／爆炸光暈掃過處浮現）
     If(uDirtOn.greaterThan(0.5).and(uAAA.greaterThan(0.5)), () => {

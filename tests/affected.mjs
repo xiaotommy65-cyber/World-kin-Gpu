@@ -104,7 +104,7 @@ const sim = {
   shots: 'weapons arsenal rack foes',
   'crater carve damage pack': 'weapons collapse arsenal save render',
   'planet-type events check': 'react seed collapse',
-  foes: 'foes fort latch space',
+  'foes foe-brain foe-types': 'foes fort latch space',
   mark: 'space weapons grapple rift fist arc',
   fort: 'fort foes',
   erode: 'wear render',

@@ -12,7 +12,6 @@
     "src/js/solid.ts": 825,
     "src/js/ui.ts": 889,
     "src/sim/arms.ts": 904,
-    "src/sim/foes.ts": 1062,
     "src/tsl/combat/vfx.ts": 971,
     "src/tsl/craft/armory.ts": 815,
     "src/tsl/craft/dock.ts": 992

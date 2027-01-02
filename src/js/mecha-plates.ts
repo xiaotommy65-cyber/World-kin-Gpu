@@ -1,9 +1,8 @@
 /* ───────────── 機甲的外型怎麼套在骨頭上 ─────────────
-   零件造型在 armor.ts、armor-legs.ts、heads.ts；這裡決定每塊掛哪根骨頭、收窄拉長多少、現在裝哪一顆頭。骨頭編號見 mecha.ts。 */
+   零件造型在 armor.ts（各部位在 armor/）、heads.ts；這裡決定每塊掛哪根骨頭、收窄拉長多少、現在裝哪一顆頭。骨頭編號見 mecha.ts。 */
 import * as THREE from './three';
 import { V3, lerp, sstep } from './core';
-import { Plating, armor } from './armor';
-import { legs } from './armor-legs';
+import { Plating, armor, legs } from './armor';
 import { HEADS } from './heads';
 import { loft } from './facet';
 

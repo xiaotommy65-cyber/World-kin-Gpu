@@ -1,14 +1,11 @@
 {
   "any": {
-    "src/js": 2245,
+    "src/js": 2239,
     "src/sim 與 src/data": 0,
     "src/tsl 每百行": 3.8
   },
   "big": {
-    "src/js/armor-legs.ts": 1208,
-    "src/js/armor.ts": 1631,
     "src/js/drone.ts": 898,
-    "src/js/flagship.ts": 1434,
     "src/js/heads.ts": 878,
     "src/js/rack.ts": 974,
     "src/js/render.ts": 878,

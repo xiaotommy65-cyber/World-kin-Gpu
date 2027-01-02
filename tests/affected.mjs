@@ -37,7 +37,7 @@ const js = {
   'ship solid facet hull bones': 'camera ship mecha rack lean render models',
   paint: 'ship rack save',
   'dock dock-room': 'dock',
-  'mecha mecha-poses mecha-plates armor armor-legs heads': 'mecha rack motion render lean',
+  'mecha mecha-poses mecha-plates armor heads': 'mecha rack motion render lean',
   'motion moves': 'motion mecha rack foes lance',
   cockpit: 'helm flight mecha view lean',
   helm: 'helm flight lean fit',
@@ -167,6 +167,8 @@ add(data, f => [`src/data/${f}.ts`]);
 const RULES = [
   [/^src\/.*\.d\.ts$|^src\/sim\/tsconfig\.json$|^tsconfig\.json$/, NONE], // 只影響型別檢查
   [/^src\/js\/armory\//, 'menu touch phone arsenal course fit'], // 武器庫的造型，一把一檔
+  [/^src\/js\/armor\//, 'mecha rack motion render lean'], // 機甲裝甲各部位
+  [/^src\/js\/flagship\//, 'fort'], // 旗艦各部位
   [/^src\/js\/patches\//, 'menu'], // 任務臂章
   [/^src\/js\/dock\//, 'dock'], // 改裝所
   [/^src\/js\/shots\//, 'weapons arsenal rack lean foes'], // 各種武器的演出

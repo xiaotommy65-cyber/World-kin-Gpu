@@ -24,7 +24,7 @@ const js = {
   loop: 'camera core render photo flight tuner',
   fx: 'weapons feel lean render',
   // 宇宙與導航
-  universe: 'camera universe seed course exotic wards lean save flight pulse',
+  'universe system rig survey stars heaven suns far': 'camera universe seed course exotic wards lean save flight pulse',
   'course nav': 'course wards pulse universe fit',
   'map trace': 'universe course phone touch fit',
   belt: 'exotic space lean',
@@ -181,7 +181,7 @@ const RULES = [
   [/^tests\/relief\.json$/, 'wear'],
   [/^tests\/stills(\.mjs|\/)|^tools\/scenes\.mjs$/, 'stills vistas'],
   [/^tests\/glb\.mjs$|^tools\/model\.mjs$/, 'models'],
-  [/^tests\/(affected|sim|run|verify)\.mjs$/, NONE],
+  [/^tests\/(affected|sim|run|verify|ratchet|tidy)\.mjs$|^tests\/ratchet\.json$/, NONE],
   [/^tools\/(build|slim-three)\.mjs$|^package(-lock)?\.json$|^tests\/(harness|bakes|kit)\.mjs$/, ALL],
   [/^tools\/|\.md$|^\.|^start\./, NONE],
 ];

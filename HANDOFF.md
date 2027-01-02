@@ -164,7 +164,7 @@
 
 **活恆星系**：伴星 `sim/wards.ts`、軌道弧線與光暈 `tracks.ts`、從伴星看巨行星的大張貼圖 `far.close()`。那張圖看不到彈坑（只有裂紋）；伴星躲進巨行星影子時故意不變暗，怕玩家在黑暗裡待太久。
 
-**宇宙奇景**：星雲與超新星殘骸 `sim/nebula.ts`、`src/tsl/lib/nebula.ts`，彗星 `sim/comet.ts`、`comet.ts`。最近的殘骸自己一張圖（`universe.ts` 的 `husk`）；畫成實心發光球試過，像玻璃彈珠。人在星雲裡時，星球與機體的打光沒有跟著染色（只有反射會）；彗星打不碎。
+**宇宙奇景**：星雲與超新星殘骸 `sim/nebula.ts`、`src/tsl/lib/nebula.ts`，彗星 `sim/comet.ts`、`comet.ts`。最近的殘骸自己一張圖（`heaven.ts` 的 `husk`）；畫成實心發光球試過，像玻璃彈珠。人在星雲裡時，星球與機體的打光沒有跟著染色（只有反射會）；彗星打不碎。
 
 **全場共用的光**：機體、敵機、座艙讀同一份 `uWL_*`，做法在 `RENDERING.md` 第 4 節。要讓新東西染上同一種光：著色器呼叫 `makeWorldLight(U)`，材質的輸入帶 `lightU`。晨昏線的透光是 `surf.thru`。
 

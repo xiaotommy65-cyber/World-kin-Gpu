@@ -11,7 +11,7 @@ import { K, _q, burst, fx, parts, rocks, toWorld } from './fx';
 import { Crowd } from './crowd';
 import { createArmHullMat, createRopeMat, createTracerMat } from '../tsl/combat/weapons';
 import { Pool } from './pool';
-import { rig } from './universe';
+import { rig } from './rig';
 import { mecha } from './mecha';
 import { ARMS, deny, entities, hold, nearK, range, run, shrink } from './range';
 import { ship } from './ship';

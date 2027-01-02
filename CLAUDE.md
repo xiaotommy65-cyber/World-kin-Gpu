@@ -48,6 +48,7 @@
 - `npm run check` 會沿用內容一模一樣、以前或在 GitHub 上通過的分段（全新的容器也是），所以修好再跑只會跑還沒過的。要全部真的跑，設 `WK_FRESH=1`。
 - 一段在 GitHub 上超過三分鐘就拆開，並寫進 `affected.mjs` 的 `KIN`：整體時間由最慢的那台決定，而每台快慢會差到四倍。
 - `stills`、`vistas` 是固定鏡位的畫面比對：沒過代表畫面變了，不代表做錯。先看 `.shots/stills/`，故意改的就照提示用 `WK_KEEP` 更新樣張、一起 commit，並在回報裡附上新舊對照。
+- **棘輪**（`tests/ratchet.mjs`，基準在 `tests/ratchet.json`）：`any` 的數量、超過 800 行的檔、自動降解析度的下限、沒有地方讀的設定，只准變好。變好了跑 `npm run tighten` 收緊；要放寬得手動改數字，並在同一個檔寫理由。新檔一律 800 行以內。
 - 哪個檔案對應哪些分段寫在 `tests/affected.mjs`，新增原始檔要補一筆（`test:sim` 會提醒）。一段一個檔在 `tests/parts/`，放進去就會跑，共用的工具在 `kit.mjs`，調度在 `run.mjs`；同時最多三個瀏覽器，不要另外再開。
 - 分段預設**不畫 3D**，快很多：要看畫面的那幾項前後用 `g.draw(1)`、`g.draw(0)` 包起來，忘了會直接失敗。看畫面的主力是 `render`、`core`、`exotic`，改了外觀一定要跑。
 - 畫面上只印沒過的項目，全文在 `.cache/logs/分段.log`。失敗會附亂數種子，`WK_SEED=種子 npm test -- 分段` 可以照樣重來；偶爾才失敗的用 `npm test -- 分段 --repeat 6` 抓。**偶發失敗要找根因**，不要重跑到過為止。
@@ -69,7 +70,7 @@
 - 拍照中（`drone.on`）畫圖前會把 `camera`、`rig.pos`、`univ.focus` 暫時換成無人機的，畫完還原。照鏡頭位置算、又會留到畫圖時才用的東西，要在 `drone.frame()` 補算一次，否則從無人機看會錯位。
 - 畫圖用的鏡頭是 `eye.cam`（武器鏡頭會換掉它），操作與規則用 `camera`。算螢幕位置、面向鏡頭的光帶用前者。
 - 地表烘焙（`src/tsl/cosmos/bake.ts`）每型每層各編一支（`bakeMat`），不要併回一支：Windows 的驅動會編兩三分鐘。
-- **WebGPU Mipmap 陷阱**：多條帶或立方體烘焙（`render.ts`、`universe.ts`）**不可**在 `s===0` 時把 `T.generateMipmaps` 設為 `false`，否則 WebGPU 會永久建立 `mipLevelCount=1` 的不可變貼圖；必須常駐 `true` 並改用 Three.js r188 原生 `T.mipmapsAutoUpdate = (最後一條)`。
+- **WebGPU Mipmap 陷阱**：多條帶或立方體烘焙（`render.ts`、`heaven.ts`）**不可**在 `s===0` 時把 `T.generateMipmaps` 設為 `false`，否則 WebGPU 會永久建立 `mipLevelCount=1` 的不可變貼圖；必須常駐 `true` 並改用 Three.js r188 原生 `T.mipmapsAutoUpdate = (最後一條)`。
 - **WebGPU Sampler 上限（≤ 16）**：片元著色器多生態貼圖一律打包成 `DataArrayTexture`（如 `tBioDiff`、`tBioNorm`），`planet.ts` 目前總計 15 張（含 `tLava` ≤ 16）。動態分支內取樣一律加顯式 `.level(lod)` 確保 WGSL uniform control flow 合法。
 - **TSL 用到才展開**：先用 `v` 算好的 `const`，若 `v` 之後被 `.assign()`、`.mulAssign()` 改寫，拿到的是改寫後的值。這種 `const` 一律加 `.toVar()`。整組都是數字的 `mat3`、`mat4` 走 `glMat3`，直接寫會被轉置。
 - **平方用 `square()`**：WGSL 沒規定 `pow(負數, 2.0)` 是多少，高通手機會算成 0，雲端與電腦卻正常，所以只在手機上壞。其餘的 `pow` 底數先 `max(…, 0.0)`。

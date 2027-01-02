@@ -4,7 +4,7 @@
    用解析解推進，不是逐步累加：一幀隔再久都不會發散，幀率不同結果也一樣。 */
 import { CALM, PI, TAU, V3, clamp, sstep } from './core';
 import { spring, sprung } from './spring';
-import { rig } from './universe';
+import { rig } from './rig';
 import { moves } from './moves';
 import { mecha } from './mecha';
 import { ship } from './ship';

@@ -3,7 +3,10 @@
    玩家自己選的目的地（univ.picked）永遠優先，到了之後才輪到這裡的建議。 */
 import * as Sim from '../sim/index';
 import { game } from './state';
-import { info, stars, systemOf, systems, univ } from './universe';
+import { info } from '../sim/index';
+import { stars } from './stars';
+import { systemOf, systems } from './system';
+import { univ } from './universe';
 import { store } from './store';
 
 export const TRAIL: Record<Sim.Trail, string> = { new: '沒去過', been: '去過', part: '打到一半', clear: '已清空' };

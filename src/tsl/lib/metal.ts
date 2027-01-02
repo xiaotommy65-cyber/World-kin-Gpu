@@ -1,6 +1,6 @@
 /* ───────────── 機體金屬與環境反射庫（由 src/shaders/lib-metal.glsl 轉譯） ───────────── */
 import * as TSL from 'three/tsl';
-import { aaaU } from '../../js/aaa';
+import { SLIM, aaaU } from '../../js/aaa';
 import { refTex2D, refU } from '../helpers';
 import { sampleSpaceIBL, sampleSpaceIrradiance } from '../craft/ibl';
 import { makeWorldLight } from './worldlight';
@@ -173,10 +173,17 @@ export function makeMetalLib(U: Record<string, any>) {
   });
 
   const envLight = Fn(([R, ro]: any) => {
-    const r = uE.mul(R);
-    const s = uE.mul(uSunW);
-    const c = min(starSky(r), vec3(1.5)).mul(1.6).toVar();
-    If(uC0.w.greaterThan(0.5), () => {
+    const r = uE.mul(R).toVar();
+    const c = vec3(0.0).toVar();
+    // 環境光貼圖好了就只讀它，原版那套天空與行星反光不必再算一次
+    const live = uAAA.mul(uIBL).greaterThan(0.5);
+    If(live, () => {
+      c.assign(sampleSpaceIBL(tIBL, r, ro).mul(0.92));
+    }).Else(() => {
+      c.assign(min(starSky(r), vec3(1.5)).mul(1.6));
+    });
+    If(live.not().and(uC0.w.greaterThan(0.5)), () => {
+      const s = uE.mul(uSunW);
       const b = dot(uC0.xyz, r);
       const q = dot(uC0.xyz, uC0.xyz);
       const g = b.mul(b).sub(q).add(1.0);
@@ -197,9 +204,7 @@ export function makeMetalLib(U: Record<string, any>) {
         ),
       );
     });
-    const useIBL = uAAA.mul(uIBL);
-    const iblCol = sampleSpaceIBL(tIBL, r, ro).mul(0.92);
-    return mix(c, iblCol, useIBL);
+    return c;
   });
 
   /** 自陰影：原版 3×3 PCF；AAA 模式升級為 16 點旋轉泊松盤 PCSS 軟陰影（依遮蔽距離自動柔化半影） */
@@ -227,7 +232,8 @@ export function makeMetalLib(U: Record<string, any>) {
       const slope = min(sqrt(max(float(1.0).sub(nl.mul(nl)), 0.0)).div(max(nl, 0.05)), 4.0);
       const z = float(0.5).sub(v.z.mul(0.5)).add(0.003).add(slope.mul(0.0042));
 
-      If(uAAA.greaterThan(0.5), () => {
+      // 手機：機身在畫面上只有幾公分，軟陰影的半影看不出來，用原版九點
+      const soft = () => {
         // 交錯梯度噪點逐像素旋轉泊松盤（徹底消除軟陰影鋸齒與規律網點）
         const ang = fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))))).mul(6.2831853);
         const ca = cos(ang);
@@ -258,7 +264,8 @@ export function makeMetalLib(U: Record<string, any>) {
           sPcss.addAssign(smoothstep(-0.0032, 0.0016, z.sub(shVal)));
         }
         res.assign(sPcss.div(12.0));
-      }).Else(() => {
+      };
+      const plain = () => {
         const g = shUv.div(0.0021).sub(1.0);
         const i = floor(g);
         const f = g.sub(i);
@@ -273,16 +280,20 @@ export function makeMetalLib(U: Record<string, any>) {
           }
         }
         res.assign(s.mul(0.25));
-      });
+      };
+      if (SLIM) plain();
+      else If(uAAA.greaterThan(0.5), soft).Else(plain);
     });
     return res;
   });
 
   const envRough = Fn(([R, E, ro]: any) => {
-    const s = smoothstep(0.46, 0.24, ro);
-    const legacy = select(s.lessThan(1.0), mix(worldSpec(uE.mul(R), ro), E, s), E);
+    const out = E.toVar();
     // AAA 動態太空 HDRI 已內建多階 Mipmap 粗糙度預過濾，全粗糙度區間保留真實星球與日冕反射
-    return mix(legacy, E, uAAA.mul(uIBL));
+    If(uAAA.mul(uIBL).lessThan(0.5).and(ro.greaterThan(0.24)), () => {
+      out.assign(mix(worldSpec(uE.mul(R), ro), E, smoothstep(0.46, 0.24, ro)));
+    });
+    return out;
   });
 
   const iblIrradiance = Fn(([N]: any) => sampleSpaceIrradiance(tIBL, uE.mul(N)).mul(uAAA).mul(uIBL));

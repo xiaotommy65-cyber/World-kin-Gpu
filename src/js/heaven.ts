@@ -4,7 +4,7 @@ import * as THREE from './three';
 import * as Sim from '../sim/index';
 import { GFX, TUNE, V3, sstep } from './core';
 import { blit, renderer, scene } from './render';
-import { vec4s } from './planet';
+import { U, vec4s } from './planet';
 import { viewU } from './space';
 import { createSkyBakeMat, createSkyDetailMat, createSkyHuskMat, createSkyMat } from '../tsl/cosmos/sky';
 import { G2W, W2G } from './rig';
@@ -121,6 +121,7 @@ export const skyU = {
   t0: { value: skies[0].texture },
   t1: { value: skies[1].texture },
   uMix: { value: 0 },
+  tN: U.tN,
 };
 export const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), createSkyMat(skyU));
 sky.frustumCulled = false;

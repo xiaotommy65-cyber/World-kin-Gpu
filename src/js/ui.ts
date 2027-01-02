@@ -148,7 +148,7 @@ const seals: Record<string, string> = {},
       if (!m) return;
       this.w ??=
         crew(
-          `const draw=(${m.sewing})();onmessage=e=>postMessage([e.data,draw(e.data.slice(0,-1),e.data.endsWith('1'))])`,
+          `const draw=${m.source()};onmessage=e=>postMessage([e.data,draw(e.data.slice(0,-1),e.data.endsWith('1'))])`,
           ([k, src]) => {
             seals[k] = src;
             document.querySelectorAll<HTMLImageElement>(`img[data-late="seal:${k}"]`).forEach(e => {

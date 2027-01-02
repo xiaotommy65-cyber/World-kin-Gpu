@@ -2,6 +2,7 @@
    - 桌機 WebGPU（high / ultra）：全開頂級光影與立體空間場（IBL + GTAO + 體積星雲 + 極光 + 丁達爾光柱 + 變形耀斑）
    - 手機 WebGPU（mid）：智慧啟用高 CP 值視覺組（IBL + 輕量 6 步體積場 + 極光 + 相對論扭曲 + 變形光暈 + 電影調色，省去最吃頻寬的半解析 GTAO / GodRays）
    - 省電檔（low）或 WebGL2 降級後端：預設維持 1:1 原版零回歸
+   - 手機預設是原版畫面（PLAIN），要在設定打開「新光影」才有上面那一組
    - 網址參數 ?aaa=1 / ?legacy=1 可強制覆蓋；?compare=1 或 \ 鍵即時分割對比 */
 import * as THREE from './three';
 import { GFX, Q, QUALITY, TOUCH, V3 } from './core';
@@ -158,6 +159,30 @@ export const SLIM = TOUCH && Q.get('slim') !== '0';
 export const SEA_FAR = 2.4;
 const forceLegacy = Q.get('legacy') === '1';
 const forceAAA = Q.get('aaa') === '1';
+/** 手機上玩家自己打開了「新光影」（設定的畫面頁）。沒打開就是原版畫面：真手機量過，新光影全開要多一倍的時間 */
+export const wantFx = (() => {
+  try {
+    return localStorage.getItem('worldkiln.fx') === '1';
+  } catch {
+    return false;
+  }
+})();
+/** 這次開遊戲從頭到尾都不用新光影：著色器編譯前就把那幾段拿掉。只在執行時跳過的話，手機顯示卡還是要為它們留位子 */
+export const PLAIN = forceLegacy || (TOUCH && !forceAAA && !wantFx);
+if (PLAIN)
+  for (const k of [
+    'uAAA',
+    'uLook',
+    'uIBL',
+    'uOceanFFT',
+    'uBioPBR',
+    'uCloud3D',
+    'uMetalPBR',
+    'uLavaGPU',
+    'uLutOn',
+    'uXLCount',
+  ] as const)
+    (aaaU[k] as { value: number; fixed?: number }).fixed = 0;
 const initCompare = Q.get('compare') === '1';
 /** 逐項開關，比較速度用：?fx=-gtao,-godrays 代表關掉這兩道，不加減號是打開 */
 const pick = (Q.get('fx') || '').split(',').filter(Boolean);
@@ -235,6 +260,7 @@ export const aaa = {
     return aaaU.uAAA.value > 0.5;
   },
   set(on: boolean) {
+    if (on && PLAIN) return; // 著色器裡已經沒有那幾段
     applyTier(on ? (this.baseTier === 'off' ? 'desktop' : this.baseTier) : 'off');
     syncSplitUI();
   },
@@ -248,7 +274,7 @@ export const aaa = {
   init(renderer: any) {
     this.isWebGPU = !!renderer?.backend?.isWebGPUBackend;
     let tier: AAATier = 'off';
-    if (!forceLegacy && (forceAAA || this.isWebGPU)) {
+    if (!PLAIN && (forceAAA || this.isWebGPU)) {
       if (GFX === QUALITY.ultra) tier = 'ultra';
       else if (forceAAA || (GFX === QUALITY.high && !TOUCH)) tier = 'desktop';
       else if (GFX === QUALITY.high)

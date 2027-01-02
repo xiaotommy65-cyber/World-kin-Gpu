@@ -13,7 +13,9 @@ import * as THREE from './three';
 import * as Sim from '../sim/index';
 import { GFX, PLANETS, Q, TUNE } from './core';
 import { game } from './state';
-import { bake, camera, eye, post, renderer, shakeCam } from './render';
+import { bake, camera, eye, post, renderer, scene, shakeCam } from './render';
+import { fold } from './fold';
+import { Glow } from './glow';
 import { U, air, deck, detail, scars, skins, surf, world, land, globe, clouds, atmo } from './planet';
 import { fx, parts, rocks, toLocal, toWorld } from './fx';
 import { swarm } from './swarm';
@@ -100,6 +102,9 @@ import { paint } from './paint';
 BOOT.to(0.62, '正在準備畫面…');
 await renderer.init();
 aaa.init(renderer);
+if (aaa.isWebGPU && post.rt.samples) post.rt.samples = 4; // WebGPU 只有 1 或 4，標準畫質寫的 2 等於沒有抗鋸齒
+fold.arm(post.rt, renderer, scene, post.mips);
+if (Q.get('lamp') !== '0') Glow.make(renderer, post.mips).then(g => (post.lamp = g), console.warn); // ?lamp=0 比較用
 if (aaa.on && aaa.isWebGPU) {
   // 延遲載入 WebGPU 專屬後製／Compute／CC0 PBR 塊（WebGL2 與省電檔零下載）
   late.postAAA.load().catch(() => {});
@@ -118,7 +123,8 @@ await store.open();
 paint.wear(store.meta?.paint);
 frames.init();
 BOOT.to(0.65, '正在準備畫面…');
-const testing = sessionTake('bench') || Q.get('bench') === '1';
+const quick = !!sessionTake('quick'),
+  testing = sessionTake('bench') || Q.get('bench') === '1';
 if (testing) store.guest();
 if (!Q.has('head')) mecha.pick(HEADS[store.s.head]?.id ?? '');
 FEATS.find(f => f.id === 'arms')!.goal = WEAPONS.length;
@@ -184,6 +190,7 @@ document.addEventListener('visibilitychange', () => {
 });
 window.WORLDKILN = {
   globe,
+  fold,
   clouds,
   atmo,
   city,
@@ -353,7 +360,7 @@ requestAnimationFrame(t => {
   setTimeout(() => {
     gpu.eager = !!testing;
     const warm = gpu.warm();
-    if (testing) late.tuner.load().then(m => m.bench.auto(warm));
+    if (testing) late.tuner.load().then(m => m.bench.auto(warm, quick));
     models.start();
     vfx.load();
     if (Q.has('vfx')) openStudio(Q.get('vfx') || '');

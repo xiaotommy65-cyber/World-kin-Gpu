@@ -15,7 +15,7 @@ const js = {
   // 底層：誰都會用到，壞了到處都壞
   'core state space three main wire bus glsl range pool spring': ALL,
   render: LOOK + ' lean photo passes',
-  'aaa parcel ibl render-graph compute ocean-fft pbr-pack post-aaa gpu-fx cloud3d gpu-embers lava-compute gpu-cull cinematic-luts': LOOK + ' lean photo passes',
+  'aaa parcel fold glow frame-clock ibl render-graph compute ocean-fft pbr-pack post-aaa gpu-fx cloud3d gpu-embers lava-compute gpu-cull cinematic-luts': LOOK + ' lean photo passes',
   wear: LOOK + ' wear lean photo universe',
   'planet scars': LOOK + ' weapons collapse lean mend',
   crew: 'save weapons collapse mend',
@@ -88,7 +88,7 @@ const js = {
   'ui bay kit armory back': 'menu touch phone arsenal course fit',
   patches: 'menu',
   guide: 'guide menu',
-  lab: 'tuner menu',
+  'lab look': 'tuner menu',
   studio: 'lance menu',
   'tuner late': 'tuner photo menu mend',
   drone: 'photo gyro replay fit',

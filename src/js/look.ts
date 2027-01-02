@@ -25,8 +25,8 @@ function pick(box: string, data: string, key: string, now: string) {
 }
 export function look() {
   pick('gfx', 'q', 'gfx', gfxPref);
-  pick('fx', 'x', 'fx', wantFx || aaa.on ? '1' : '0');
+  pick('lux', 'x', 'fx', wantFx || aaa.on ? '1' : '0');
   // 電腦一律用新光影；不支援 WebGPU 的手機、省電畫質也沒有新光影可開
-  document.querySelector<HTMLElement>('#fxbox')!.hidden =
+  document.querySelector<HTMLElement>('#luxbox')!.hidden =
     !TOUCH || !aaa.isWebGPU || Q.get('q') === 'low' || gfxPref === 'low';
 }

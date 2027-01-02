@@ -154,8 +154,7 @@ export const probe = {
   },
   lines() {
     return this.out.map(
-      ([at, L]) =>
-        `顯示卡實測・${at}（${this.size}，每張毫秒；各項是和前後兩次「全部」相比，負的是省下）：${L.join('、')}`,
+      ([at, L]) => `顯示卡實測・${at}（${this.size}，每張毫秒；+ 是比「全部」慢，- 是比「全部」快）：${L.join('、')}`,
     );
   },
 };

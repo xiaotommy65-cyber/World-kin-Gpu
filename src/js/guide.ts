@@ -12,6 +12,7 @@ import { store } from './store';
 import { rig } from './rig';
 import { univ } from './universe';
 import { flight } from './flight';
+import { heading } from './heading';
 import { foes } from './foes';
 import { fort } from './fort';
 import { tap } from './haptics';
@@ -150,7 +151,7 @@ const STEPS: Step[] = [
     },
     got() {
       if (there && univ.focus) return 1; // 等地表畫好，新的星球出現在眼前才算到
-      const t = flight.goal ? flight.eta() : 0;
+      const t = flight.goal ? heading.eta() : 0;
       far = Math.max(far, t);
       return t ? clamp(1 - t / far, 0, 0.98) : 0;
     },

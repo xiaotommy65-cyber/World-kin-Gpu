@@ -11,6 +11,7 @@ import { univ } from './universe';
 import { belt } from './belt';
 import { comet } from './comet';
 import { flight } from './flight';
+import { heading } from './heading';
 import { ship } from './ship';
 import { sfx } from './sound';
 import { input } from './input';
@@ -213,7 +214,7 @@ const NAV: Record<string, any> & ThisType<typeof hud> = {
       warp
         ? `${this.speed(R.speed)}　剩 ${this.dist(univ.distTo(R.w.p))}`
         : flight.goal
-          ? `${this.speed(R.speed)}　約 ${Math.max(1, Math.ceil(flight.eta()))} 秒抵達`
+          ? `${this.speed(R.speed)}　約 ${Math.max(1, Math.ceil(heading.eta()))} 秒抵達`
           : m === 'flight'
             ? `${this.speed(R.speed)}${R.hold ? `　推力 ${Math.round(R.hold * 100)}%` : ''}${T ? `　距 ${this.dist(univ.distTo(T))}` : ''}`
             : !T
@@ -380,7 +381,7 @@ const NAV: Record<string, any> & ThisType<typeof hud> = {
       if (this.txt || e.fresh) {
         e.fresh = false;
         e.querySelector('small').textContent =
-          t === eye ? `${Math.max(1, Math.ceil(flight.eta(t)))} 秒` : this.dist(univ.distTo(t));
+          t === eye ? `${Math.max(1, Math.ceil(heading.eta(t)))} 秒` : this.dist(univ.distTo(t));
       }
     }
     this.txt = false;

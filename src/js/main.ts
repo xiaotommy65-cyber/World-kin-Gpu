@@ -50,6 +50,7 @@ import { frames } from './frames';
 import { helm } from './helm';
 import { suit } from './suit';
 import { flight } from './flight';
+import { heading } from './heading';
 import { pike } from './pike';
 import { rack } from './rack';
 import { WEAPONS } from './weapons';
@@ -223,6 +224,7 @@ window.WORLDKILN = {
   rack,
   soon,
   flight,
+  heading,
   get scale() {
     return scale;
   },

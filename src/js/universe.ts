@@ -19,7 +19,9 @@ import { comet } from './comet';
 import { entities } from './range';
 import { ship } from './ship';
 import { cockpit } from './cockpit';
-import { flight, lane } from './flight';
+import { flight } from './flight';
+import { lane } from './flight-lines';
+import { heading } from './heading';
 import { missiles } from './shots/throw';
 import { lance } from './lance';
 import { moon } from './moon';
@@ -571,11 +573,11 @@ export const univ: UnivShape = {
       this.nearStars = stars.near(g, 7);
       this.clouds = Sim.nebulaeNear(g);
       // 正要飛去的恆星一進到三光年內就接上，不等它變成最近的（最亮的那幾層不在 near 的名單裡）
-      const o = R.mode === 'flight' && !flight.away() ? flight.goal : null,
+      const o = R.mode === 'flight' && !heading.away() ? flight.goal : null,
         to = o && !o.belt && (o.pos ? o.star : o),
         c = to && to.id !== this.star.id ? { s: to, d: this.distTo(to) / LY } : this.nearStars[0],
         ds = R.pos.length() / LY;
-      if (R.mode === 'flight' && !f && c && !flight.away() && c.d < ds * 0.8 && ds > 0.05) {
+      if (R.mode === 'flight' && !f && c && !heading.away() && c.d < ds * 0.8 && ds > 0.05) {
         const o = new V3(g.x - c.s.x, g.y - c.s.y, g.z - c.s.z).applyMatrix3(G2W).multiplyScalar(LY);
         this.enter(c.s);
         R.pos.copy(o);

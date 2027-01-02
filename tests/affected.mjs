@@ -43,7 +43,7 @@ const js = {
   helm: 'helm flight lean fit',
   suit: 'helm menu',
   hush: 'hush fit helm guide phone',
-  flight: 'flight pulse latch thumbs view gyro',
+  'flight flight-lines heading': 'flight pulse latch thumbs view gyro exotic helm wards',
   ride: 'flight ship helm view',
   frames: 'ship helm mecha models render',
   latch: 'guide latch thumbs gyro',

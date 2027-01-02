@@ -10,16 +10,13 @@
 import { emit } from './bus';
 import * as THREE from './three';
 import * as Sim from '../sim/index';
-import { CALM, GFX, QUALITY, TAU, TUNE, V3, clamp, rnd, rvec, sstep } from './core';
+import { CALM, TAU, TUNE, V3, clamp, rnd, rvec, sstep } from './core';
 import { game, pilot } from './state';
 import { spring, sprung } from './spring';
-import { camera, level, roam, setStage } from './render';
-import { createGustMat, createLaneMat } from '../tsl/craft/flight';
-import { quadGeo, viewU } from './space';
+import { camera, level, roam } from './render';
 import { K, fx, parts } from './fx';
 import { LY, info } from '../sim/index';
-import { G2W, W2G, rig } from './rig';
-import { stars } from './stars';
+import { rig } from './rig';
 import { univ } from './universe';
 import { belt } from './belt';
 import { comet } from './comet';
@@ -33,7 +30,7 @@ import { lance } from './lance';
 import { mark } from './hits';
 import { moon } from './moon';
 import { sfx } from './sound';
-import { input, ray } from './input';
+import { input } from './input';
 import { hud } from './hud';
 import { FAN, ui } from './ui';
 import { guide } from './guide';
@@ -42,6 +39,8 @@ import { hand, stick } from './touch';
 import { latch } from './latch';
 import { gyro } from './gyro';
 import { course } from './course';
+import { heading } from './heading';
+import { gust } from './flight-lines';
 
 const glider = new Sim.Glider(),
   GLIDE = ['yaw', 'pit', 'roll', 'cy', 'thr', 'hold', 'speed', 'nf', 'ns'];
@@ -84,12 +83,6 @@ interface FlightShape {
   cruise(set?: boolean): void;
   mouse(): number[];
   boost(): any;
-  seek(f: any, h: any, wide?: number, strict?: boolean): any;
-  gaze(f: V3): any;
-  away(): boolean;
-  lead(): any;
-  way(t: any): any;
-  eta(t?: any): number;
   arrive(t: any): void;
   ok(): boolean;
   qn: number;
@@ -194,12 +187,12 @@ export const flight: FlightShape = {
   glance() {
     if (!this.ok()) return null;
     const f = this.a.set(0, 0, -1).applyQuaternion(camera.quaternion).clone();
-    if (rig.mode === 'flight') return this.goal || this.seek(f, this.h, 0.3, true);
+    if (rig.mode === 'flight') return this.goal || heading.seek(f, this.h, 0.3, true);
     if (rig.mode !== 'orbit') return null;
     const T = course.goal(),
       o = camera.position,
       seen = (t: any) => {
-        const v = this.way(t),
+        const v = heading.way(t),
           b = o.dot(v);
         if (b < 0 && o.lengthSq() - b * b < 1.02) return 9;
         if (univ.veiled(t, v)) return 9;
@@ -337,7 +330,10 @@ export const flight: FlightShape = {
       U.toggle();
     } else {
       // 開場引導時一定去標示中的那一顆，不會被途中的小行星帶拉走
-      t = (guide.i >= 0 && T) || this.lead() || this.seek(new V3(0, 0, -1).applyQuaternion(camera.quaternion), 9, 0.7);
+      t =
+        (guide.i >= 0 && T) ||
+        heading.lead() ||
+        heading.seek(new V3(0, 0, -1).applyQuaternion(camera.quaternion), 9, 0.7);
       if (!(t ||= T)) return;
     }
     input.boost = false;
@@ -376,97 +372,6 @@ export const flight: FlightShape = {
   },
   boost() {
     return !!input.keys.shift || input.boost || !!input.wb;
-  },
-  // 推進要去哪：準心（滑鼠時是游標）附近最近的一顆；附近沒有就去標示中的目的地。貼地時一定要自己指向天空，才不會掃射到一半被帶走
-  seek(f, h, wide = 0.3, strict = false) {
-    const n = univ.near,
-      skip = n && n.d < 4 * n.p.R ? n.p : null,
-      cur = !input.touch && input.over ? ray(input.x, input.y).d.clone() : f,
-      T = course.goal(),
-      // 按「飛往」時不自作主張帶去殘骸；自己選的、或自己對準按住衝刺的不管
-      wreck = (t: any) => wide > 0.3 && t !== T && t.pos && course.gone(t),
-      ok = (t: any) => t && t !== skip && t !== univ.focus && t.id !== univ.star.id && !wreck(t);
-    if (h < 0.35 && cur.dot(this.up) < 0.12) return null;
-    let best = null,
-      b = wide;
-    for (const t of new Set([
-      ...univ.planets,
-      ...univ.nearStars.slice(0, 5).map(x => x.s),
-      ...(belt.spot ? [belt.spot] : []),
-      ...(comet.spot ? [comet.spot] : []),
-      ...(T ? [T] : []),
-    ])) {
-      if (!ok(t)) continue;
-      const v = this.way(t),
-        a =
-          Math.min(v.angleTo(cur), v.angleTo(f) + 0.06) -
-          (t === T ? 0.08 : 0) +
-          (wide > 0.3 && !t.pos && !t.belt ? 0.55 : 0); // 放寬範圍找時以行星優先，恆星要幾乎對準才算
-      if (a < b) {
-        b = a;
-        best = t;
-      }
-    }
-    // 準心沒有貼著哪顆行星，就看壓著天上的哪顆星、哪片星雲：看得到的都飛得過去
-    if (!best || this.way(best).angleTo(cur) > 0.16) {
-      const s = this.gaze(cur);
-      if (ok(s)) return s;
-    }
-    return best || (!strict && h > 0.35 && ok(T) ? T : null); // strict：沒看著就不算，不拿目的地頂替
-  },
-  // 這個方向的天上是哪片星雲、哪顆恆星。被眼前的星球擋住就沒有
-  gaze(f) {
-    const n = univ.near;
-    if (n) {
-      const l = n.p.pos.clone().sub(rig.pos),
-        k = l.dot(f);
-      if (k > 0 && l.lengthSq() - k * k < n.p.R * n.p.R) return null;
-    }
-    const old = this.eye; // 已經框著的那顆多黏一點，手晃一下不會換來換去
-    if (old && !old.pos && !old.belt && old.id !== univ.star.id && this.way(old).angleTo(f) < 0.07) return old;
-    for (const { n, d } of univ.clouds.slice(0, 3))
-      if (d > n.R && this.way(n.heart).angleTo(f) < Math.min(0.12, (n.R / d) * 0.35)) return n.heart;
-    return stars.along(univ.gal, f.clone().applyMatrix3(W2G), 0.045);
-  },
-  // 正在直飛別的恆星系，而且還很遠
-  away() {
-    const t = this.goal;
-    return !!t && !t.belt && (t.pos ? t.star : t).id !== univ.star.id && univ.distTo(t) > 3 * LY;
-  },
-  // 按下的那一刻已經對準標示中的目的地：記住它，貼得再低也直接拉起來飛過去（不然機頭會被貼地輔助壓下去，永遠認不出目標）
-  lead() {
-    const T = course.goal(),
-      n = univ.near,
-      c =
-        !input.touch && input.over
-          ? ray(input.x, input.y).d.clone()
-          : new V3(0, 0, -1).applyQuaternion(camera.quaternion);
-    if (!T || (n && n.p === T && n.d < 4 * n.p.R) || T === univ.focus || T.id === univ.star.id) return null;
-    const v = this.way(T);
-    return v.angleTo(c) < 0.2 && !(n && n.d < n.p.R && v.dot(this.up) < -0.3) ? T : null;
-  },
-  // 從這裡到某顆行星或恆星的方向
-  way(t) {
-    if (t.pos && t.star === univ.star) return t.pos.clone().sub(rig.pos).normalize();
-    const s = t.pos ? t.star : t;
-    return new V3(s.x - univ.gal.x, s.y - univ.gal.y, s.z - univ.gal.z).applyMatrix3(G2W).normalize();
-  },
-  // 還要幾秒：前半程由起點天體的距離、後半程由終點的距離決定，都是對數
-  eta(to) {
-    const t = to || this.goal,
-      n = univ.near;
-    if (!t || !n) return 0;
-    const D = univ.distTo(t),
-      R = (t.pos ? t.R : info(t).R) * 1.6,
-      K = Sim.PUSH * TUNE.fly;
-    return Math.max(
-      0,
-      (n.p === t
-        ? Math.log(D / R)
-        : Math.log(Math.max(1, D / 2 / Math.max(n.d, 0.3 * n.p.R))) + Math.log(Math.max(1, D / 2 / R))) /
-        K +
-        0.9,
-    );
   },
   arrive(t) {
     this.goal = null;
@@ -715,7 +620,7 @@ export const flight: FlightShape = {
     const n = univ.near;
     return (
       t && {
-        way: this.way(t),
+        way: heading.way(t),
         D: univ.distTo(t),
         R: t.R,
         local: !!t.pos && t.star === univ.star,
@@ -736,7 +641,7 @@ export const flight: FlightShape = {
     if (n && n.d < 300 * n.p.R) R.pos.add(n.p.pos).sub(n.p.prev); // 先跟著最近的行星公轉，後面的高度與方向才會準
     this.k += (1 - this.k) * (1 - Math.exp(-fd * 2.2));
     if (on && (this.auto || this.boost())) {
-      if (!this.held) this.mark = this.lead();
+      if (!this.held) this.mark = heading.lead();
       this.held += fd;
     } else {
       this.held = 0;
@@ -805,7 +710,7 @@ export const flight: FlightShape = {
         suns: U.suns,
         // 名單隔一陣子才更新，距離要當場算，不然全速時會整個衝過頭
         // 直飛別的恆星系時不為路過的恆星減速，只看離目的地多遠，幾萬光年外也是二十幾秒
-        far: this.away()
+        far: heading.away()
           ? Math.min(4000 * LY, U.distTo(this.goal))
           : Math.min(4000 * LY, ...U.nearStars.map(o => Math.max(U.distTo(o.s), 1e6))),
         goal: this.sight(this.goal),
@@ -813,7 +718,7 @@ export const flight: FlightShape = {
         slow: d => comet.slow(belt.slow(d)),
         seek: (f, h) => {
           this.up.copy(G.up);
-          this.goal = this.mark || this.seek(this.a.copy(f), h);
+          this.goal = this.mark || heading.seek(this.a.copy(f), h);
           if (!this.goal) return null;
           U.aim(this.goal);
           sfx.play('jump', { gain: 0.35, rate: 1.5, offset: 0.45 });
@@ -898,114 +803,3 @@ export const flight: FlightShape = {
     }
   },
 };
-
-/* 掠地氣流：鏡頭周圍一箱細線，位置固定在星球上，所以速度越快拉得越長。只畫在比鏡頭低的地方：疊在星空上會像刮痕。熔岩星上是火星 */
-export const gust = new (class {
-  declare o: V3;
-  declare p: V3;
-  declare v: V3;
-  declare d: V3;
-  declare a: number;
-  declare u: any;
-  declare m: Mesh3;
-  constructor(n = GFX === QUALITY.low ? 70 : 150) {
-    const g = quadGeo(n),
-      a = new Float32Array(n * 4);
-    for (let i = 0; i < n * 4; i++) a[i] = Math.random();
-    g.setAttribute('aA', new THREE.InstancedBufferAttribute(a, 4));
-    this.o = new V3();
-    this.p = new V3();
-    this.v = new V3();
-    this.d = new V3();
-    this.a = 0;
-    this.u = {
-      uO: { value: this.o },
-      uV: { value: this.v },
-      uS: { value: 0.3 },
-      uA: { value: 0 },
-      uC: { value: new V3(1, 1, 1) },
-    };
-    this.m = new THREE.Mesh(g, createGustMat(this.u));
-    setStage(this.m, 5, true);
-  }
-  update(rd: number, k: number, alt: number) {
-    this.a += (k - this.a) * (1 - Math.exp(-rd * 4));
-    this.d.copy(camera.position).sub(this.p);
-    this.p.copy(camera.position);
-    this.m.visible = this.a > 0.02;
-    if (!this.m.visible || rd <= 0) return;
-    const S = (this.u.uS.value = clamp(alt * 3.2, 0.3, 1.2)),
-      l = this.d.length();
-    if (l < 0.2) {
-      this.o.add(this.d);
-      this.v.copy(this.d).multiplyScalar(Math.min(1 / 16 / rd, (S * 0.2) / (l + 1e-6)));
-    }
-    this.u.uA.value = this.a * 0.3;
-    const p = univ.focus;
-    if (p)
-      p.lava
-        ? this.u.uC.value.set(2.2, 0.75, 0.2)
-        : this.u.uC.value.set(0.55 + p.atm[0] * 0.5, 0.6 + p.atm[1] * 0.5, 0.65 + p.atm[2] * 0.5);
-  }
-})();
-
-/* 躍遷航道：機體四周往後飛的光條，越快拉得越長。航道的中心會跟著搖桿反向錯開，
-   近的光條錯得多、遠的錯得少，所以游移時真的感覺得到自己在移動 */
-export const lane = new (class {
-  declare a: number;
-  declare z: number;
-  declare sp: number;
-  declare vd: V3;
-  declare u: any;
-  declare m: Mesh3;
-  constructor(n = GFX === QUALITY.low ? 110 : 300) {
-    const g = quadGeo(n),
-      a = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) {
-      // 一半聚成幾束、一半散開：有疏有密，才像氣流，不像下雨
-      a[i * 4] = i % 2 ? Math.random() * TAU : (Math.floor(Math.random() * 11) + 0.5 * Math.random() ** 2) * (TAU / 11);
-      a[i * 4 + 1] = Math.sqrt(Math.random());
-      a[i * 4 + 2] = Math.random();
-      a[i * 4 + 3] = Math.random();
-    }
-    g.setAttribute('aA', new THREE.InstancedBufferAttribute(a, 4));
-    this.a = 0;
-    this.z = 0;
-    this.sp = 0;
-    this.vd = new V3();
-    this.u = {
-      uX: { value: new V3() },
-      uY: { value: new V3() },
-      uZ: { value: new V3() },
-      uO: { value: new THREE.Vector2() },
-      uT: { value: 0 },
-      uLen: { value: 1 },
-      uRes: viewU.uRes,
-      uA: { value: 0 },
-    };
-    this.m = new THREE.Mesh(g, createLaneMat(this.u));
-    setStage(this.m, 5, true);
-  }
-  update(rd: number) {
-    const R = rig,
-      fl = R.mode === 'flight' ? Math.max(flight.burn, flight.dash > 0 ? 0.45 : 0) * sstep(0.12, 0.6, flight.h) : 0,
-      w = fl > 0.02 ? null : R.w,
-      on = fl > 0.02 || (R.mode === 'warp' && w && w.t > 0),
-      x = fl > 0.02 ? fl * 0.55 : on ? (w.t < w.ta ? sstep(0, w.ta * 0.8, w.t) : sstep(0, w.T - w.ta, w.T - w.t)) : 0;
-    this.a += ((on ? 0.25 + 0.75 * x : 0) - this.a) * (1 - Math.exp(-rd * (on ? 5 : 9)));
-    this.m.visible = this.a > 0.01;
-    if (!this.m.visible) return;
-    const u = this.u;
-    const dir = w ? w.dir : fl > 0.02 && R.vel.lengthSq() > 1e-9 ? this.vd.copy(R.vel).normalize() : null;
-    if (dir) {
-      u.uZ.value.copy(dir);
-      u.uX.value.set(1, 0, 0).applyQuaternion(camera.quaternion).addScaledVector(dir, -u.uX.value.dot(dir)).normalize();
-      u.uY.value.crossVectors(u.uX.value, dir);
-    }
-    this.sp += (0.12 + x * 1.5 - this.sp) * (1 - Math.exp(-rd * 4));
-    u.uT.value = this.z = (this.z + this.sp * rd) % 1e3;
-    u.uLen.value = (CALM ? 0.4 : 1) * (0.9 + x * 9);
-    u.uA.value = this.a * (CALM ? 0.35 : 0.8);
-    u.uO.value.set((R.wx || 0) * 0.85, (R.wy || 0) * 0.6);
-  }
-})();

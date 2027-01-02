@@ -12,7 +12,7 @@ export default async function render() {
   const settle = () => ev(() => { WORLDKILN.post.fresh = true; }); await skim(M.g, 1, .8); await settle(); await paint(M.g, 2); const hot = await eye(M.g); await skim(M.g, 1, 1.35); await settle(); await paint(M.g, 2); const dim = await eye(M.g); ok(hot < .8 && dim > hot + .15 && hot >= .43 && dim <= 1.46, '自動曝光：白晝雲海與冰帽壓暗，黃昏變亮，且不超出範圍', `${hot.toFixed(2)} ／ ${dim.toFixed(2)}`);
   // 低空立體雲：標準畫質沒有；跑不動時自己收回成一層
   { await skim(M.g, 0, .8); ok(!(await ev(VOLS)), '立體雲：標準畫質不編進著色器');
-    const d = await ev(() => { const D = WORLDKILN.deck, k = [D.k]; for (let i = 0; i < 180; i++) D.tick(1 / 60, .66); k.push(D.k); for (let i = 0; i < 180; i++) D.tick(1 / 60, .8); k.push(D.k); for (let i = 0; i < 180; i++) D.tick(1 / 60, 1); return [...k, D.k]; }); ok(d.join() === '1,0,0,1', '立體雲：清晰度掉到七成以下就收起來，完全恢復才再打開', d.join('／')); }
+    const d = await ev(() => { const D = WORLDKILN.deck, k = [D.k]; for (let i = 0; i < 180; i++) D.tick(1 / 60, 0); k.push(D.k); for (let i = 0; i < 180; i++) D.tick(1 / 60, .8); k.push(D.k); for (let i = 0; i < 180; i++) D.tick(1 / 60, 1); return [...k, D.k]; }); ok(d.join() === '1,0,0,1', '立體雲：清晰度降到底就收起來，完全恢復才再打開', d.join('／')); }
   // 動態模糊：鏡頭不動時完全關閉
   const mb = turn => ev(turn => { const W = WORLDKILN, P = W.post, c = W.camera; P.motion(c, 1 / 60, 0); c.rotateY(turn); c.updateMatrixWorld(true); P.motion(c, 1 / 60, 0); const v = P.comp.uniforms.uMB.value; c.rotateY(-turn); c.updateMatrixWorld(true); return v; }, turn); ok(await mb(0) === 0 && await mb(.03) > 0, '動態模糊只在鏡頭轉動時作用');
   // 大氣查表：太陽在頭頂時光程最短、地平線下被擋住

@@ -338,6 +338,7 @@ clouds.geometry.boundingSphere = new THREE.Sphere(new V3(), 1.04);
 export const deck = {
   on: true,
   k: 1,
+  /** sharp：現在的清晰度是最好的幾成，已經降到這一檔的下限時是 0 */
   tick(rd: number, sharp: number) {
     if (!sharp) this.on = false;
     else if (sharp >= 1) this.on = true;

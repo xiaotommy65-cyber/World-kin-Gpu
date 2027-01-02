@@ -48,7 +48,7 @@
 - `npm run check` 會沿用內容一模一樣、以前或在 GitHub 上通過的分段（全新的容器也是），所以修好再跑只會跑還沒過的。要全部真的跑，設 `WK_FRESH=1`。
 - 一段在 GitHub 上超過三分鐘就拆開，並寫進 `affected.mjs` 的 `KIN`：整體時間由最慢的那台決定，而每台快慢會差到四倍。
 - `stills`、`vistas` 是固定鏡位的畫面比對：沒過代表畫面變了，不代表做錯。先看 `.shots/stills/`，故意改的就照提示用 `WK_KEEP` 更新樣張、一起 commit，並在回報裡附上新舊對照。
-- 哪個檔案對應哪些分段寫在 `tests/affected.mjs`，新增原始檔要補一筆（`test:sim` 會提醒）。分段在 `verify.mjs` 的 `PARTS`，調度在 `run.mjs`；同時最多三個瀏覽器，不要另外再開。
+- 哪個檔案對應哪些分段寫在 `tests/affected.mjs`，新增原始檔要補一筆（`test:sim` 會提醒）。一段一個檔在 `tests/parts/`，放進去就會跑，共用的工具在 `kit.mjs`，調度在 `run.mjs`；同時最多三個瀏覽器，不要另外再開。
 - 分段預設**不畫 3D**，快很多：要看畫面的那幾項前後用 `g.draw(1)`、`g.draw(0)` 包起來，忘了會直接失敗。看畫面的主力是 `render`、`core`、`exotic`，改了外觀一定要跑。
 - 畫面上只印沒過的項目，全文在 `.cache/logs/分段.log`。失敗會附亂數種子，`WK_SEED=種子 npm test -- 分段` 可以照樣重來；偶爾才失敗的用 `npm test -- 分段 --repeat 6` 抓。**偶發失敗要找根因**，不要重跑到過為止。
 - **寫檢查要等條件，不要等秒數**：用 `waitForFunction` 等到那件事發生（至少肯等一分鐘），量「沒有在做某事」就數幀。本機過、GitHub 沒過時，用 `WK_SLOW=1 npm test -- 分段 另外兩段` 模擬慢機器（全部擠在一個核心，要湊三段一起跑才夠慢）。
@@ -119,7 +119,7 @@
 - **武器**：
   1. `weapons.ts` 的 `WEAPONS` 加一列，時間與威力寫 `src/data/arms.ts`、`hits.ts`。
   2. `sim/shots.ts` 寫一個 `Strike`（星球沒了就 `return this.end('off')`）；`tests/sim.mjs` 的 `ACTS` 加一筆。
-  3. `armory.ts` 加同 id 的模型，`rack.ts` 的 `RACK` 加一列，`tools/gallery.mjs` 的 `SHOT` 加拍攝時間。第一人稱的拿法在 `grips.ts` 加一筆，橫向、直向都拍過。
+  3. `src/js/armory/` 加一個同 id 的檔案放模型，登記在 `armory/specs.ts`；`rack.ts` 的 `RACK` 加一列，`tools/gallery.mjs` 的 `SHOT` 加拍攝時間。第一人稱的拿法在 `grips.ts` 加一筆，橫向、直向都拍過。
      機位在 `src/data/cine.ts` 的 `CINE` 加一筆（沒寫就不運鏡），橫向、直向都拍過再定。
   4. 改 `weapons` 與 `menu` 分段的數量；超過 17 把要在 `hud.keys` 補快捷鍵。
 - **特效**：`src/data/vfx.ts` 加一筆配方，十種零件疊起來，不必寫著色器；用 `vfx.play()`、`vfx.ground()` 播，持續的每幀 `vfx.draw()`。先在 `?vfx=代號` 看過再接武器。原料貼圖由 `tools/bake-vfx.py` 產生。

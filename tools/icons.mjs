@@ -1,4 +1,4 @@
-// 重畫 App 圖示：node tools/icons.mjs（需要 Playwright）。圖樣沿用標題的「被光束切開、上下錯位」。
+// 重畫 App 圖示：node tools/icons.mjs（需要 Playwright）。圖樣沿用標題的「被光束切開、上下錯位」。重畫後請再用 oxipng 無損壓一次，可省一半以上。
 import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright'), OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/pwa');
 const b = await chromium.launch(), p = await b.newPage();

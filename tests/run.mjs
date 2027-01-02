@@ -24,11 +24,11 @@ const secs = (n, t = json('times.json')) => t[n] || GUESS[n] || 60;
 export const jobs = () => Math.max(1, Math.min(+process.env.WK_JOBS || 3, Math.floor(os.cpus().length * .75), Math.floor(os.totalmem() / 2.5e9)));
 
 const files = d => (fs.existsSync(d) ? fs.readdirSync(d, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => path.join(e.parentPath, e.name)).sort() : []);
-/** 每一段的內容雜湊。text 是 verify.mjs 全文、parts 是各段的函式：改了某一段的測試，只有那一段要重跑 */
-export function keys(text, parts) {
+/** 每一段的內容雜湊。parts 是各段檔案的全文：改了某一段的測試，只有那一段要重跑 */
+export function keys(parts) {
   const h = crypto.createHash('sha256');
-  for (const f of [...files(DIST), ...['sfx', 'models', 'music'].flatMap(d => files(path.join(ROOT, d))), ...['tests/harness.mjs', 'tests/bakes.mjs', 'tests/glb.mjs', 'tests/universe.json', 'tools/build.mjs', 'tools/slim-three.mjs', 'tools/model.mjs', 'package-lock.json'].map(f => path.join(ROOT, f))]) h.update(path.basename(f)).update(fs.readFileSync(f));
-  const base = h.update(text.slice(0, text.indexOf('const PARTS'))).digest('hex');
+  for (const f of [...files(DIST), ...['sfx', 'models', 'music'].flatMap(d => files(path.join(ROOT, d))), ...['tests/kit.mjs', 'tests/harness.mjs', 'tests/bakes.mjs', 'tests/glb.mjs', 'tests/universe.json', 'tools/build.mjs', 'tools/slim-three.mjs', 'tools/model.mjs', 'package-lock.json'].map(f => path.join(ROOT, f))]) h.update(path.basename(f)).update(fs.readFileSync(f));
+  const base = h.digest('hex');
   // 畫面比對的樣張與鏡頭只影響那兩段，更新一張不必整套重跑
   const still = crypto.createHash('sha256'); for (const f of [...files(path.join(ROOT, 'tests', 'stills')), path.join(ROOT, 'tests', 'stills.mjs'), path.join(ROOT, 'tools', 'scenes.mjs')]) still.update(path.basename(f)).update(fs.readFileSync(f));
   const more = still.digest('hex');

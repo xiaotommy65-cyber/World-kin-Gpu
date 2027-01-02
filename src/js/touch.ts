@@ -142,7 +142,7 @@ export const hand = {
     const k =
       (1 + 0.9 * sstep(0.7, 2.6, this.vv)) *
       (innerHeight > innerWidth ? 1.15 : 1) *
-      (TUNE.look as any) *
+      TUNE.look *
       (store.s.inv ? 1 : -1) *
       (rig.mode === 'orbit' ? 0.0049 * clamp((camera.position.length() - 1) / 2.3, 0.3, 1.1) : 0.0042);
     this.ax = clamp(this.ax + x * k, -1.5, 1.5);

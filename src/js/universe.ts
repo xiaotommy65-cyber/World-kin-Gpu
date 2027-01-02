@@ -522,7 +522,7 @@ export const skyJob = {
     }
   },
   update(g: any, rd: number, all?: any) {
-    skyU.uDeep.value = TUNE.deep as any;
+    skyU.uDeep.value = TUNE.deep;
     husk.tick(g);
     if (this.fade < 1) {
       this.fade = Math.min(1, this.fade + rd * 5);
@@ -1210,7 +1210,7 @@ export const univ: UnivShape = {
         fit: rise ? new V3().copy(rise).length() : fit(p) * camwork.gap(),
         r0: this.focus?.R || 1,
         r1: p.R,
-        rate: TUNE.warp as any,
+        rate: TUNE.warp,
         round: !!rise,
       });
     const O = new V3();

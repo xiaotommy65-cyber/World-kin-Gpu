@@ -455,7 +455,7 @@ export const flight: FlightShape = {
     if (!t || !n) return 0;
     const D = univ.distTo(t),
       R = (t.pos ? t.R : info(t).R) * 1.6,
-      K = Sim.PUSH * (TUNE.fly as any);
+      K = Sim.PUSH * TUNE.fly;
     return Math.max(
       0,
       (n.p === t
@@ -829,10 +829,10 @@ export const flight: FlightShape = {
         },
       },
       {
-        fly: TUNE.fly as any,
-        heavy: (TUNE.heavy as any) * (ship.mech ? 1 : ride.now.heavy),
+        fly: TUNE.fly,
+        heavy: TUNE.heavy * (ship.mech ? 1 : ride.now.heavy),
         tilt: ship.mech ? 1 : ride.now.tilt,
-        assist: lock ? 0 : (TUNE.assist as any),
+        assist: lock ? 0 : TUNE.assist,
         calm: CALM,
         slow: lance.slow,
         brake: motion.w.brake,

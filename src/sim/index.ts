@@ -36,6 +36,7 @@ export * from './moon';
 export * from './moonskin';
 export * from './glide';
 export { CRUSTS, HITS } from '../data/hits';
+export type { HitSpec } from '../data/hits';
 export * from './range';
 export * from './mods';
 export { MODS } from '../data/mods';

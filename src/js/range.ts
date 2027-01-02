@@ -4,7 +4,9 @@
 import * as Sim from '../sim/index';
 import { Q, V3 } from './core';
 
-export const entities: any[] = [];
+/** 每幀叫一次，回傳 false 就拿掉 */
+export type Entity = (dt: number, rd: number) => unknown;
+export const entities: Entity[] = [];
 export const HIT: any = Sim.HITS; // 每種命中的坑洞、傷害與特效份量，內容在 src/data/hits.ts
 export const ARMS = Sim.ARMS;
 // 接口的內容由 wire.ts 填上：它要用到幾乎所有東西，分開寫，武器才不必等它
@@ -14,19 +16,23 @@ range.mods.register(...Sim.MODS);
 // 試玩用：?mods=missile.cluster,rod.heavy
 const trial = (Q.get('mods') || '').split(',');
 export const refit = (arm: string) => range.mods.equip(arm, trial);
-export const impact = (n: any, h: any, axis?: any) => range.impact(n, h, axis);
+export const impact = (n: Sim.P3, h: Sim.HitSpec, axis?: Sim.P3) => range.impact(n, h, axis);
 // 瞄準的東西現在在哪（渲染座標）；n.foe 有值時是敵人
-export const spot = (n: any) => new V3().copy(range.spot(n) as any);
+export const spot = (n: Sim.Aim) => new V3().copy(range.spot(n) as V3);
 // 離鏡頭多近：低空時火光與模型都要跟著縮小
-export const nearK = (w: any, a?: any, b?: any) => Sim.nearK(range, w, a, b);
+export const nearK = (w: Sim.P3, a?: number, b?: number) => Sim.nearK(range, w, a, b);
 export const deny = () => !range.free;
 // 持續效果只掛一份；星球切換時清單會被清空，所以每次都重新確認
-export const hold = (fn: any) => {
+export const hold = (fn: Entity) => {
   if (!entities.includes(fn)) entities.push(fn);
 };
 /* 出手：s 是 src/sim 的一次出手；draw 每幀畫它，結束時 end(s) 收拾 */
-export const run = (s: any, draw: any, end: any = () => {}) =>
-  entities.push((dt: any, rd: any) => {
+export const run = <S extends { advance(dt: number): boolean }>(
+  s: S,
+  draw?: ((dt: number, rd: number) => unknown) | null,
+  end: (s: S) => void = () => {},
+) =>
+  entities.push((dt: number, rd: number) => {
     if (s.advance(dt)) return draw?.(dt, rd);
     end(s);
     return false;

@@ -712,7 +712,7 @@ export const laser = {
       return;
     }
     let hit = this.on && game.mode === 'play' ? hitAt(input.x, input.y) : null;
-    const T = X.need(game.planet?.tough || 1, TUNE.drill as any);
+    const T = X.need(game.planet?.tough || 1, TUNE.drill);
     if (hit && dt > 0) {
       const still = Math.hypot(input.x - this.sx, input.y - this.sy) < (X.drill > 0.25 ? 26 : 8);
       hit = new V3().copy(X.aim(dt, hit, still, T) as any);

@@ -4,7 +4,7 @@ import { game } from './state';
 import { orbit } from './render';
 import { FEATS, store } from './store';
 import { CLS, ODD, info, rig, tint, univ } from './universe';
-import { CLASS_IDS, ODD_IDS } from '../sim/index';
+import { CLASS_IDS, ODD_IDS, type Run } from '../sim/index';
 import { backup } from './backup';
 import { WEAPONS, unwind } from './weapons';
 import { foes } from './foes';
@@ -84,7 +84,7 @@ export const chime = {
       this.last = name;
       s.buffer = b;
       s.playbackRate.value = rate;
-      v.gain.value = gain * Math.min(1, TUNE.vol as any);
+      v.gain.value = gain * Math.min(1, TUNE.vol);
       s.connect(v).connect(c.destination);
       s.start();
     } catch {}
@@ -101,7 +101,7 @@ export const chime = {
       o.type = 'triangle';
       o.frequency.setValueAtTime(a, t);
       o.frequency.exponentialRampToValueAtTime(b, t + d);
-      v.gain.setValueAtTime(g * Math.min(1, TUNE.vol as any), t);
+      v.gain.setValueAtTime(g * Math.min(1, TUNE.vol), t);
       v.gain.exponentialRampToValueAtTime(1e-4, t + d);
       o.connect(v).connect(c.destination);
       o.start(t);
@@ -121,7 +121,7 @@ export const chime = {
         const o = c.createOscillator(),
           v = c.createGain();
         o.frequency.value = k * f;
-        v.gain.setValueAtTime(g * a * Math.min(1, TUNE.vol as any), t);
+        v.gain.setValueAtTime(g * a * Math.min(1, TUNE.vol), t);
         v.gain.exponentialRampToValueAtTime(1e-4, t + d);
         o.connect(v).connect(c.destination);
         o.start(t);
@@ -835,7 +835,7 @@ export const ui: UiShape = {
   /* 毀滅結算 */
   result() {
     const p = game.planet,
-      r = p.st.run || { t: 0, w: {} as Record<string, any> },
+      r: Run = p.st.run || { t: 0, w: {} },
       w = WEAPONS.filter(w => r.w[w.id]).sort((a, b) => r.w[b.id] - r.w[a.id]),
       f = (this.fresh || []).filter((f: any) => store.s.feats[f.id] >= (r.at || 0));
     this.q = this.q.filter((x: any) => !f.includes(x)); // 已經列在結算的，之後不再跳一次

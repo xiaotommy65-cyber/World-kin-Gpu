@@ -76,7 +76,7 @@ const live: ConstructorParameters<typeof Sim.Range>[0] = {
     return camera.quaternion;
   },
   get size() {
-    return TUNE.crater as any;
+    return TUNE.crater;
   },
   get girth() {
     return univ.focus ? Sim.girth(univ.focus) : 1;

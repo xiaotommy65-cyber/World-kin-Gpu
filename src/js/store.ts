@@ -19,6 +19,7 @@ import {
   ODD_IDS,
   type PlanetSave,
   SAVE_V,
+  type Run,
   type Stats,
   classId,
   isObj,
@@ -459,9 +460,9 @@ export const store = new (class {
     }
   }
   /* 眼前這顆星球這一輪的紀錄：第一次受傷起算的時間、各武器出手幾次 */
-  run() {
+  run(): Run {
     const s = game.planet.st;
-    return s.run || (s.run = { t: 0, w: {} as Record<string, any> });
+    return s.run || (s.run = { t: 0, w: {} });
   }
   step(dt: number) {
     if (game.mode === 'play' && game.integrity < 100) this.run().t += dt;

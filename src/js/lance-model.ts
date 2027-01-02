@@ -4,6 +4,7 @@ import { clamp, sstep } from './core';
 import { PIKE } from './pike-spec';
 import { armoryNg, armoryPi, armoryRR, armoryTorus } from './solid';
 import { pikePose } from './pike';
+import type { WeaponModel } from './armory/shapes';
 
 // 長槍在展示頁的展開程度：0.9 秒卡一段，全開停一會再收
 const pikeShow = (t: number) => {
@@ -15,7 +16,7 @@ const pikeShow = (t: number) => {
   return x > 5.4 ? 3 * (1 - sstep(5.4, 5.8, x)) : s(0.9) + s(1.8) + s(2.7);
 };
 // 蓄力長槍：會展開的大槍頭、兩片倒鉤、光環護手、滾花握把，尾端是配重錐。遊戲裡拿的也是這一支（pike.ts）
-export const lanceSpec = {
+export const lanceSpec: WeaponModel = {
   light: [
     [0.62, 0, 0],
     [0.95, 0.3, 0.04],
@@ -24,19 +25,19 @@ export const lanceSpec = {
   ],
   view: [-0.42, 0.3, 0.8],
   size: 1.2,
-  glow: (t: any) => 0.7 + 0.16 * pikeShow(t),
+  glow: t => 0.7 + 0.16 * pikeShow(t),
   // 展示時自己一段一段張開，停一下再收起來
   move: Object.fromEntries(
     PIKE.parts.map(([n]) => [
       n,
-      (m: any, t: any) => {
+      (m, t) => {
         m.matrixAutoUpdate = false;
         pikePose(n, pikeShow(t), m.matrix);
         m.matrixWorldNeedsUpdate = true;
       },
     ]),
   ),
-  build(k: any) {
+  build(k) {
     const RR = armoryRR;
     // 槍頭：中間一根發熱的芯，外面兩片主刃、兩片側刃合成一個大槍頭，蓄力時一段一段張開（角度在 pike.ts 的 pikePose）
     k.on('core', () => {
@@ -64,7 +65,7 @@ export const lanceSpec = {
     for (const [n, r] of [
       ['p0', 0],
       ['p1', armoryPi],
-    ])
+    ] as [string, number][])
       k.on(n, () =>
         k.at([0, 0, 0], [r, 0, 0], () => {
           // 主刃：鋼刃包在裝甲外，內側一條發熱的縫
@@ -120,7 +121,7 @@ export const lanceSpec = {
     for (const [n, r] of [
       ['q0', armoryPi / 2],
       ['q1', -armoryPi / 2],
-    ])
+    ] as [string, number][])
       k.on(n, () =>
         k.at([0, 0, 0], [r, 0, 0], () => {
           k.mat('GRAPH').prism(
@@ -151,7 +152,7 @@ export const lanceSpec = {
     for (const [n, r] of [
       ['h0', 0],
       ['h1', armoryPi],
-    ])
+    ] as [string, number][])
       k.on(n, () =>
         k.at([0, 0, 0], [r, 0, 0], () => {
           k.mat('HULL', 5).prism(

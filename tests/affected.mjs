@@ -181,7 +181,7 @@ const RULES = [
   [/^tests\/relief\.json$/, 'wear'],
   [/^tests\/stills(\.mjs|\/)|^tools\/scenes\.mjs$/, 'stills vistas'],
   [/^tests\/glb\.mjs$|^tools\/model\.mjs$/, 'models'],
-  [/^tests\/(affected|sim|run|verify)\.mjs$/, NONE],
+  [/^tests\/(affected|sim|run|verify|ratchet|tidy)\.mjs$|^tests\/ratchet\.json$/, NONE],
   [/^tools\/(build|slim-three)\.mjs$|^package(-lock)?\.json$|^tests\/(harness|bakes|kit)\.mjs$/, ALL],
   [/^tools\/|\.md$|^\.|^start\./, NONE],
 ];

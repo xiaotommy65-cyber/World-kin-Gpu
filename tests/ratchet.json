@@ -1,0 +1,45 @@
+{
+  "any": {
+    "src/js": 2275,
+    "src/sim 與 src/data": 0,
+    "src/tsl 每百行": 4.3
+  },
+  "big": {
+    "src/js/armor-legs.ts": 1209,
+    "src/js/armor.ts": 1634,
+    "src/js/dock.ts": 1225,
+    "src/js/drone.ts": 925,
+    "src/js/flagship.ts": 1437,
+    "src/js/flight.ts": 1009,
+    "src/js/foes.ts": 1445,
+    "src/js/heads.ts": 879,
+    "src/js/kit.ts": 1684,
+    "src/js/mecha.ts": 1110,
+    "src/js/patches.ts": 1504,
+    "src/js/rack.ts": 988,
+    "src/js/render.ts": 1114,
+    "src/js/ship.ts": 818,
+    "src/js/solid.ts": 826,
+    "src/js/sound.ts": 1316,
+    "src/js/ui.ts": 919,
+    "src/js/universe.ts": 1715,
+    "src/js/weapons.ts": 1055,
+    "src/sim/arms.ts": 911,
+    "src/sim/foes.ts": 1071,
+    "src/tsl/combat/vfx.ts": 978,
+    "src/tsl/cosmos/bake.ts": 1130,
+    "src/tsl/cosmos/objects.ts": 1257,
+    "src/tsl/cosmos/planet.ts": 1247,
+    "src/tsl/cosmos/sky.ts": 1616,
+    "src/tsl/craft/armory.ts": 819,
+    "src/tsl/craft/dock.ts": 997
+  },
+  "floor": {},
+  "idle": [
+    "TIER_PRESETS.distort",
+    "TIER_PRESETS.cityArt",
+    "TIER_PRESETS.cloudSteps",
+    "TIER_PRESETS.eon"
+  ],
+  "放寬": {}
+}

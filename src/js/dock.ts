@@ -16,6 +16,7 @@ import { RACK, rack } from './rack';
 import { blit, cook, post, renderer } from './render';
 import { frames } from './frames';
 import { ship } from './ship';
+import { gate, line } from './line';
 import { sfx } from './sound';
 import { game } from './state';
 import { store } from './store';
@@ -116,9 +117,9 @@ const snd = {
   hum: null as any,
   spray: null as any,
   wake() {
-    if (this.c) return void (this.c.state !== 'running' && this.c.resume());
+    if (this.c) return gate(this.c, this.out, true);
     try {
-      const c = (this.c = new AudioContext()),
+      const c = (this.c = line.open()),
         out = (this.out = c.createGain());
       out.connect(c.destination);
       const N = (this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate)),
@@ -194,7 +195,7 @@ const snd = {
   rest() {
     this.set(this.hum, 0);
     this.set(this.spray, 0);
-    if (this.c?.state === 'running') this.c.suspend();
+    if (this.c?.state === 'running') gate(this.c, this.out, false);
   },
 };
 document.addEventListener('visibilitychange', () => (document.hidden ? snd.rest() : dock.on && snd.wake()));

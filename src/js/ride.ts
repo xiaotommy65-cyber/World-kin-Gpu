@@ -8,10 +8,12 @@ import { ship } from './ship';
 import { cockpit } from './cockpit';
 import { flight } from './flight';
 import { sfx } from './sound';
+import { soft } from './line';
 import { game } from './state';
 
 const pick = (n: number) => clamp(Math.round(n) || 0, 0, RIDES.length - 1);
-let hum: null | { tone: OscillatorNode[]; low: BiquadFilterNode; air: GainNode; out: GainNode } = null;
+let hum: null | { c: BaseAudioContext; tone: OscillatorNode[]; low: BiquadFilterNode; air: GainNode; out: GainNode } =
+  null;
 function start() {
   const c = sfx.ctx!,
     out = c.createGain(),
@@ -41,7 +43,7 @@ function start() {
   n.start();
   low.connect(out);
   out.connect(sfx.lines.file.bus);
-  return { tone, low, air, out };
+  return { c, tone, low, air, out };
 }
 export const ride = {
   i: pick(+(new URLSearchParams(location.search).get('ride') ?? 1)),
@@ -57,6 +59,11 @@ export const ride = {
     const R = this.now,
       on = rig.mode === 'flight' || rig.mode === 'warp' || rig.mode === 'orbit',
       c = sfx.ctx;
+    // 聲音的輸出換過一條（sound.ts 的 _swap）：在新的那條重新開始
+    if (hum && c && hum.c !== c) {
+      soft(hum.out.gain, 0, hum.c.currentTime, 0.05);
+      hum = null;
+    }
     if (!c || (!hum && (!R.roar || !on || c.state !== 'running'))) return;
     hum ||= start();
     const th = ship.th,

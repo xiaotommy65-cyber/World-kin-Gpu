@@ -75,8 +75,8 @@ const js = {
   exodus: 'exodus react',
   'damage ruin shutter': 'camera collapse weapons arsenal foes save replay',
   // 聲音
-  'sound synth': 'files collapse music feel models',
-  'music stream': 'music models files',
+  'sound synth line': 'clicks files collapse music feel models',
+  'music stream': 'clicks music models files',
   'feel radio haptics': 'feel react fingers',
   // 操作與介面
   input: 'view flight latch weapons space thumbs fingers rack fit',

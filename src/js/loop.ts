@@ -82,6 +82,15 @@ addEventListener('pagehide', () => {
 });
 /** 3D 實際畫多大（螢幕的幾倍），全遊戲只在這裡算。不要在別處再乘一次：兩道縮小疊起來就是「極致反而最糊」的原因 */
 export const sharp = () => resOverride || Math.max(GFX.floor, scale * vast);
+/** 畫布照螢幕的實際像素開（手機多半是 3 倍，平常只開到 2 倍，剩下由瀏覽器拉大，會再軟一點）。
+    內部畫多大不變，只有最後放大那一道變貴。還沒在真手機量過，先用 ?native=1 比 */
+let native = Q.get('native') === '1';
+export function crisp(on: boolean) {
+  const was = native;
+  native = on;
+  if (was !== on) resize();
+  return was;
+}
 export function resize(refit?: any) {
   ui.fit();
   hud.arc();
@@ -89,7 +98,7 @@ export function resize(refit?: any) {
     h = innerHeight,
     dp = devicePixelRatio || 1,
     pr = Math.min(dp, GFX.real || (aaa.isWebGPU && !TOUCH) ? 2 : 1.75) * sharp(), // WebGPU 桌機跑滿原生解析度；手機照原版 1.75，多算的三成像素在小螢幕上看不出來
-    op = Math.max(pr, Math.min(dp, GFX === QUALITY.low ? 1.5 : 2));
+    op = Math.max(pr, Math.min(dp, GFX === QUALITY.low ? 1.5 : native ? 3 : 2));
   if (renderer.getPixelRatio() !== op || w !== canvasAt.w || h !== canvasAt.h) {
     canvasAt.w = w;
     canvasAt.h = h;

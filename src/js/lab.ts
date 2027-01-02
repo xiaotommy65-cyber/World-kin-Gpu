@@ -9,7 +9,7 @@ import { aaa, aaaCfg } from './aaa';
 import { air, atmo, clouds, globe, skins } from './planet';
 import { ship } from './ship';
 import { stars } from './stars';
-import { resize, scale } from './loop';
+import { crisp, resize, scale } from './loop';
 
 let full = false; // 連遊戲中每一格另外要準備的（機體影子、大氣表）一起量
 /* 等顯示卡真的做完。送出指令很快就回來，只量那一段等於什麼都沒量到 */
@@ -61,6 +61,17 @@ const half = () => {
   post.size(Math.round(w * Math.SQRT1_2), Math.round(h * Math.SQRT1_2), s.x, s.y);
   return () => post.size(w, h, s.x, s.y);
 };
+// 畫布開到螢幕的實際像素，內部畫的大小不變：量最後那道放大要多花多少
+const native = () => {
+  const { width: w, height: h } = post.rt,
+    was = crisp(true),
+    fit = () => {
+      const s = renderer.getDrawingBufferSize(new THREE.Vector2());
+      post.size(w, h, s.x, s.y);
+    };
+  fit();
+  return () => (crisp(was), fit());
+};
 // 不用拿掉多餘部分的地表著色器，回到什麼都會畫的那一支
 const plain = () => {
   const m = globe.material;
@@ -88,6 +99,7 @@ const CASES: Case[] = [
   ['不畫機體', hide(ship.g)],
   ['不畫星星', hide(stars.mesh)], // 一萬八千個小四方形，軟體渲染時佔掉一張畫面的三分之二
   ['不抗鋸齒', edge(0)],
+  ['放大到螢幕實際像素', native],
   ['通用地表', plain],
   ['不畫星際薄霧', layer('volumetric')],
   ['不畫鏡頭橫光', layer('anamorphic')],

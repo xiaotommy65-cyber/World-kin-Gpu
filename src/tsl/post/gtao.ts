@@ -123,6 +123,7 @@ export function createGTAOMat(depthTexture: any, U: Record<string, any>) {
 /** 2. 深度邊緣保持 3×3 雙邊模糊 Pass（抹平半解析噪點同時保持摩天樓與機甲邊緣絕對銳利） */
 export function createGTAOBlurMat(U: Record<string, any>) {
   const tAO = refTex2D(U.tAO);
+  const tScene = refTex2D(U.tScene);
   const uPx = refU(U.uPx, 'vec2'); // 半解析 1/w, 1/h
 
   const frag = Fn(() => {
@@ -145,7 +146,10 @@ export function createGTAOBlurMat(U: Record<string, any>) {
       }
     }
 
-    return vec4(sum.div(wSum), cZ, 0.0, 1.0);
+    // B＝這裡該不該變暗：會發光的地方（恆星、霓虹、熔岩）不壓暗。座艙裡由 merge.ts 用
+    const s = tScene.sample(uv).level(0.0).rgb;
+    const lum = max(s.r, max(s.g, s.b));
+    return vec4(sum.div(wSum), cZ, float(1.0).div(float(1.0).add(lum.mul(lum).mul(0.95))), 1.0);
   });
 
   return makePassMat(frag(), U);

@@ -14,6 +14,9 @@ import { hud } from './hud';
 import { pace, scale } from './loop';
 import { gpu } from './gpu';
 import { lab, probe } from './lab';
+import { line } from './line';
+import { music } from './music';
+import { sfx } from './sound';
 
 export const tuner = {
   init() {
@@ -110,6 +113,7 @@ export const bench = {
   /** 設定裡的「測試這台裝置」：著色器備好、畫面穩定後自動開始 */
   async auto(warm: Promise<unknown>) {
     await lab.open();
+    sfx.unlock(); // 重新載入後沒人按過畫面，聲音不會自己開
     warm.catch(() => {});
     // 著色器還在編的時候量，數字會偏慢。第一次開可能要編一兩分鐘，之後瀏覽器會記住
     const t0 = performance.now();
@@ -131,6 +135,8 @@ export const bench = {
     hud.time(1);
     gpu.time(true);
     gpu.watch(true);
+    line.drops = {};
+    line.most = line.wide = 0;
     this.wait = this.was = '';
     this.on = true;
     this.f = [];
@@ -173,6 +179,7 @@ export const bench = {
     // 實測的最後一次會算進下一幀，那不是卡頓，記在實測頭上
     const ph = this.was.endsWith('實測') ? this.was : this.ph;
     this.was = this.ph;
+    line.at = ph;
     this.f.push([ph, ms, c, this.all, renderer.info.render.drawCalls, (renderer.info.memory as any).programs || 0, W]);
     renderer.info.reset();
     if (!this.ph.endsWith('實測')) this.play += ms / 1000; // 慢的機器光是實測就要好幾分鐘，不算進時限
@@ -281,6 +288,7 @@ export const bench = {
     $('#tbench').disabled = false;
     const G = gpu.time(false);
     gpu.watch(false);
+    line.at = '';
     if (err) {
       lab.done('', err + '。按「結束」回到遊戲後可以再試一次。');
       return tuner.say(err);
@@ -337,6 +345,7 @@ export const bench = {
       `著色器準備：${gpu.side ? '背景編譯' : '不支援背景編譯，趁空檔一支一支編'}，${gpu.full ? '測試前已全部備好' : '測試時還沒備好'}（等了 ${this.prep.toFixed(0)} 秒）`,
       `模型 ${m.geo} → ${e.geo}，貼圖 ${m.tex} → ${e.tex}`,
     );
+    out.push(line.report(sfx.ctx, music.c));
     const d = tuneDiff();
     if (Object.keys(d).length) out.push('調整值：' + JSON.stringify(d));
     this.report = out.join('\n');

@@ -3,6 +3,7 @@
    兩種來源最後都是 AudioBuffer，播放時統一套用 ±8% 隨機 playbackRate。 */
 import { Q, TUNE } from './core';
 import { assets, bytes } from './assets';
+import { gate, line, soft } from './line';
 import { music } from './music';
 import { SR, synth } from './synth';
 import { ALERT, BALANCE, LEAN, LOOPS, TAKES } from '../data/sounds';
@@ -27,7 +28,7 @@ assets.kind<AudioBuffer>('sound', {
   },
 });
 /* 立體音效：聲音放在鏡頭座標的某個方向（耳機聽得出左右、前後、上下），鏡頭轉動時跟著移。
-   低音不走立體、只稍微偏左右，錄音才不會變薄；HRTF 比較耗處理器，同時最多 8 個，其餘只分左右。 */
+   低音不走立體、只稍微偏左右，錄音才不會變薄；HRTF 比較耗處理器，同時最多幾個看 line.spatial，其餘只分左右。 */
 interface P3 {
   x: number;
   y: number;
@@ -46,9 +47,19 @@ interface Voice {
   vol?(v: number): void;
   set?(k: number): void;
 }
-const HRTF_MAX = 8,
-  CROSS = 180, // 低於這個頻率只分左右（Hz）
-  LIFT = 1.12; // 定位後會小聲一點，補回來
+const CROSS = 180, // 低於這個頻率只分左右（Hz）
+  LIFT = 1.12, // 定位後會小聲一點，補回來
+  HALL = 2.6; // 殘響多久才散（秒）
+/** 左右的位置：剛開始直接擺好，之後滑過去。每幀直接跳一格，低音會一路啪啪響 */
+const slider = (c: BaseAudioContext, p: AudioParam) => {
+  let was = NaN;
+  return (v: number) => {
+    if (Math.abs(v - was) < 0.004) return;
+    if (was !== was) p.value = v;
+    else soft(p, v, c.currentTime, 0.025);
+    was = v;
+  };
+};
 /** 渲染座標的一點 → 鏡頭座標的方向。畫面上的左右拉開一些，否則鏡頭前的東西全擠在正中間 */
 export function heading(ear: Ear, at: P3): [number, number, number] {
   const { x: a, y: b, z: c, w } = ear.quaternion,
@@ -79,6 +90,9 @@ export class SoundManager {
   declare ready: Promise<void>;
   declare master: any;
   declare clean: any;
+  declare out: GainNode; // 最後一關：暫停、切到背景時淡出
+  hall: { to: GainNode; cv: ConvolverNode; on: boolean; till: number } | null = null;
+  away = false; // 切到別的 App
   declare lines: any;
   declare ear: Ear | null;
   declare hush: number; // duck() 到什麼時候才放開
@@ -327,20 +341,23 @@ export class SoundManager {
     if (!this.ctx) {
       const A = window.AudioContext || (window as any).webkitAudioContext;
       if (!A) return;
-      const c = (this.ctx = new A()),
+      const c = (this.ctx = new A({ latencyHint: line.hint })),
         g = (v: number) => {
           const n = c.createGain();
           n.gain.value = v;
           return n;
         };
+      line.fresh();
+      this.out = g(1);
+      this.out.connect(c.destination);
       this.master = g(this.muted ? 0 : 0.8);
       const cp = c.createDynamicsCompressor(),
         cap = c.createDynamicsCompressor(),
-        soft = c.createWaveShaper();
+        shape = c.createWaveShaper();
       cp.threshold.value = -14;
       cp.ratio.value = 5;
       cp.release.value = 0.2;
-      this.master.connect(cp).connect(c.destination);
+      this.master.connect(cp).connect(this.out);
       const ir = c.createBuffer(2, c.sampleRate * 2.4, c.sampleRate);
       for (let k = 0; k < 2; k++) {
         const d = ir.getChannelData(k);
@@ -349,7 +366,8 @@ export class SoundManager {
       const cv = c.createConvolver(),
         wet = g(0.22);
       cv.buffer = ir;
-      wet.connect(cv).connect(this.master);
+      cv.connect(this.master);
+      this.hall = { to: wet, cv, on: false, till: 0 };
       // 錄音檔另走一條：本身就有空間感，不加殘響；只擋住疊太多聲時的破音，平常不碰它的起伏
       this.clean = g(this.muted ? 0 : 0.8);
       cap.threshold.value = -4;
@@ -358,24 +376,49 @@ export class SoundManager {
       cap.attack.value = 0.001;
       cap.release.value = 0.12;
       // 限幅器來不及反應的那一瞬間，用圓滑的曲線收在 0.95 以內
-      soft.curve = Float32Array.from({ length: 4097 }, (_, i) => {
+      shape.curve = Float32Array.from({ length: 4097 }, (_, i) => {
         const x = i / 2048 - 1,
           a = Math.abs(x) * 2;
         return Math.sign(x) * (a < 0.7 ? a : 0.7 + 0.25 * Math.tanh((a - 0.7) / 0.25));
       });
-      this.clean.connect(cap).connect(g(0.5)).connect(soft).connect(c.destination);
+      this.clean.connect(cap).connect(g(0.5)).connect(shape).connect(this.out);
       // 每條各分一般與優先；優先的不會被 duck 壓下去
-      const line = (...to: any) => {
+      const bus = (...to: any) => {
         const n = g(1);
         to.forEach((x: any) => n.connect(x));
         return n;
       };
       this.lines = {
-        synth: { bus: line(this.master, wet), prio: line(this.master, wet) },
-        file: { bus: line(this.clean), prio: line(this.clean) },
+        synth: { bus: bus(this.master, wet), prio: bus(this.master, wet) },
+        file: { bus: bus(this.clean), prio: bus(this.clean) },
       };
     }
-    if (this.ctx.state !== 'running' && !this.paused) this.ctx.resume();
+    if (this.ctx.state !== 'running') this._gate();
+  }
+  _gate() {
+    if (this.ctx) gate(this.ctx, this.out, !this.paused && !this.away);
+  }
+  // 殘響只有合成音用得到，可是接著的時候，沒聲音也照算：沒人用就拔掉
+  _hall(till = 0) {
+    const h = this.hall;
+    if (!h) return;
+    h.till = Math.max(h.till, till);
+    const on = this.ctx.currentTime < h.till || this.live.some(v => v.synth);
+    if (on === h.on) return;
+    h.on = on;
+    on ? h.to.connect(h.cv) : h.to.disconnect(h.cv);
+  }
+  // 這台來不及補聲音：換一條備得多一點的。舊的讓它把正在響的放完再關。持續音沒辦法搬，等它停
+  _swap() {
+    if (this.live.some(v => v.loop)) return;
+    const old = this.ctx,
+      out = this.out;
+    line.up();
+    this.ctx = this.hall = null;
+    this.live = [];
+    this.unlock();
+    setTimeout(() => gate(old, out, false), 3000);
+    setTimeout(() => old.close(), 3200);
   }
   _can(name: any) {
     return this.buffers[name] && this.ctx && this.live.length < 26;
@@ -403,12 +446,14 @@ export class SoundManager {
     return h && !(h.idle && this._can(name)) ? h : this.play(name, o);
   }
   // 把聲音接到輸出。有位置的走立體，其他只分左右；回傳跟著鏡頭轉的函式與拆線的函式
-  _place(g: any, out: any, at: P3 | null, pan: number) {
+  // 持續音不走立體：瀏覽器的 HRTF 每換一次方向都會「嗒」一下，爆炸聲蓋得過去，低沉的嗡鳴蓋不住
+  _place(g: any, out: any, at: P3 | null, pan: number, loop: boolean) {
     const c = this.ctx,
-      wide = at && this.space && this.live.filter(v => v.hrtf).length < HRTF_MAX;
+      wide = at && !loop && this.space && this.live.filter(v => v.hrtf).length < line.spatial;
     if (!wide) {
       const p = c.createStereoPanner(),
-        aim = () => at && this.ear && (p.pan.value = Math.max(-1, Math.min(1, heading(this.ear, at)[0])) * 0.7);
+        to = slider(c, p.pan),
+        aim = () => at && this.ear && to(Math.max(-1, Math.min(1, heading(this.ear, at)[0])) * 0.7);
       p.pan.value = pan;
       aim();
       g.connect(p).connect(out);
@@ -419,16 +464,21 @@ export class SoundManager {
       p = c.createPanner(),
       side = c.createStereoPanner(),
       up = c.createGain(),
-      aim = () => {
-        if (!this.ear) return;
-        const [x, y, z] = heading(this.ear, at);
-        side.pan.value = x * 0.45;
-        if (p.positionX) {
-          p.positionX.value = x;
-          p.positionY.value = y;
-          p.positionZ.value = z;
-        } else p.setPosition(x, y, z);
-      };
+      to = slider(c, side.pan);
+    let was = [0, 0, 0];
+    const aim = () => {
+      if (!this.ear) return;
+      const [x, y, z] = heading(this.ear, at);
+      to(x * 0.45);
+      // 差不到 5 度就不動它，少換幾次方向
+      if (x * was[0] + y * was[1] + z * was[2] > 0.996) return;
+      was = [x, y, z];
+      if (p.positionX) {
+        p.positionX.value = x;
+        p.positionY.value = y;
+        p.positionZ.value = z;
+      } else p.setPosition(x, y, z);
+    };
     lo.type = 'lowpass';
     hi.type = 'highpass';
     lo.frequency.value = hi.frequency.value = CROSS;
@@ -454,6 +504,9 @@ export class SoundManager {
     this.ear = ear;
     this.space = space;
     for (const v of this.live) v.aim();
+    if (!this.ctx) return;
+    this._hall();
+    if (line.watch(this.ctx)) this._swap();
   }
   /** at：聲音在哪裡（渲染座標）；會動的聲音之後改回傳值的 at。沒有位置的才用 pan */
   play(
@@ -512,9 +565,14 @@ export class SoundManager {
     if (loop) {
       g.gain.setValueAtTime(0, t);
       g.gain.linearRampToValueAtTime(gain, t + 0.06);
+    } else if (offset > 0 || back) {
+      // 從錄音中間開始：那裡的波形不在零，留 4 毫秒爬上去才不會「啪」
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(gain, t + 0.004);
     } else g.gain.value = gain;
     s.connect(g);
-    const p = this._place(g, this.lines[file ? 'file' : 'synth'][prio ? 'prio' : 'bus'], spot, pan);
+    if (!file) this._hall(t + HALL + (loop ? 0 : b.duration / r));
+    const p = this._place(g, this.lines[file ? 'file' : 'synth'][prio ? 'prio' : 'bus'], spot, pan, loop);
     if (dur) {
       // 收尾留 40 毫秒淡出，切斷才不會「喀」一聲
       g.gain.setValueAtTime(gain, t + Math.max(0, dur / r - 0.04));
@@ -530,6 +588,7 @@ export class SoundManager {
       gain,
       loop,
       prio,
+      synth: !file,
       t,
       rate: r,
       hrtf: p.hrtf,
@@ -539,21 +598,22 @@ export class SoundManager {
         if (spot) ((spot.x = w.x), (spot.y = w.y), (spot.z = w.z));
       },
       vol(v: number) {
-        g.gain.setTargetAtTime(v * level * even * TUNE.vol, c.currentTime, 0.12);
+        soft(g.gain, v * level * even * TUNE.vol, c.currentTime, 0.12);
       },
       set(k: number) {
         s.playbackRate.value = fit(rate * jitter * k);
       },
       stop(f = 0.1) {
         const n = c.currentTime;
-        g.gain.cancelScheduledValues(n);
-        g.gain.setTargetAtTime(0, n, f / 3);
+        soft(g.gain, 0, n, f / 3);
         try {
           s.stop(n + f * 2);
         } catch {}
       },
     };
     this.live.push(v);
+    line.most = Math.max(line.most, this.live.length);
+    line.wide = Math.max(line.wide, this.live.filter(v => v.hrtf).length);
     s.onended = () => {
       const i = this.live.indexOf(v);
       if (i >= 0) this.live.splice(i, 1);
@@ -589,12 +649,13 @@ export class SoundManager {
   }
   pause(on: boolean) {
     this.paused = on;
-    if (this.ctx) on ? this.ctx.suspend() : this.ctx.resume();
+    this._gate();
   }
   // 切到別的 App 時整個靜下來：主迴圈那時是停的，持續音沒人會去關
   hide(on: boolean) {
     music.hide(on);
-    if (this.ctx) on ? this.ctx.suspend() : this.paused || this.ctx.resume();
+    this.away = on;
+    this._gate();
   }
   mute(on: boolean) {
     this.muted = on;

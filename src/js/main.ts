@@ -81,6 +81,7 @@ import { gpu } from './gpu';
 import { late, openStudio } from './late';
 import { assets } from './assets';
 import { models } from './models';
+import { line } from './line';
 import { bgm } from './stream';
 import { back } from './back';
 import { course } from './course';
@@ -210,6 +211,7 @@ window.WORLDKILN = {
   fort,
   moon,
   music,
+  line,
   exodus,
   react,
   radio,

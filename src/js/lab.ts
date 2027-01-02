@@ -4,6 +4,7 @@
    也不受螢幕每秒 60 張的上限影響，看得出還剩多少餘裕。 */
 import * as THREE from './three';
 import { $, GFX, clamp } from './core';
+import { sfx } from './sound';
 import { post, renderer, scene, shakeCam } from './render';
 import { aaa, aaaCfg } from './aaa';
 import { air, atmo, clouds, globe, skins } from './planet';
@@ -155,6 +156,7 @@ export const lab = {
       '<div><h2>測試這台裝置</h2><p role="status"></p><textarea readonly hidden aria-label="測試報告"></textarea>' +
       '<div class="acts"><button data-a="copy" hidden>複製報告</button><button data-a="quit">結束，回到遊戲</button></div></div>';
     document.body.append(e);
+    e.onpointerdown = () => sfx.unlock(); // 瀏覽器不准自己開聲音時，點一下就有，報告才量得到聲音斷沒斷
     e.querySelector<HTMLElement>('[data-a=quit]')!.onclick = () => location.reload();
     e.querySelector<HTMLElement>('[data-a=copy]')!.onclick = () => this.copy();
     this.say('準備中…');

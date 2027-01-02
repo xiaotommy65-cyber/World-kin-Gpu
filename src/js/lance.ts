@@ -13,7 +13,7 @@ import { eye, post } from './render';
 import { K, fx, parts, toWorld } from './fx';
 import { Pool } from './pool';
 import { plasmaC } from './plasma';
-import { rig } from './universe';
+import { rig } from './rig';
 import { moves } from './moves';
 import { motion } from './motion';
 import { mecha } from './mecha';

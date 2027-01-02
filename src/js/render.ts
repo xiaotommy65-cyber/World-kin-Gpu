@@ -5,7 +5,7 @@ import { $, CALM, GFX, PI, Q, TOUCH, TUNE, V3, typeOf } from './core';
 import { parcel } from './parcel';
 import { SLIM, aaa, aaaCfg, aaaU } from './aaa';
 import { late } from './late';
-import { RenderGraph, RenderPassContext } from './render-graph';
+import { RenderGraph, RenderPassContext, keepSamples } from './render-graph';
 import { HUBS } from './glsl';
 import { civOf, hubsOf } from '../sim/city';
 import { createBakeMat } from '../tsl/cosmos/bake';
@@ -651,18 +651,9 @@ export const post = new (class {
 
     // 1. 繪製主世界（若在座艙中先由 prep() 壓入座艙遮罩深度 0.0，確保主世界與空間場皆準確被座艙框遮蔽）
     renderer.setRenderTarget(target);
-    const twice = this.over.k > 0; // 座艙要再疊一趟；只畫一趟時，多出來的樣本合併完就丟，不必寫回記憶體
-    const deep = twice || aaaCfg.volumetric || aaaCfg.godrays || aaaCfg.gtao; // 沒有人要讀深度的話，深度也不寫回
-    if (
-      target.samples &&
-      useDepth &&
-      (target.storeMultisampledColorBuffer !== twice || target.storeMultisampledDepthBuffer !== deep)
-    ) {
-      target.storeMultisampledColorBuffer = twice;
-      target.storeMultisampledDepthBuffer = deep;
-      target.dispose(); // 丟不丟在建立時就定了，要重建
-      renderer.setRenderTarget(target);
-    }
+    const twice = this.over.k > 0, // 座艙要再疊一趟；只畫一趟時，多出來的樣本合併完就丟，不必寫回記憶體
+      deep = twice || aaaCfg.volumetric || aaaCfg.godrays || aaaCfg.gtao; // 沒有人要讀深度的話，深度也不寫回
+    if (useDepth && keepSamples(target, twice, deep)) renderer.setRenderTarget(target);
     const masked = this.over.k > 0 && whole(true, () => this.over.prep(cam)); // 座艙先畫的話，由它那一趟清
     whole(!masked, () => renderer.render(scene, cam));
 

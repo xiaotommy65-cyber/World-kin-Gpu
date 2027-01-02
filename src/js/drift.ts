@@ -7,7 +7,9 @@ import { TAU, V3, clamp, rnd, rvec, sstep } from './core';
 import { belt } from './belt';
 import { camera } from './render';
 import { flight } from './flight';
-import { AU, rig, univ } from './universe';
+import { AU } from '../sim/index';
+import { rig } from './rig';
+import { univ } from './universe';
 
 const FAR = 110, // 從多遠出現（一個單位大約是機體的大小）
   GROUPS = 2,

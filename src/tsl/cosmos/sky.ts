@@ -335,9 +335,7 @@ export function createSkyMat(U: Record<string, any>) {
   const uV = refU(U.uV, 'vec3');
   const uAAA = refU(aaaU.uAAA, 'float');
   const { heaven } = makeHeavenLib(tK, uDeep, U);
-  // 手機：同一種雜訊改從貼圖取，整片天空不必每個點現算十六個亂數
-  const dust = SLIM ? makeGrainLib(refTex3D(U.tN)).vnG : vn;
-
+  const dust = SLIM ? makeGrainLib(refTex3D(U.tN)).vnG : vn; // 手機：同一種雜訊改從貼圖取，不必每個點現算
   const vD = varying(vec3(0.0), 'vSkyD');
 
   const vert = Fn(() => {
@@ -466,7 +464,7 @@ export function createStarsMat(U: Record<string, any>) {
   return makeNodeMat({ vertexNode: vert, fragmentNode: frag, uniforms: U, ...GLOW_OPTS });
 }
 
-/** 5. 無尺度太空塵（universe.ts dust） */
+/** 5. 無尺度太空塵（stars.ts dust） */
 export function createDustMat(U: Record<string, any>) {
   const uO = refArr(U.uO, 'vec3');
   const uS = refArr(U.uS, 'vec3');
@@ -1176,7 +1174,7 @@ export function createExoMat(kind: 'hole' | 'pulsar' | 'dwarf' | 'magnetar', U: 
   });
 }
 
-/** 10. 雙星氣流（universe.ts flow） */
+/** 10. 雙星氣流（suns.ts flow） */
 export function createFlowMat(U: Record<string, any>) {
   const uEye = refU(U.uEye, 'vec3');
   const uUn = refU(U.uUn, 'float');
@@ -1244,7 +1242,7 @@ export function createFlowMat(U: Record<string, any>) {
   return makeNodeMat({ vertexNode: vert, fragmentNode: frag, uniforms: U, ...GLOW_OPTS, side: THREE.DoubleSide });
 }
 
-/** 11. 磁星磁力線（universe.ts coils） */
+/** 11. 磁星磁力線（suns.ts coils） */
 export function createCoilsMat(U: Record<string, any>) {
   const uEye = refU(U.uEye, 'vec3');
   const uUn = refU(U.uUn, 'float');

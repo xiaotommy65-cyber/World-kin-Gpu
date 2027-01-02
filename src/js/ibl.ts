@@ -74,7 +74,6 @@ export const spaceIBL = {
     qInv.copy(world.quaternion).invert();
     m4.makeRotationFromQuaternion(qInv);
     invW.setFromMatrix4(m4);
-    aaaU.uWorldInv.value.copy(invW);
     aaaU.uAtmCol.value.copy(U.uAtm.value);
     aaaU.uSunCol.value.copy(U.uSunC.value);
     aaaU.uCityCol.value.copy(U.uCity.value);

@@ -8,7 +8,7 @@ import { post, renderer, scene, shakeCam } from './render';
 import { aaa, aaaCfg } from './aaa';
 import { air, atmo, clouds, globe, skins } from './planet';
 import { ship } from './ship';
-import { stars } from './universe';
+import { stars } from './stars';
 import { resize, scale } from './loop';
 
 let full = false; // 連遊戲中每一格另外要準備的（機體影子、大氣表）一起量

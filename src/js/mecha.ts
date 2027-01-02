@@ -10,7 +10,7 @@ import { BONES } from './bones';
 import * as THREE from './three';
 import { CALM, V3, clamp, lerp, rnd, sstep } from './core';
 import { spring, sprung } from './spring';
-import { rig } from './universe';
+import { rig } from './rig';
 import { camera } from './render';
 import { SIDE, THRUST, moves } from './moves';
 import { Plating, armor } from './armor';

@@ -7,7 +7,7 @@
    頭盔裡平常就收得很乾淨（suit.ts），它自己的線條不歸這裡管。設定可以關；測試預設 hush=0。 */
 import { Q } from './core';
 import { game } from './state';
-import { rig } from './universe';
+import { rig } from './rig';
 import { foes } from './foes';
 import { flight } from './flight';
 import { guide } from './guide';

@@ -5,12 +5,14 @@
    Score 只管「第幾格要發哪些音」，給它離線的音訊環境就能算成檔案（測試用）。 */
 import { GFX, QUALITY, TUNE, clamp, mix32, prng, typeOf } from './core';
 import { game } from './state';
-import { rig, univ } from './universe';
+import { rig } from './rig';
+import { univ } from './universe';
 import { flight } from './flight';
 import { foes } from './foes';
 import { fort } from './fort';
 import { moon } from './moon';
-import { SR, sfx, synth } from './sound';
+import { sfx } from './sound';
+import { SR, synth } from './synth';
 import { ui } from './ui';
 import { bgm } from './stream';
 

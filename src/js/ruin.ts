@@ -11,7 +11,8 @@ import { U, atmo, body, clouds, globe, ring, ringU, scars, surf } from './planet
 import { K, fx, parts, phys, rocks } from './fx';
 import { swarm } from './swarm';
 import { store } from './store';
-import { rig, univ } from './universe';
+import { rig } from './rig';
+import { univ } from './universe';
 import { missiles } from './weapons';
 import { fort } from './fort';
 import { moon } from './moon';

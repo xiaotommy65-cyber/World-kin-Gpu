@@ -8,7 +8,7 @@ import { CALM, TAU, TUNE, V3, clamp, lerp, rnd, rvec, sstep, typeOf } from './co
 import { game } from './state';
 import { hud } from './hud';
 import { K, fx, parts, toLocal } from './fx';
-import { rig } from './universe';
+import { rig } from './rig';
 import { moves } from './moves';
 import { entities, nearK, range } from './range';
 import { ship } from './ship';

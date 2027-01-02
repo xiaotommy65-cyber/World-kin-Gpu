@@ -3,7 +3,7 @@
    網址 ?ride=0 換回原本的樣子。引擎聲是當場合成的：兩個低音加一層氣流聲，跟著推力變大變高。 */
 import { RIDES } from '../data/ride';
 import { clamp } from './core';
-import { rig } from './universe';
+import { rig } from './rig';
 import { ship } from './ship';
 import { cockpit } from './cockpit';
 import { flight } from './flight';

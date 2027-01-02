@@ -3,7 +3,9 @@
    星圖拿它畫標記與版圖。清空與否一律問 course.of()：以後恆星系多了新的衛星，就會照實變回「打到一半」。 */
 import * as Sim from '../sim/index';
 import { bus } from './bus';
-import { HOME, oneStar, univ } from './universe';
+import { HOME } from '../sim/index';
+import { oneStar } from './system';
+import { univ } from './universe';
 import { store } from './store';
 import { course } from './course';
 

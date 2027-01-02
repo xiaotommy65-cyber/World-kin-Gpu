@@ -1,6 +1,6 @@
 /* ───────────── B1：3D 體積太空星雲、行星本影光柱與低空峽谷霧海（純黑深空雕刻版） ─────────────
    設計準則（經實機截圖校準）：
-   - 空曠太空背景保持 100% 純黑黑位，絕不產生灰霧蒙皮；
+   - 空曠太空背景要保持純黑（看向太陽時最容易變灰，改了就拍一張比）；
    - 僅在高密度 3D 流動星雲絮帶（pow(smoothstep(0.62, 0.90), 2.4)）與逆光行星本影光柱（Umbra/Penumbra）浮現立體光塵；
    - 低空都市星僅將大氣霧海緊貼於摩天樓峽谷底部（h < 0.042），絕不沖淡高空平流層深藍天際。 */
 import * as TSL from 'three/tsl';
@@ -138,8 +138,8 @@ export function createVolumetricMat(depthTexture: any, U: Record<string, any>) {
             // 高門檻雕刻：僅保留有形的立體星雲絲帶，其餘 75% 深空區域嚴格歸零保持純黑
             const wisp = pow(smoothstep(0.6, 0.89, n1.mul(0.7).add(n2.mul(0.3))), 2.3);
             const diskBand = exp(abs(p.y).negate().mul(0.55)).mul(smoothstep(14.0, 2.0, r));
-            // 本影光柱僅在逆光看往太陽方向時亮起，不產生均勻背景白霧
-            const shaftDust = exp(max(r.sub(1.05), 0.0).negate().mul(1.35))
+            // 光柱只留在貼近大氣的那一圈。衰減太慢的話鏡頭自己也泡在裡面，看向太陽時整片太空會變灰
+            const shaftDust = exp(max(r.sub(1.05), 0.0).negate().mul(6.0))
               .mul(hasPlanet)
               .mul(airK.mul(0.6).add(0.4))
               .mul(fwdCone);

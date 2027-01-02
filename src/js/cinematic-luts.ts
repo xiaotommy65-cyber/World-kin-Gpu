@@ -1,11 +1,8 @@
-/* ───────────── Phase 2E #1：程序化 32³ 電影 3D LUT 與光學鏡頭微塵（延遲載入，0 額外下載） ─────────────
-   僅於 WebGPU AAA 載入 post-aaa.ts 時在 CPU 一次性生成（< 4ms）：
-   1) 32³ Kodak 2383 / Interstellar 風格 3D LUT：保持純黑太空、深藍冷暗陰影、暖金中亮部、自然肩部滾降
-   2) 256² 光學鏡頭微塵與六角散景斑點：僅於強光爆發或太陽掃過鏡頭時微微浮現 */
+/* ───────────── Phase 2E #1：程序化 32³ 電影 3D LUT（延遲載入，0 額外下載） ─────────────
+   只有 ?look=film 才在 CPU 生成一次（< 4ms）：
+   32³ Kodak 2383 / Interstellar 風格 3D LUT：保持純黑太空、深藍冷暗陰影、暖金中亮部、自然肩部滾降 */
 import * as THREE from './three';
 import { aaaCfg, aaaU } from './aaa';
-
-let built = false;
 
 function clamp01(x: number): number {
   return x < 0 ? 0 : x > 1 ? 1 : x;
@@ -78,78 +75,9 @@ function buildFilmicLut3D(): THREE.Data3DTexture {
   return tex;
 }
 
-function buildLensDirtTex(): THREE.DataTexture {
-  const S = 256;
-  const buf = new Float32Array(S * S);
-
-  // 確定性種子亂數，避免各裝置表現不一致
-  let seed = 902107;
-  const rnd = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return (seed + 0.5) / 4294967296;
-  };
-
-  // 64 顆柔和散景微斑＋少量細微指紋光學暈
-  for (let i = 0; i < 68; i++) {
-    const cx = rnd() * S;
-    const cy = rnd() * S;
-    const rad = i < 16 ? 18 + rnd() * 34 : 3 + rnd() * 11;
-    const amp = i < 16 ? 0.08 + rnd() * 0.1 : 0.12 + rnd() * 0.24;
-    const invR = 1 / rad;
-    const x0 = Math.max(0, Math.floor(cx - rad));
-    const x1 = Math.min(S - 1, Math.ceil(cx + rad));
-    const y0 = Math.max(0, Math.floor(cy - rad));
-    const y1 = Math.min(S - 1, Math.ceil(cy + rad));
-    for (let y = y0; y <= y1; y++) {
-      const dy = (y - cy) * invR;
-      for (let x = x0; x <= x1; x++) {
-        const dx = (x - cx) * invR;
-        const d2 = dx * dx + dy * dy;
-        if (d2 >= 1) continue;
-        const d = Math.sqrt(d2);
-        // 散景環形微亮邊緣（真實光學灰塵繞射感）
-        const bokeh = (1 - d * d) * (0.65 + 0.55 * smooth(0.45, 0.85, d));
-        buf[y * S + x] += amp * bokeh;
-      }
-    }
-  }
-
-  // 細微星點粉塵
-  for (let i = 0; i < 240; i++) {
-    const x = Math.floor(rnd() * S);
-    const y = Math.floor(rnd() * S);
-    buf[y * S + x] += 0.16 + rnd() * 0.26;
-  }
-
-  const data = new Uint8Array(S * S * 4);
-  for (let i = 0; i < S * S; i++) {
-    // 壓低上限至 0.48，確保暗空絕對純黑不霧濛
-    const v = clamp01(buf[i]) * 0.48;
-    const r = Math.round(clamp01(v * 1.06) * 255);
-    const g = Math.round(clamp01(v * 1.0) * 255);
-    const b = Math.round(clamp01(v * 0.94) * 255);
-    data[i * 4] = r;
-    data[i * 4 + 1] = g;
-    data[i * 4 + 2] = b;
-    data[i * 4 + 3] = 255;
-  }
-
-  const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat, THREE.UnsignedByteType);
-  tex.minFilter = THREE.LinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.wrapS = THREE.ClampToEdgeWrapping;
-  tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.generateMipmaps = false;
-  tex.needsUpdate = true;
-  return tex;
-}
-
+/** 用得到才建：色表只有 ?look=film 用 */
 export function initCinematicLuts() {
-  if (!built) {
-    built = true;
-    aaaU.tLut3D.value = buildFilmicLut3D();
-    aaaU.tLensDirt.value = buildLensDirtTex();
-  }
-  aaaU.uLutOn.value = aaaCfg.lut3d ? 1 : 0;
-  aaaU.uDirtOn.value = aaaCfg.lensDirt ? 1 : 0;
+  const lut = aaaCfg.lut3d && aaaU.uLook.value > 0;
+  if (lut) aaaU.tLut3D.value ||= buildFilmicLut3D();
+  aaaU.uLutOn.value = lut ? 1 : 0;
 }

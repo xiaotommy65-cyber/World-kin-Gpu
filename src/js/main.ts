@@ -34,6 +34,7 @@ import { moves, soon } from './moves';
 import { motion } from './motion';
 import { HEADS } from './heads';
 import { mecha } from './mecha';
+import { plates } from './mecha-plates';
 import { entities, range, refit } from './range';
 import { ink } from './ink';
 import { mark } from './hits';
@@ -121,7 +122,7 @@ frames.init();
 BOOT.to(0.65, '正在準備畫面…');
 const testing = sessionTake('bench') || Q.get('bench') === '1';
 if (testing) store.guest();
-if (!Q.has('head')) mecha.pick(HEADS[store.s.head]?.id ?? '');
+if (!Q.has('head')) plates.pick(HEADS[store.s.head]?.id ?? '');
 FEATS.find(f => f.id === 'arms')!.goal = WEAPONS.length;
 for (const w of WEAPONS) refit(w.id);
 refit('blade');
@@ -292,6 +293,7 @@ window.WORLDKILN = {
   hand,
   wheel,
   mecha,
+  plates,
   blade,
   lance,
   grapple,

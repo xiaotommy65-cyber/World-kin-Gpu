@@ -23,7 +23,7 @@ import { bay } from './bay';
 import { guide } from './guide';
 import { map } from './map';
 import { HEADS } from './heads';
-import { mecha } from './mecha';
+import { plates } from './mecha-plates';
 import { ship } from './ship';
 import { pace } from './loop';
 import { pwa } from './touch';
@@ -480,7 +480,7 @@ export const ui: UiShape = {
   },
   heads() {
     for (const b of document.querySelectorAll<any>('#heads button'))
-      b.setAttribute('aria-pressed', b.dataset.h === mecha.top);
+      b.setAttribute('aria-pressed', b.dataset.h === plates.top);
   },
   pace() {
     for (const b of document.querySelectorAll<any>('#pace button'))

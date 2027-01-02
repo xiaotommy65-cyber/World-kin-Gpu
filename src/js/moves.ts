@@ -5,7 +5,7 @@
    所以任何時候換招都從當下的角度與速度接下去，不會跳格。
    free：這一招要放開哪隻手（1＝完全不扶武器）；cut：過了這個時間，開火和揮刀可以直接接上。 */
 import { TAU, clamp, lerp, sstep } from './core';
-import { mecha } from './mecha';
+import { POSES } from './mecha-poses';
 
 const LAG: Record<string, number> = {
   hx: 0.006,
@@ -406,7 +406,7 @@ export const moves = {
       };
     },
     brake() {
-      const P = mecha.P.brake;
+      const P = POSES.brake;
       return {
         T: 0.85,
         k: 2.5,
@@ -423,7 +423,7 @@ export const moves = {
     },
     hit(s: number) {
       const P = moves.sum([
-        [mecha.P.hit, 1],
+        [POSES.hit, 1],
         [{ rz: s * 0.4, tw: s * 0.5, tr: -s * 0.3 }, 1],
       ]);
       return {

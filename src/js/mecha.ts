@@ -8,15 +8,13 @@
    ｜40/41 四指根節 42/43 四指前兩節 44/45 拇指。左邊在前、右邊在後。 */
 import { BONES } from './bones';
 import * as THREE from './three';
-import { CALM, V3, clamp, lerp, rnd, sstep } from './core';
+import { CALM, V3, clamp, lerp, rnd } from './core';
 import { spring, sprung } from './spring';
 import { rig } from './rig';
 import { camera } from './render';
 import { SIDE, THRUST, moves } from './moves';
-import { Plating, armor } from './armor';
-import { legs } from './armor-legs';
-import { HEADS } from './heads';
-import { facet, loft } from './facet';
+import { JOINTS, POSES } from './mecha-poses';
+import { facet } from './facet';
 import { motion } from './motion';
 import { flight } from './flight';
 import { pike } from './pike';
@@ -26,56 +24,6 @@ import { grapple } from './grapple';
 import { rift } from './rift';
 import { LANCE, lance } from './lance';
 
-/* 體型：armor.ts 的零件照原來的尺寸寫，裝上去之前再依骨頭收窄、拉長。座標是那根骨頭自己的，單位同艦體。
-   改長度時，上面關節的位置（th→sh→an）要一起改 */
-const narrow =
-    (x: number, z: number, y = 1) =>
-    (v: V3) =>
-      v.set(v.x * x, v.y * y, v.z * z),
-  pair = (i: number, f: (v: V3) => void) => ({ [i]: f, [i + 1]: f }),
-  FIT: Record<number, (v: V3) => void> = {
-    8: narrow(0.9, 0.9),
-    25: narrow(0.84, 0.86),
-    // 胸：越往腰越窄；領口壓低，脖子才露得出來
-    9: v => {
-      const k = sstep(0.004, 0.056, v.y);
-      v.x *= lerp(0.76, 0.96, k);
-      v.z *= lerp(0.84, 0.92, k);
-      if (v.y > 0.078) v.y = 0.078 + (v.y - 0.078) * 0.82;
-    },
-    ...pair(11, narrow(0.86, 0.86)),
-    ...pair(13, narrow(0.86, 0.86)),
-    // 肩甲：整塊縮小壓低，下緣收尖、往後掠，外角微微上挑
-    ...pair(26, v => {
-      const k = sstep(0.016, -0.036, v.y),
-        o = sstep(0.006, 0.03, Math.abs(v.x));
-      v.x *= lerp(0.8, 0.68, k);
-      v.z = v.z * lerp(0.8, 0.52, k) + k * 0.005;
-      v.y = v.y * 0.84 - 0.002 + o * 0.0035 * (1 - k);
-    }),
-    ...pair(32, narrow(0.88, 0.9)),
-    ...pair(34, v => {
-      v.z = v.z * lerp(0.86, 0.68, sstep(-0.004, -0.044, v.y)) + sstep(0, -0.044, v.y) * 0.005;
-      v.x *= 0.86;
-      v.y *= 1.06;
-    }),
-    ...pair(36, narrow(0.88, 0.9)),
-    // 大腿往膝蓋收，小腿的肚子往上提、往腳踝收細
-    ...pair(15, v => {
-      const k = sstep(-0.02, -0.074, v.y);
-      v.x *= lerp(0.92, 0.82, k);
-      v.z *= lerp(0.92, 0.84, k);
-      v.y *= 1.054;
-    }),
-    ...pair(17, v => {
-      const k = sstep(-0.022, -0.08, v.y);
-      v.x *= lerp(0.86, 0.6, k);
-      v.z *= lerp(0.9, 0.66, k);
-      v.y *= 1.071;
-    }),
-    ...pair(30, narrow(0.82, 0.96)),
-    ...pair(38, narrow(0.82, 1.1)),
-  };
 export const mecha = new (class {
   declare N: number;
   declare M: M4[];
@@ -180,54 +128,8 @@ export const mecha = new (class {
       0, 0, 0, 0, 0, 0.03, 0.26, 0.28, 0.32, 0.34, 0.23, 0.26, 0.09, 0.11, 0.12, 0.14, 0.1, 0.12, 0.29, 0.32, 0.34,
       0.36, 0.34, 0.36, 0.34, 0.36,
     ];
-    // 每個關節一根彈簧：[頻率, 阻尼]。離身體越遠越慢、越會晃。g* 是武器相對雙手的位置與角度（後座力與投擲用）
-    const Z = {
-      rx: [3.3, 0.72],
-      ry: [3.2, 0.7],
-      rz: [3.1, 0.66],
-      py: [3.2, 0.6],
-      wx: [3.6, 0.7],
-      wy: [3.5, 0.68],
-      wz: [3.4, 0.66],
-      tw: [3.8, 0.66],
-      tp: [3.7, 0.66],
-      tr: [3.5, 0.62],
-      hx: [4.4, 0.78],
-      hy: [4.2, 0.76],
-      hz: [3.6, 0.66],
-      lx: [3.3, 0.6],
-      ly: [3.2, 0.62],
-      lz: [3.1, 0.58],
-      le: [3, 0.54],
-      lw: [2.7, 0.46],
-      lt: [2.7, 0.46],
-      rX: [3.3, 0.6],
-      rv: [3.2, 0.62],
-      rz_: [3.1, 0.58],
-      re: [3, 0.54],
-      rw: [2.7, 0.46],
-      rt: [2.7, 0.46],
-      pl: [2.8, 0.44],
-      pr: [2.8, 0.44],
-      ax: [2.9, 0.62],
-      av: [2.7, 0.6],
-      az: [2.7, 0.56],
-      ak: [2.6, 0.54],
-      af: [2.3, 0.44],
-      bx: [2.9, 0.62],
-      bv: [2.7, 0.6],
-      bz: [2.7, 0.56],
-      bk: [2.6, 0.54],
-      bf: [2.3, 0.44],
-      gx: [4.6, 0.6],
-      gy: [4.6, 0.6],
-      gz: [5, 0.5],
-      gp: [4.6, 0.5],
-      gb: [4.4, 0.55],
-      gc: [4.4, 0.5],
-    };
     this.q = {};
-    for (const k in Z) this.q[k] = spring(...(Z as any)[k]);
+    for (const k in JOINTS) this.q[k] = spring(...(JOINTS as any)[k]);
     this.g = {};
     this.E = new THREE.Euler();
     this.C = new V3();
@@ -306,87 +208,6 @@ export const mecha = new (class {
     );
     return Uint8Array.from(A, x => Math.round(x * 255));
   }
-  // 完全被蓋住的面不用畫。胸、頭、肩甲自己不會彎，裡外都能剔；四肢彎起來會露出骨架，只剔外甲。from 之前的不動
-  hides(M: number[], B: number[], from: number) {
-    const still = [9, 10, 26, 27];
-    return (i: number) => {
-      const m = Math.round(M[i]);
-      return i >= from && (still.includes(B[i]) ? m < 2 || m > 3 : B[i] !== 19 && (m < 2 || m === 6 || m === 10));
-    };
-  }
-  // 小腿的噴口跟著修過的造型走
-  fitJet(j: number[]) {
-    const f = FIT[j[7]];
-    if (!f || j[8] !== 1) return j;
-    const v = new V3(j[0], j[1], j[2]);
-    f(v);
-    return [v.x, v.y, v.z, ...j.slice(3)];
-  }
-  // 現在裝哪一顆頭，代號在 heads.ts
-  top = HEADS[0].id;
-  pick(id: string) {
-    if (id === this.top || !HEADS.some(h => h.id === id)) return false;
-    this.top = id;
-    return true;
-  }
-  head(add: any, on: any) {
-    add.fit = null;
-    const K = new Plating(add);
-    on(10);
-    HEADS.find(h => h.id === this.top)!.build(K);
-    K.done();
-  }
-  // 胸、左臂的造型在 armor.ts。材質：0 白漆裝甲 1 青綠 2 窯火 3 噴口 5 骨架金屬 6 橘漆 7 目鏡 8 光刃 9 拋光金屬
-  build(add: any, put: any) {
-    const K = new Plating(add),
-      on = (i: number) => {
-        put(i);
-        add.fit = FIT[i];
-      };
-    on(8);
-    legs.pelvis(K);
-    on(25);
-    legs.waist(K);
-    on(9);
-    armor.chest(K);
-    for (const s of [-1, 1]) {
-      const k = s > 0 ? 1 : 0;
-      for (const [i, part] of [
-        [11, armor.upper],
-        [26, armor.pauldron],
-        [13, armor.fore],
-        [28, armor.hand],
-        [32, legs.front],
-        [34, legs.flank],
-        [36, legs.rear],
-        [15, legs.thigh],
-        [17, legs.shin],
-        [30, legs.foot],
-        [38, legs.toe],
-        [40, armor.fingers],
-        [42, armor.tips],
-        [44, armor.thumb],
-      ] as [number, (K: Plating, s: number) => void][]) {
-        on(i + k);
-        part(K, s);
-      }
-    }
-    on(19);
-    const cy = (a: number, b: number, h: number, n: number) => new THREE.CylinderGeometry(a, b, h, n);
-    add(cy(0.0038, 0.0038, 0.03, 12), 9, 0, 0.004, 0);
-    const L = (m: number, S: any) => add(loft(S), m, 0, 0, 0);
-    L(6, [
-      [-0.017, 0.0085, 0.006],
-      [-0.011, 0.006, 0.005],
-    ]);
-    L(8, [
-      [-0.019, 0.0052, 0.0024, 0.5],
-      [-0.2, 0.0062, 0.0022, 0.5],
-      [-0.262, 0.0006, 0.0006, 0.5],
-    ]);
-    K.done();
-    this.head(add, put); // 一定排最後：換頭時只換這一段
-  }
   /* 裙甲與腳尖不必擺姿勢：看大腿抬多高就掀多少，腳踝往下壓時腳尖跟著垂 */
   drape() {
     const J = this.J;
@@ -402,223 +223,6 @@ export const mecha = new (class {
       J['to' + k].rotation.x = clamp(J['an' + k].rotation.x * 0.45 + 0.1, -0.42, 0.45);
     }
   }
-  /* 姿勢表：只寫和基本站姿不同的角度。軀幹 rx 前後傾 rz 側傾 w* 腰 tw/tp 胸 h* 頭；左臂 lx 前舉 lz 外張 le 肘 lw/lt 腕；右臂 rX rz_ re rw/rt；左腿 ax az ak 膝 af 踝；右腿 b* */
-  P = {
-    dash: {
-      rx: -1.4,
-      rz: 0,
-      wx: -0.05,
-      tw: 0,
-      tp: -0.12,
-      hx: 1.12,
-      hy: 0,
-      lx: -0.95,
-      lz: 0.24,
-      le: 0.1,
-      lw: -0.4,
-      rX: -0.75,
-      rz_: 0.24,
-      re: 0.12,
-      ax: -0.1,
-      ak: -0.12,
-      az: 0.05,
-      af: 0.95,
-      bx: -0.22,
-      bk: -0.18,
-      bz: 0.05,
-      bf: 0.95,
-    },
-    brake: {
-      rx: 0.34,
-      wx: -0.28,
-      tw: 0,
-      tp: -0.24,
-      hx: 0.05,
-      lx: 0.95,
-      lz: 0.95,
-      le: 0.62,
-      lw: 0.5,
-      rX: 0.55,
-      rz_: 0.85,
-      re: 0.85,
-      ax: 1.12,
-      ak: -1.05,
-      az: 0.26,
-      af: -0.42,
-      bx: 0.78,
-      bk: -0.62,
-      bz: 0.28,
-      bf: -0.42,
-    },
-    hit: {
-      rx: 0.3,
-      wx: 0.26,
-      tp: 0.34,
-      hx: -0.45,
-      lx: -0.25,
-      lz: 1.0,
-      le: 0.9,
-      rX: -0.1,
-      rz_: 0.9,
-      re: 1.1,
-      ax: 0.7,
-      ak: -0.9,
-      bx: 0.35,
-      bk: -1.1,
-    },
-    stun: {
-      rx: 0.15,
-      wx: -0.3,
-      tp: -0.42,
-      hx: -0.75,
-      lx: 0.12,
-      lz: 0.42,
-      le: 0.22,
-      lw: 0.5,
-      rX: 0.05,
-      rz_: 0.38,
-      re: 0.18,
-      rw: 0.5,
-      ax: 0.38,
-      ak: -0.75,
-      az: 0.2,
-      af: 0.7,
-      bx: 0.02,
-      bk: -0.5,
-      bz: 0.22,
-      bf: 0.8,
-    },
-    coil: {
-      rx: -0.62,
-      wx: -0.42,
-      tp: -0.3,
-      tw: 0,
-      hx: 0.95,
-      lx: -0.95,
-      lz: 0.42,
-      le: 0.95,
-      lw: -0.5,
-      rX: -0.85,
-      rz_: 0.4,
-      re: 1.0,
-      ax: 1.62,
-      ak: -2.15,
-      az: 0.18,
-      af: 0.55,
-      bx: 1.12,
-      bk: -1.95,
-      bz: 0.18,
-      bf: 0.8,
-      py: -0.022,
-    },
-    warp: {
-      rx: -1.34,
-      wx: 0.04,
-      tw: -0.1,
-      tp: 0.02,
-      hx: 1.14,
-      lx: 2.72,
-      lz: 0.1,
-      le: 0.08,
-      lw: 0.1,
-      rX: -0.55,
-      rz_: 0.2,
-      re: 0.12,
-      ax: -0.06,
-      ak: -0.14,
-      az: 0.04,
-      af: 1.0,
-      bx: 0.34,
-      bk: -0.85,
-      bz: 0.05,
-      bf: 0.9,
-    },
-    turn: {
-      rx: 0.52,
-      wx: -0.22,
-      tw: 0,
-      tp: -0.2,
-      hx: -0.28,
-      lx: 0.55,
-      lz: 1.1,
-      le: 0.45,
-      lw: 0.4,
-      rX: 0.35,
-      rz_: 1.0,
-      re: 0.6,
-      ax: 1.05,
-      ak: -0.62,
-      az: 0.3,
-      af: -0.3,
-      bx: 0.92,
-      bk: -0.4,
-      bz: 0.34,
-      bf: -0.3,
-    },
-    eye: {
-      rx: 0,
-      rz: 0,
-      wx: 0,
-      wy: 0,
-      wz: 0,
-      tp: -0.04,
-      tw: -0.1,
-      hx: 0,
-      hy: 0,
-      hz: 0,
-      lx: 0.92,
-      lz: 0.26,
-      le: 1.12,
-      lw: -0.25,
-      rX: 0.88,
-      rz_: 0.2,
-      re: 0.7,
-      rw: 0,
-      rt: 0,
-    },
-    up: {
-      rx: -0.15,
-      tw: -0.75,
-      tp: 0.15,
-      lx: 2.55,
-      lz: 0.75,
-      le: 0.75,
-      rX: 0.2,
-      rz_: 0.7,
-      re: 0.9,
-      ax: 0.95,
-      ak: -1.5,
-      az: 0.12,
-      bx: -0.35,
-      bk: -0.5,
-      bz: 0.2,
-      hy: 0.35,
-      hx: 0,
-      wy: -0.35,
-      lw: 0.3,
-    },
-    down: {
-      rx: -0.45,
-      tw: 0.95,
-      tp: -0.35,
-      lx: 1.05,
-      lz: -0.85,
-      le: 0.05,
-      rX: -0.7,
-      rz_: 0.9,
-      re: 0.5,
-      ax: 0.2,
-      ak: -0.7,
-      az: 0.3,
-      bx: -0.6,
-      bk: -0.3,
-      bz: 0.3,
-      hy: -0.4,
-      hx: 0.2,
-      wy: 0.35,
-      lw: -0.3,
-    },
-  };
   // 後座力：武器往後退、槍口往上跳，再經過肩膀傳到腰。輕重由武器表決定
   jolt(k: number, hit?: any) {
     const q = this.q,
@@ -824,7 +428,7 @@ export const mecha = new (class {
         rig.mode === 'orbit' ? THRUST[mv.y > 0 ? 'up' : 'down'] : THRUST[mv.y > 0 ? 'fwd' : 'back'],
         Math.abs(mv.y) * mk,
       );
-    for (const k of ['warp', 'turn', 'coil', 'stun']) mix((this.P as any)[k], (W as any)[k]);
+    for (const k of ['warp', 'turn', 'coil', 'stun']) mix((POSES as any)[k], (W as any)[k]);
     moves.at(o);
     const tall = fp ? clamp((1.15 - camera.aspect) * 2, 0, 1) : 0, // 直向手機的畫面
       hold = {
@@ -833,7 +437,7 @@ export const mecha = new (class {
       };
     if (fp) {
       // 第一人稱：身體擺正，手臂由武器決定；沒握東西的那隻手垂在畫面外
-      mix(this.P.eye, 1);
+      mix(POSES.eye, 1);
       mix({ lx: 0.1, lz: 0.3, le: 0.3 }, 1 - hold.L);
       mix({ rX: 0.1, rz_: 0.3, re: 0.3 }, 1 - hold.R);
     }
@@ -1054,6 +658,10 @@ export const mecha = new (class {
         .multiplyScalar(rack.id === 'lance' ? pike.size : 1)
         .applyMatrix4(WM);
     else this.muz.set(...(R.m as [number, number, number])).applyMatrix4(C);
+    this.bones(m);
+  }
+  // 算成骨頭矩陣：還沒展開的從艦上的位置一塊一塊飛過去
+  bones(m: number) {
     for (let i = 0; i < this.N; i++) {
       const M = this.M[i],
         pa = this.PA[i];

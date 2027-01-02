@@ -16,7 +16,7 @@ export default async function save() {
   await Promise.all([p.waitForEvent('load', { timeout: 60000 }), ev(() => { const W = WORLDKILN; W.store.tx(o => o.put({ probe: 7 }, 'probe')); W.store.off = true; location.reload(); }).catch(() => {})]); await p.waitForFunction(() => window.WORLDKILN, null, { timeout: 240000 }); await g.hold();
   ok(await ev(() => { const k = WORLDKILN.store.pl.get('probe')?.probe; WORLDKILN.store.pl.delete('probe'); WORLDKILN.store.tx(o => o.delete('probe')); return k; }) === 7, '寫完存檔立刻離開頁面，最後一筆不會遺失');
   // 設定頁換頭：預設原型，點了當場換，關掉再開還戴著
-  const face = () => ev(() => { const W = WORLDKILN; W.ui.open('set'); const on = [...document.querySelectorAll('#heads button')].map(b => b.getAttribute('aria-pressed') ?? b.className); return { s: W.store.s.head, n: on.length, on: on.join('|'), top: W.mecha.top?.id ?? W.mecha.top }; });
+  const face = () => ev(() => { const W = WORLDKILN; W.ui.open('set'); const on = [...document.querySelectorAll('#heads button')].map(b => b.getAttribute('aria-pressed') ?? b.className); return { s: W.store.s.head, n: on.length, on: on.join('|'), top: W.plates.top?.id ?? W.plates.top }; });
   const f0 = await face(); await ev(() => document.querySelectorAll('#heads button')[2].click()); const f1 = await face(); await again(); const f2 = await face();
   ok(f0.s === 0 && f0.n === 4 && f0.top === 'origin' && f1.s === 2 && f1.top === 'slit' && f1.on !== f0.on && f2.s === 2 && f2.top === 'slit' && f2.on === f1.on, '設定頁換頭：當場換上，關掉再開還戴著', JSON.stringify([f0, f1, f2]));
   await g.close('存檔段');

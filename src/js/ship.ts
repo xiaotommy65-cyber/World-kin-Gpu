@@ -21,6 +21,7 @@ import { Basket, facet } from './facet';
 import { hullParts } from './hull';
 import { motion } from './motion';
 import { mecha } from './mecha';
+import { plates } from './mecha-plates';
 import { ride } from './ride';
 import { frames } from './frames';
 import { range } from './range';
@@ -103,16 +104,16 @@ export const ship = new (class {
     spans(n0);
     this.jets = null;
     const rest = mecha.rest();
-    mecha.pick(Q.get('head') || ''); // 平常由 main.ts 照存檔挑；網址 ?head=代號 試不同的頭，代號在 heads.ts
+    plates.pick(Q.get('head') || ''); // 平常由 main.ts 照存檔挑；網址 ?head=代號 試不同的頭，代號在 heads.ts
     this.arming = (function* () {
       own.later = [];
-      mecha.build(own.add, (i: number) => (own.bn = i));
+      plates.build(own.add, (i: number) => (own.bn = i));
       yield;
       yield* own.run();
       const O = yield* mecha.shade(own.P, own.FC.N, own.B, n0, rest);
       g.dispose(); // 同一個模型換上完整的資料，舊的先從顯示卡收掉
       own.fill(g, O);
-      spans(facet.prune(g, mecha.hides(own.M, own.B, n0)));
+      spans(facet.prune(g, plates.hides(own.M, own.B, n0)));
       own.P = own.M = own.B = []; // 十幾萬個角的暫存，網格裡已經有一份
       own.FC = { N: [], G: [], E: [] };
     })();
@@ -132,13 +133,13 @@ export const ship = new (class {
       const old = A.aO.array.slice(0, n);
       yield;
       was.later = [];
-      mecha.head(was.add, (i: number) => (was.bn = i));
+      plates.head(was.add, (i: number) => (was.bn = i));
       yield* was.run();
       const O = yield* mecha.shade(was.P, was.FC.N, was.B, n0, rest, n);
       for (let i = 0; i < n; i++) O[i] = Math.round(old[i] * 255);
       g.dispose();
       was.fill(g, O);
-      spans(facet.prune(g, mecha.hides(was.M, was.B, n)));
+      spans(facet.prune(g, plates.hides(was.M, was.B, n)));
     };
     this.u = {
       ...lightU,
@@ -174,7 +175,7 @@ export const ship = new (class {
       [0.019, -0.011, 0.186, 0, 0, 1, 1, 22, 0],
       [0, -0.0655, 0.026, 0, -0.94, 0.34, 0.62, 17, 1],
       [0, -0.0655, 0.026, 0, -0.94, 0.34, 0.62, 18, 1],
-    ].map(j => mecha.fitJet(j))) {
+    ].map(j => plates.fitJet(j))) {
       const D = new V3(dx, dy, dz),
         X = Math.abs(dx) > 0.9 ? new V3(0, 0, 1) : new V3(1, 0, 0),
         Y = new V3().crossVectors(D, X),
@@ -234,7 +235,7 @@ export const ship = new (class {
   refit: (() => Generator<void, void>) | null = null;
   /** 換成 HEADS 裡的另一顆頭。機甲還沒組好就只是記下來，組的時候直接用新的 */
   head(id: string) {
-    if (!mecha.pick(id) || !this.refit) return;
+    if (!plates.pick(id) || !this.refit) return;
     const now = this.arming,
       next = this.refit;
     this.arming = (function* () {

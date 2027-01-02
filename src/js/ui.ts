@@ -3,7 +3,9 @@ import { $, CALM, KNOBS, PI, PLANETS, Q, TUNE, clamp, gfxPref, lerp, rnd, saveTu
 import { game } from './state';
 import { orbit } from './render';
 import { FEATS, store } from './store';
-import { CLS, ODD, info, rig, tint, univ } from './universe';
+import { CLS, ODD, info, tint } from '../sim/index';
+import { rig } from './rig';
+import { univ } from './universe';
 import { CLASS_IDS, ODD_IDS, type Run } from '../sim/index';
 import { backup } from './backup';
 import { WEAPONS, unwind } from './weapons';

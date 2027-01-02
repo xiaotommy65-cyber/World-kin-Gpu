@@ -102,7 +102,7 @@
 
 ### 不碰螢幕也能玩（手勢與語音）
 準則是使用者的原話：「無障礙與遊戲性是一體的」，不另做簡化模式。使用者 2027-01-02 試過說「語音不錯」，交出上線。
-- 增刪：功能、聽得懂的說法、回話都在 `src/data/assist.ts` 各加減一列；指令做什麼在 `assist-do.ts`。規則在 `src/sim/assist.ts`，主體在 `assist.ts`。零件 `src/assist/` 是使用者自己做的 Sidecar Assist SDK，裡面會把話送到伺服器的兩支沒有搬進來，不要補。
+- 增刪：功能、聽得懂的說法、回話都在 `src/data/assist.ts` 各加減一列；指令做什麼在 `assist-do.ts`。規則在 `src/sim/assist.ts`，主體在 `assist.ts`。聽到一句話之後怎麼做在 `assist-hear.ts`，設定頁那一組在 `assist-panel.ts`。零件 `src/assist/` 是使用者自己做的 Sidecar Assist SDK，裡面會把話送到伺服器的兩支沒有搬進來，不要補。
 - 整套只做兩件事：移動準心（寫 `input.x/y`）與按住（`input.down`）。游標在按鈕上就是點它，所以新介面自動能用，只要是真的 `button`。手不見、抽動、切走、開選單都要走 `assist.loose()`，否則會自己一直開火。
 - 說武器名只切換、不發射，「發射」加名字才打（使用者 2027-01-01 定的）。飛行時停著不會開火（手一直在轉方向），改按畫面上的開火鍵；電腦版在開著手勢或語音時才顯示 `#pad` 那排鍵。`#pGo`、`#bFire` 只認按住，`assist.tap()` 另外處理，新的按住型按鍵也要補。
 - MediaPipe 固定 0.10.32：1.0 起會把使用統計送到 Google，組裝時會擋。鏡頭影像只進背景程式。它另外要抓約 9 MB，開手勢才抓。
@@ -183,7 +183,7 @@
 
 **活恆星系**：伴星 `sim/wards.ts`、軌道弧線與光暈 `tracks.ts`、從伴星看巨行星的大張貼圖 `far.close()`。那張圖看不到彈坑（只有裂紋）；伴星躲進巨行星影子時故意不變暗，怕玩家在黑暗裡待太久。
 
-**宇宙奇景**：星雲與超新星殘骸 `sim/nebula.ts`、`src/tsl/lib/nebula.ts`，彗星 `sim/comet.ts`、`comet.ts`。最近的殘骸自己一張圖（`universe.ts` 的 `husk`）；畫成實心發光球試過，像玻璃彈珠。人在星雲裡時，星球與機體的打光沒有跟著染色（只有反射會）；彗星打不碎。
+**宇宙奇景**：星雲與超新星殘骸 `sim/nebula.ts`、`src/tsl/lib/nebula.ts`，彗星 `sim/comet.ts`、`comet.ts`。最近的殘骸自己一張圖（`heaven.ts` 的 `husk`）；畫成實心發光球試過，像玻璃彈珠。人在星雲裡時，星球與機體的打光沒有跟著染色（只有反射會）；彗星打不碎。
 
 **全場共用的光**：機體、敵機、座艙讀同一份 `uWL_*`，做法在 `RENDERING.md` 第 4 節。要讓新東西染上同一種光：著色器呼叫 `makeWorldLight(U)`，材質的輸入帶 `lightU`。晨昏線的透光是 `surf.thru`。
 

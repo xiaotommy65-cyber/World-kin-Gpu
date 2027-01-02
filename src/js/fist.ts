@@ -10,7 +10,7 @@ import { game } from './state';
 import { hud } from './hud';
 import { K, fx, parts, toWorld } from './fx';
 import { camera, eye } from './render';
-import { rig } from './universe';
+import { rig } from './rig';
 import { moves, soon } from './moves';
 import { entities, nearK, range } from './range';
 import { ship } from './ship';

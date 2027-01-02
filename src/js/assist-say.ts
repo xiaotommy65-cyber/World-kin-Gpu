@@ -99,7 +99,7 @@ export const kin = {
     const s = (this.now = this.c.createBufferSource()),
       g = this.c.createGain();
     s.buffer = b;
-    g.gain.value = 0.9 * val('loud') * Math.min(1, TUNE.vol as any);
+    g.gain.value = 0.9 * val('loud') * Math.min(1, TUNE.vol!);
     s.connect(g).connect(this.c.destination);
     s.start();
     sfx.heed(b.duration);

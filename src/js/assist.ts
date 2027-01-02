@@ -4,22 +4,19 @@
    規則在 src/sim/assist.ts、說法與開關在 src/data/assist.ts、鏡頭 assist-cam、聽 assist-ear、回話 assist-say、指令做什麼 assist-do。
    手離開畫面、抽動、切走、開選單：一律當作放開，不留下自己一直開火的輸入。 */
 import { EnvelopeCalibrator, type HandObservation } from '../assist/hands';
-import { VoiceCommandRouter, normalizeVoiceText } from '../assist/voiceCommandRouter';
-import { AIMS, ARMS, FEATURES, LINES, NAME, ORDERS, type Feature } from '../data/assist';
-import { nudge as short } from '../sim/dial';
-import { answer, early, sounds, verdict, plan, type Guess, type Plan } from '../sim/heard';
-import { called, Dwell, edge, Pointer, spoken, Utterance } from '../sim/assist';
+import { VoiceCommandRouter } from '../assist/voiceCommandRouter';
+import { AIMS, ARMS, ORDERS } from '../data/assist';
+import { type Guess, type Plan } from '../sim/heard';
+import { Dwell, edge, Pointer, Utterance } from '../sim/assist';
 import { copilot } from './assist-aim';
-import { cam, type CamState } from './assist-cam';
+import { cam } from './assist-cam';
 import { DO, nudge } from './assist-do';
-import { ear, puff, type EarState, type Where } from './assist-ear';
+import { ear, puff, type Where } from './assist-ear';
 import { lang, on, put, val } from './assist-opt';
-import { adjustHeld, grab, held, revert, touch, adjust, HAND, hold, mine, now } from './assist-set';
+import { touch, HAND } from './assist-set';
 import { kin, wake } from './assist-say';
 import { blade } from './blade';
 import { bus } from './bus';
-import { foes } from './foes';
-import { fort } from './fort';
 import { $, TUNE } from './core';
 import { sfx } from './sound';
 import { hud } from './hud';
@@ -31,45 +28,18 @@ import { soon } from './moves';
 import { store } from './store';
 import { game } from './state';
 import { stick } from './touch';
-import { flip, ui } from './ui';
+import { ui } from './ui';
 import { flight } from './flight';
-import { rig, univ } from './universe';
+import { rig } from './rig';
 import { charger, unwind, WEAPONS } from './weapons';
+import { take, unsure, follow } from './assist-hear';
+import { CAM, EAR, el, draw, notes, sayable } from './assist-panel';
 
 type Why = 'dwell' | 'sign' | 'voice' | 'once';
 const PLANET = 'planet',
   HEAVY = ['lance', 'grapple', 'rift', 'fist'], // 按住蓄力、放開才出手的
   SEL = 'button,a[href],input[type=range],input[type=checkbox],[role=button]',
-  GAP = 30, // 沒指準時，游標周圍幾個像素內的按鈕也算
-  el = <K extends keyof HTMLElementTagNameMap>(t: K, id = '', html = '') => {
-    const e = document.createElement(t);
-    if (id) e.id = id;
-    e.innerHTML = html;
-    return e;
-  };
-const CAM: Record<CamState, string> = {
-  '': '影像只在這台裝置上算，用完就丟，不會存檔也不會上傳。第一次開要下載約 9 MB。',
-  ask: '瀏覽器會問能不能用鏡頭，請按允許。',
-  load: '正在準備看手的程式…第一次要下載約 9 MB。',
-  live: '看得到鏡頭了。把手舉到鏡頭前，畫面上會出現圓形游標。影像只在這台裝置上算，不會上傳。',
-  no: '瀏覽器沒有給鏡頭的權限。請到這個網站的設定裡允許，再開一次。',
-  none: '找不到能用的鏡頭，或正被別的程式使用。',
-  bad: '看手的程式沒有載成功。請確認網路後再開一次，或改用語音。',
-};
-const EAR: Record<EarState, string> = {
-  '': '',
-  ask: '瀏覽器會問能不能用麥克風，請按允許。',
-  live: '',
-  no: '瀏覽器沒有給麥克風的權限。請到這個網站的設定裡允許，再開一次。',
-  none: '這個瀏覽器聽不懂語音，或沒有麥克風。請用 Chrome、Edge 或 Safari，或改用手勢。',
-  net: '語音辨識連不上，會自己再試。',
-};
-const WHERE: Record<Where, string> = {
-  local: '這個瀏覽器能在裝置上辨識，你的聲音不會送出去。',
-  cloud:
-    '這個瀏覽器會把你的聲音送到瀏覽器廠商的伺服器辨識（例如 Chrome 送給 Google、Safari 送給 Apple），遊戲本身不會存。',
-  none: '這個瀏覽器聽不懂語音。請用 Chrome、Edge 或 Safari，或改用手勢。',
-};
+  GAP = 30; // 沒指準時，游標周圍幾個像素內的按鈕也算
 
 const fire = { why: '' as Why | '', wait: 0, left: 0 };
 const box = el(
@@ -576,68 +546,14 @@ export const assist = {
   },
   spoke: false,
   /** soft：字停住不動就先當作講完，辨識程式之後還會再送同一句（可能更長），做過的那段不能再做一次 */
-  hear(all: string, final: boolean, also: string[] = [], soft = false) {
-    const over = () => (final && !soft ? this.say.end() : undefined);
-    if (this.say.same(all)) return over(); // 收尾時整句被改寫：剛才已經照做了
-    const words = LINES[kin.last]?.[1]; // 她說的是英文
-    // 喇叭放出來的是她自己剛說的話
-    if (
-      words &&
-      !ear.buds &&
-      performance.now() < ear.deaf + 2500 &&
-      normalizeVoiceText(words).includes(normalizeVoiceText(all)) &&
-      all.length > 1
-    )
-      return ear.jot('擋掉', '像是她自己的聲音');
-    let s = this.say.rest(all);
-    if (s !== all && hearLen(s) < 2 && !(held() && short(s))) return over(); // 「停火」在聽到「停」時就做了，剩下的「火」不是換武器
-    const c = called(s, [...NAME.zh.ear, ...NAME.en.ear]);
-    if (c.hit) {
-      if (this.nap || !c.rest) {
-        if (!final) return;
-        this.nap = false;
-        kin.say(c.rest ? 'hello' : 'yes');
-        this.near = performance.now() + 6000;
-      }
-      s = c.rest;
-    } else if (this.nap || (val('listen') === 1 && performance.now() > this.near)) return over();
-    if (s) {
-      if (!ear.buds && on('duck')) sfx.heed(1.6, 0.12); // 聽到你開口：遊戲聲音先讓開
-      this.pill(`「${s}」`, 1.8);
-      if (this.obey(s, final, also)) {
-        this.say.took(all);
-        this.spoke = true;
-      } else if (final) this.lost(s, c.hit || val('listen') === 2);
-    }
-    over();
+  hear(all: string, final: boolean, also: string[] = [], soft = false): void {
+    take(all, final, also, soft);
   },
   near: 0,
   /** 聽不準：說出聽到什麼，猜最像的一個問。說「對」或點「對」才做 */
   wait: null as { g: Guess; until: number } | null,
-  lost(s: string, called: boolean) {
-    if (ear.echo()) return ear.jot('擋掉', s); // 多半是喇叭裡她自己的聲音
-    const zh = lang('say') === 'zh',
-      v = zh ? verdict(s) : null,
-      g = v?.g || (zh ? null : this.maybe);
-    if (held() && s.length < 6) {
-      // 選好一項卻沒聽懂：別沒反應，告訴他怎麼說比較清楚
-      ear.jot('沒聽懂', s);
-      this.pill(`聽到「${s}」。要改${held()!.label}，說「${held()!.kind === 'flip' ? '打開」或「關掉' : '高一點」或「低一點'}」`, 3.5); // prettier-ignore
-      return;
-    }
-    if (g) {
-      const name = this.nameOf(g);
-      ear.jot('反問', name);
-      this.wait = { g, until: performance.now() + 9000 };
-      kin.tell(zh ? `我聽到「${s}」。是要「${name}」嗎？` : `I heard "${s}". Did you mean "${name}"?`);
-      this.toast(zh ? `是要「${name}」嗎？` : `${name}?`, 9, [
-        [zh ? '對' : 'Yes', () => this.reply(1)],
-        [zh ? '不是' : 'No', () => this.reply(-1)],
-      ]);
-    } else if (called) kin.say('huh');
-    else ear.jot('沒聽懂', s);
-    if (!g && !called && s.length < 9)
-      this.pill(zh ? `聽到「${s}」，還聽不懂。可以說「可以說什麼」` : `"${s}"? Say "help"`, 3);
+  lost(s: string, called: boolean): void {
+    unsure(s, called);
   },
   reply(n: number) {
     const w = this.wait;
@@ -734,118 +650,7 @@ export const assist = {
   did: {} as Record<string, number>,
   maybe: null as Guess | null,
   obey(s: string, final: boolean, also: string[] = []): boolean {
-    if (this.wait) {
-      const a = performance.now() < this.wait.until ? answer(s) : 0;
-      if (a && final) return (this.reply(a), true);
-      if (a) return false;
-    }
-    // 話還沒說完，聽起來像在說選好的那一項：等他說完，別先搶去做別的（「多」像「躲」）
-    const tag = this.show && !!this.list[spoken(s) - 1]; // 畫面上有這個號碼：是在叫號碼，不是調到多少
-    if (!final && ui.on && !tag && held() && short(s)) return false;
-    // 已經選好設定裡的一項：「高」「再大一點」「關」就是在說它。選的時候就是要改它，所以比別的意思優先
-    if (final && !tag && held() && answer(s) >= 0)
-      for (const t of [s, ...also]) {
-        const v = verdict(t),
-          said = adjustHeld(t, v?.how === 'do' && v.g.whole);
-        if (!said) continue;
-        ear.jot('改設定', said);
-        kin.hush();
-        this.toast();
-        this.pill(`「${s}」→ ${said}`, 3);
-        kin.tell(said);
-        return true;
-      }
-    // 「不對」：把剛才改的換回去
-    if (final && answer(s) < 0) {
-      if (revert) return (kin.tell(revert()), true);
-      if (this.back()) return (kin.say('back'), true);
-    }
-    // 一口氣說好幾件事：「冰凍，然後閃避」。中間有目標的整句一起看（「瞄主砲然後開火」）
-    const L = final && !this.show && !plan(s)?.p.aim ? s.split(/然後|接著|再來|[，。,]/).filter(Boolean) : [];
-    if (L.length > 1 && L.every(x => verdict(x)?.how === 'do')) return (L.forEach(x => this.obey(x, true)), true);
-    // 「三號」隨時是第三把；清單開著時只說「三」也行。選單開著時，數字是選單上的項目
-    const num = final && !ui.on && !map.on && (/號/.test(s) || performance.now() < this.open6) ? spoken(s) : 0;
-    if (num && num < 7 && !this.show && this.can() && this.pick(num - 1)) return true;
-    if (this.show) {
-      const n = final ? spoken(s) : 0,
-        t = normalizeVoiceText(s),
-        e = n
-          ? this.list[n - 1]
-          : final && t.length > 1
-            ? this.list.find(e => tagName(e).startsWith(t) || (/[^\x00-\x7f]/.test(t) && sounds(tagName(e), t)))
-            : undefined;
-      if (e) {
-        kin.hush();
-        this.pill(`「${s}」→ ${tagName(e) || n}`, 2.4);
-        // 滑桿：先報出現在多少，再等他說高低
-        const bar = hold(e),
-          it = mine(e),
-          nm = tagName(e),
-          was =
-            e.matches('[role=tab][aria-selected=true],[aria-pressed=true],[aria-current],.on') && it?.kind !== 'flip';
-        // 這兩顆可能按了也沒有用，說清楚為什麼
-        const own = { pGo: 'dash', pLock: 'lock', bSlash: 'slash', bCam: 'photo' }[e.id];
-        if (own) return (kin.say(DO[own]()), true);
-        if (!bar) this.tap(e);
-        if (it && !bar) grab(it);
-        const same = was && e.isConnected && e.matches('[aria-selected=true],[aria-pressed=true],[aria-current],.on'),
-          said = bar || (same ? `已經是「${nm}」了。` : now(it, e)) || (e.closest('#jumps') ? `${nm}。` : '');
-        if (said) kin.tell(said);
-        return true;
-      }
-    }
-    // 中文照聲音與意思比；純英文的走原本的比對
-    if (lang('say') === 'zh' && /[^\x00-\x7f]/.test(s)) {
-      let g = early(s);
-      if (!g && final)
-        // 辨識程式也會附上它猜的其他字：第一個聽不懂，就看別的
-        for (const t of [s, ...also]) {
-          const v = verdict(t);
-          if (v?.how === 'do' && v.g.whole) {
-            g = v.g;
-            break;
-          }
-          const said = adjust(t);
-          if (said) {
-            ear.jot('改設定', said);
-            kin.hush();
-            this.wait = null;
-            this.toast();
-            this.pill(`「${s}」→ ${said}`, 3);
-            kin.tell(said);
-            return true;
-          }
-          if (v?.how === 'do') {
-            g = v.g;
-            break;
-          }
-        }
-      // 她正在說話時，句子要乾淨才算，免得把喇叭的聲音當成命令
-      if (!g || (ear.echo() && !g.whole && g.p < 0.95)) return false;
-      kin.hush();
-      this.wait = null;
-      this.toast();
-      this.pill(`「${s}」→ ${this.nameOf(g)}`, 2.4);
-      this.act(g);
-      return true;
-    }
-    const r = this.router.routeLocal({
-        transcript: s,
-        isFinal: final,
-        timestampSec: performance.now() / 1000,
-        safety: 'OK',
-      }),
-      ev = r.event;
-    this.maybe =
-      !ev && final && r.bestCandidateId && r.bestScore > 0.55 && s.length < 24
-        ? { id: r.bestCandidateId, p: r.bestScore, go: false, whole: false }
-        : null;
-    if (!ev) return r.deduplicated;
-    kin.hush();
-    const g = { id: ev.commandId, p: 1, go: ev.triggerMode === 'ACTIVATE', whole: true };
-    this.pill(`「${s}」→ ${this.nameOf(g)}`, 2.4);
-    this.act(g);
-    return true;
+    return follow(s, final, also);
   },
   /** 每個能按的東西標一個號碼，說號碼就是按它 */
   tags(v: boolean) {
@@ -877,30 +682,7 @@ export const assist = {
   },
   /** 「可以說什麼」：只列現在真的做得到的 */
   help() {
-    const zh = lang('say') === 'zh',
-      o = (...L: string[]) => L.map(id => ORDERS[id][zh ? 'zh' : 'en'][0]),
-      aim = (...L: string[]) => L.map(id => (zh ? '打' + AIMS[id].zh[0] : 'hit the ' + AIMS[id].en[0]));
-    const L = ui.title
-      ? [...o('resume', 'set', 'codex'), zh ? '關閉語音' : 'voice off']
-      : ui.on
-        ? [...(zh ? ['三號', '配樂調高', '音量調低', '關掉無線電'] : ['number three']), ...o('down', 'up', 'close')]
-        : map.on
-          ? [zh ? '三號' : 'number three', ...o('next', 'close')]
-          : game.mode === 'dead' && rig.mode === 'orbit'
-            ? o('next', 'film', 'again', 'photo', 'map', 'far')
-            : [
-                ...o('fire', 'cease'),
-                ...(zh ? ['雷射', '黑洞', '三號', '清單', '不對'] : ['laser', 'black hole']),
-                ...(fort.s ? aim('core', 'gen') : []),
-                ...(foes.crew().length ? aim('foe') : []),
-                ...(univ.focus && game.mode === 'play' ? aim('city') : []),
-                ...(foes.rocks.length ? aim('rock') : []),
-                ...o('dodge', 'mech', 'view', 'map', 'next'),
-                ...(rig.mode === 'flight'
-                  ? o('ahead', 'halt', 'dash', 'left', 'low')
-                  : o('cruise', 'near', 'far', 'orbit')),
-                ...o('photo', 'set'),
-              ];
+    const L = sayable();
     const e = q('#aidh');
     e.textContent = '';
     for (const t of L) e.append(el('span', '', t));
@@ -1001,103 +783,11 @@ export const assist = {
     else this.panel();
     kin.say('tilt');
   },
-  notes() {
-    this.pill();
-    if (!ui.on) return;
-    const m = [CAM[cam.state]];
-    if (this.where) m.push(this.ask ? WHERE[this.where] + '同意的話，再按一次就會開。' : WHERE[this.where]);
-    if (on('mic'))
-      m.push(
-        EAR[ear.state] || `直接說「開火」「黑洞」「下一站」，或說「可以說什麼」。想找${NAME.zh.say}就叫她的名字。`,
-      );
-    $('#aidm').textContent = m.filter(Boolean).join('\n');
+  notes(): void {
+    notes();
   },
-  panel() {
-    flip('#bCamOn', '手勢（用鏡頭）', on('cam'));
-    flip('#bMicOn', this.ask ? '語音（我知道了，打開）' : '語音（用麥克風）', on('mic') && ear.want);
-    const P = $('#aidp'),
-      want = (f: Feature) =>
-        f.of === 'voice' ? on('mic') : f.of === 'press' ? on('cam') || (on('mic') && !!f.note) : on('cam');
-    P.textContent = '';
-    if (this.asking && !on('cam')) {
-      const d = el('div', 'aidq', '<p>手機現在怎麼擺？</p>');
-      for (const [k, n, s] of [
-        ['stand', '架著或放在桌上', '用鏡頭看手'],
-        ['tilt', '拿在手上', '用說的下令，傾斜手機瞄準（建議）'],
-        ['hand', '拿在手上，還是想用鏡頭', '會濾掉手機的晃動'],
-      ] as const) {
-        const b = d.appendChild(el('button', '', `<b>${n}</b><small>${s}</small>`));
-        b.onclick = () => this.how(k);
-      }
-      P.append(d);
-    }
-    for (const f of FEATURES) {
-      if (!want(f) || f.id === 'mic') continue;
-      if (f.pick || f.hi) {
-        const d = el('div', '', `<span>${f.name}</span>`);
-        d.className = 'aidr';
-        if (f.pick)
-          f.pick.forEach((n, i) => {
-            const b = d.appendChild(el('button', '', n));
-            b.setAttribute('aria-pressed', String(val(f.id) === i));
-            b.onclick = () => this.set(f.id, i);
-          });
-        else {
-          const r = d.appendChild(el('input')),
-            o = d.appendChild(el('output'));
-          Object.assign(r, { type: 'range', min: f.lo, max: f.hi, step: 0.05 });
-          r.value = String(val(f.id));
-          r.setAttribute('aria-label', f.name);
-          const write = () => (o.textContent = `${+(+r.value).toFixed(2)} ${f.unit}`);
-          write();
-          r.oninput = () => {
-            put(f.id, +(+r.value).toFixed(2));
-            write();
-            this.sync();
-          };
-        }
-        P.append(d);
-        continue;
-      }
-      const b = el('button', 'aid-' + f.id),
-        w = el('div');
-      w.className = 'flips';
-      w.append(b);
-      P.append(w);
-      flip('#aid-' + f.id, f.name + (f.note ? `<small>${f.note}</small>` : ''), on(f.id));
-      b.onclick = () => this.set(f.id, on(f.id) ? 0 : 1);
-    }
-    if (on('cam')) {
-      const b = el('button', '', '校準我的動作範圍');
-      b.onclick = () => kin.say(DO.tune());
-      const w = el('div');
-      w.className = 'acts';
-      w.append(b);
-      P.append(w);
-    }
-    if (on('mic')) {
-      const b = el('button', 'aidlog', '複製語音診斷紀錄'),
-        w = el('div');
-      w.className = 'acts';
-      b.onclick = async () => {
-        const t = this.report();
-        const ok = await navigator.clipboard?.writeText(t).then(
-          () => 1,
-          () => 0,
-        );
-        if (ok) return void (b.textContent = '複製好了，貼給 Claude 就行');
-        const a = el('textarea');
-        a.value = t;
-        a.rows = 8;
-        w.append(a);
-        a.select();
-        b.textContent = '請長按下面的字，全選後複製';
-      };
-      w.append(b);
-      P.append(w, el('p', '', '紀錄裡有最近聽到的字、有沒有收到聲音、中斷了多久。只留在這台裝置，關掉就沒了。'));
-    }
-    if (on('cam') || on('mic')) P.append(el('p', '', `${NAME.zh.say}（${NAME.en.say}）的聲音是 AI 合成的，不是真人。`));
-    this.notes();
+  panel(): void {
+    draw();
   },
   set(id: string, v: number) {
     put(id, v);
@@ -1115,11 +805,6 @@ export const assist = {
     if (['hear', 'speak', 'loud'].includes(id) && v) kin.say('hello');
   },
 };
-const hearLen = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, '').length;
 const coarse = matchMedia('(pointer:coarse)'),
   tall = () => innerHeight > innerWidth,
-  menuish = () => ui.on || ui.title || map.on,
-  tagName = (e: Element) =>
-    normalizeVoiceText(
-      (e.querySelector('b,span')?.textContent || e.textContent || e.getAttribute('aria-label') || '').trim(),
-    );
+  menuish = () => ui.on || ui.title || map.on;

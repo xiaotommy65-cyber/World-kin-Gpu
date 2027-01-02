@@ -9,7 +9,7 @@ import { ARMS } from '../data/arms';
 import { CALM, PI, TUNE, V3, clamp, lerp, rnd, rvec, sstep } from './core';
 import { game } from './state';
 import { K, fx, parts, toWorld } from './fx';
-import { rig } from './universe';
+import { rig } from './rig';
 import { moves } from './moves';
 import { entities, range } from './range';
 import { ship } from './ship';

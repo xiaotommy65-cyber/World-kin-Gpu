@@ -43,9 +43,9 @@ export class Volley {
       wide = n.foe?.D.mark ? (n.foe.rock ? 0.35 * n.foe.rock.R : 0.42 * this.R.foes.a) : 0;
     this.home = this.R.port.home;
     for (let i = 0; i < A.count && this.list.length < A.max; i++) {
-      const any = F[i % F.length];
+      const other = F[i % F.length];
       this.list.push({
-        f: F.length ? (n.foe ? (i < 4 ? n.foe : any) : i % 3 === 2 ? any : null) : null,
+        f: F.length ? (n.foe ? (i < 4 ? n.foe : other) : i % 3 === 2 ? other : null) : null,
         fw: null,
         off: wide && i ? rv(wide) : null,
         t: new Vec3()

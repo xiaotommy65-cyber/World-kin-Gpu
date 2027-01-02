@@ -8,7 +8,9 @@ import { V3, sstep } from './core';
 import { scene, setStage } from './render';
 import { starU, sunT, viewU } from './space';
 import { belt } from './belt';
-import { comp, rig, univ } from './universe';
+import { rig } from './rig';
+import { comp } from './system';
+import { univ } from './universe';
 import { createCometMat } from '../tsl/cosmos/objects';
 
 const _o = new V3(),

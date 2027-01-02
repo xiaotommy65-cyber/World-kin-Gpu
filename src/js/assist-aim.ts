@@ -12,7 +12,11 @@ import { camera, orbit } from './render';
 import { scars } from './planet';
 import { game } from './state';
 import { hand, stick } from './touch';
-import { rig, univ } from './universe';
+import { rig } from './rig';
+import { univ } from './universe';
+
+/** 敵機、砲台、衛星；地上的城市也放在同一個名單 */
+type Mark = (typeof foes.list)[number];
 
 const GONE = 8; // 秒。這麼久還對不準就不等了
 /** 城市：人多、又在眼前的優先。flying 時只找地平線以內的 */
@@ -38,7 +42,7 @@ const city = (flying: boolean): V3 | null => {
 };
 const part = (...L: string[]) => {
   for (const k of L) {
-    const o = foes.list.find((o: any) => o.D.part && o.kind === k && latch.alive(o));
+    const o = foes.list.find(o => o.D.part && o.kind === k && latch.alive(o));
     if (o) return o;
   }
   return null;
@@ -60,7 +64,7 @@ export const copilot = {
   aim(id: string, go: boolean): string {
     this.free();
     let say = '';
-    const lock = (o: any) => {
+    const lock = (o: Mark) => {
       latch.on(o);
       this.many = true;
     };
@@ -76,14 +80,12 @@ export const copilot = {
       if (!o || o.D.moon) return 'nofoe';
       lock(o);
     } else if (id === 'moon') {
-      const o = foes.list.find((o: any) => o.D.moon && latch.alive(o));
+      const o = foes.list.find(o => o.D.moon && latch.alive(o));
       if (!o) return 'nomoon';
       lock(o);
     } else if (id === 'rock') {
-      const at = (f: any) => new V3().copy(f.c).sub(camera.position),
-        o = foes.rocks
-          .filter((f: any) => f.R > 0.05 && f.hp > 0)
-          .sort((a: any, b: any) => at(a).length() - at(b).length())[0];
+      const at = (f: { c?: Mark['c'] }) => new V3().copy(f.c!).sub(camera.position),
+        o = foes.rocks.filter(f => f.R! > 0.05 && f.hp > 0).sort((a, b) => at(a).length() - at(b).length())[0];
       if (!o || rig.mode !== 'flight') return 'norock';
       latch.free();
       this.many = true;

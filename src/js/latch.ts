@@ -13,7 +13,8 @@ import { hud } from './hud';
 import { mid } from './input';
 import { ship } from './ship';
 import { sfx } from './sound';
-import { rig, univ } from './universe';
+import { rig } from './rig';
+import { univ } from './universe';
 
 const dir = new V3(),
   from = new V3();

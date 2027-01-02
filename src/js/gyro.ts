@@ -7,7 +7,7 @@ import * as Sim from '../sim/index';
 import { $, TUNE, clamp } from './core';
 import { camera } from './render';
 import { store } from './store';
-import { FOV } from './universe';
+import { FOV } from './rig';
 import { buzz } from './haptics';
 import { late } from './late';
 import { map } from './map';

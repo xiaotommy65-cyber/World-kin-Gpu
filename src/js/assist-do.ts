@@ -17,7 +17,8 @@ import { ship } from './ship';
 import { cockpit } from './cockpit';
 import { game } from './state';
 import { ui } from './ui';
-import { rig, univ } from './universe';
+import { rig } from './rig';
+import { univ } from './universe';
 
 /** 在改裝所裡：遊戲停住，只能換塗裝與離開 */
 const docked = () => document.body.classList.contains('dock'),

@@ -99,6 +99,9 @@ export interface UnivShape {
   census(p: any): Generator<any, void, unknown>;
   small(p: any): Generator<any, void, unknown>;
   hang: number;
+  thin: number;
+  gap: number;
+  roomy(steps: number): boolean;
   rush: boolean;
   hp: any;
   wait(p: any, ks: any, now: any): boolean;
@@ -561,6 +564,7 @@ export const univ: UnivShape = {
     if (!this.focus && cd < 900 && R.mode === 'flight') this.want = c;
     if (!this.focus && cd < 58 && baked === c) this.setFocus(c);
     this.hang += rd;
+    this.gap = rd;
     this.step();
     // 最短的航程只有三秒多：幀數低時一幀做兩步，不然剩下的會擠在抵達那一幀，停一下
     if (rd > 1 / 45 && rig.mode === 'warp' && rig.w.T < 4 && this.job?.big) this.step();

@@ -1,7 +1,7 @@
 /* ───────────── 準備星球 ─────────────
    還沒到之前，分很多幀把地表、沖刷、人口、傷痕準備好，每幀只做一步，躍遷途中才不會卡。由 universe.ts 併進 univ。 */
 import * as Sim from '../sim/index';
-import { GFX, Q, typeOf } from './core';
+import { GFX, Q, TOUCH, typeOf } from './core';
 import { bake } from './render';
 import { U, land, scars } from './planet';
 import { wear } from './wear';
@@ -24,7 +24,21 @@ export let washed: any = null;
 const RELIEF = 0.7; // 坡度在光影裡放大多少
 type Steps = Pick<
   UnivShape,
-  'load' | 'paint' | 'wash' | 'relief' | 'census' | 'small' | 'hang' | 'hp' | 'wait' | 'rush' | 'step' | 'finish'
+  | 'load'
+  | 'paint'
+  | 'thin'
+  | 'gap'
+  | 'roomy'
+  | 'wash'
+  | 'relief'
+  | 'census'
+  | 'small'
+  | 'hang'
+  | 'hp'
+  | 'wait'
+  | 'rush'
+  | 'step'
+  | 'finish'
 >;
 export const survey: Steps & ThisType<UnivShape> = {
   // 分時載入：地表烘焙 12 步、CPU 查表 16 步、清傷痕 8 步，每幀一步，避免躍遷途中卡頓
@@ -58,14 +72,28 @@ export const survey: Steps & ThisType<UnivShape> = {
       n = GFX.real ? 32 : GFX.map / 512;
     washed = er ? p : null;
     if (er) yield* wear.send(er);
+    // 坡度要把高度算三次；大張的切細一點，每一幀的工作量才和小張的差不多
+    const cut = er ? (GFX.map === 4096 ? [4, 2, 4] : [2, 1, 4]) : GFX.map === 4096 ? [2, 2, 1] : [1, 1, 1];
+    let left = n * cut.reduce((a, b) => a + b, 0), // 照原本的切法還剩幾條
+      x = this.roomy(left * 2) ? this.thin : 1;
     for (let k = 0; k < 3; k++) {
-      const c = n * (er ? (GFX.map === 4096 ? [4, 2, 4] : [2, 1, 4]) : GFX.map === 4096 ? [2, 2, 1] : [1, 1, 1])[k]; // 坡度要把高度算三次；大張的切細一點，每一幀的工作量才和小張的差不多
-      for (let s = 0; s < c; s++) {
-        bake(L[k], p, k, s, c, 0, er, riverside(p));
+      const c = n * cut[k];
+      for (let s = 0; s < c * x; s++) {
+        bake(L[k], p, k, s, c * x, 0, er, riverside(p));
+        left -= 1 / x;
         yield;
+        if (x < 2 && this.gap >= 0.05 && TOUCH && !scars.rush && this.roomy(left * 2)) {
+          this.thin = x = 2;
+          s = s * 2 + 1;
+        }
       }
     }
   },
+  /* 手機的顯示卡畫一條就可能停兩百多毫秒。畫的時候幀數掉下來，就把後面的條切成一半，之後也記得。
+     趕路時剩下的時間要夠畫完才切（人口與傷痕另外留 45 幀），不然會全部擠在抵達那一幀 */
+  thin: 1,
+  gap: 0,
+  roomy: steps => rig.mode !== 'warp' || (rig.w.T - rig.w.t) / 0.04 > steps + 45,
   // 人已經到了，沖刷才算好：畫在備用的一組，畫完一次換上
   *wash(p) {
     yield* this.paint(p, land.spare());

@@ -70,7 +70,7 @@
 - 拍照中（`drone.on`）畫圖前會把 `camera`、`rig.pos`、`univ.focus` 暫時換成無人機的，畫完還原。照鏡頭位置算、又會留到畫圖時才用的東西，要在 `drone.frame()` 補算一次，否則從無人機看會錯位。
 - 畫圖用的鏡頭是 `eye.cam`（武器鏡頭會換掉它），操作與規則用 `camera`。算螢幕位置、面向鏡頭的光帶用前者。
 - 地表烘焙（`src/tsl/cosmos/bake.ts`）每型每層各編一支（`bakeMat`），不要併回一支：Windows 的驅動會編兩三分鐘。
-- **WebGPU Mipmap 陷阱**：多條帶或立方體烘焙（`render.ts`、`universe.ts`）**不可**在 `s===0` 時把 `T.generateMipmaps` 設為 `false`，否則 WebGPU 會永久建立 `mipLevelCount=1` 的不可變貼圖；必須常駐 `true` 並改用 Three.js r188 原生 `T.mipmapsAutoUpdate = (最後一條)`。
+- **WebGPU Mipmap 陷阱**：多條帶或立方體烘焙（`render.ts`、`heaven.ts`）**不可**在 `s===0` 時把 `T.generateMipmaps` 設為 `false`，否則 WebGPU 會永久建立 `mipLevelCount=1` 的不可變貼圖；必須常駐 `true` 並改用 Three.js r188 原生 `T.mipmapsAutoUpdate = (最後一條)`。
 - **WebGPU Sampler 上限（≤ 16）**：片元著色器多生態貼圖一律打包成 `DataArrayTexture`（如 `tBioDiff`、`tBioNorm`），`planet.ts` 目前總計 15 張（含 `tLava` ≤ 16）。動態分支內取樣一律加顯式 `.level(lod)` 確保 WGSL uniform control flow 合法。
 - **TSL 用到才展開**：先用 `v` 算好的 `const`，若 `v` 之後被 `.assign()`、`.mulAssign()` 改寫，拿到的是改寫後的值。這種 `const` 一律加 `.toVar()`。整組都是數字的 `mat3`、`mat4` 走 `glMat3`，直接寫會被轉置。
 - **平方用 `square()`**：WGSL 沒規定 `pow(負數, 2.0)` 是多少，高通手機會算成 0，雲端與電腦卻正常，所以只在手機上壞。其餘的 `pow` 底數先 `max(…, 0.0)`。

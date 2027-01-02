@@ -19,25 +19,13 @@ import { fx, parts, rocks, toLocal, toWorld } from './fx';
 import { swarm } from './swarm';
 import { damage } from './damage';
 import { FEATS, packScar, store, unpackScar } from './store';
-import {
-  AU,
-  HOME,
-  LY,
-  ODD,
-  comp,
-  far,
-  galaxy,
-  info,
-  kepler,
-  niceDir,
-  rig,
-  heaven,
-  skyJob,
-  stars,
-  systemOf,
-  systems,
-  univ,
-} from './universe';
+import { AU, HOME, LY, ODD, galaxy, info } from '../sim/index';
+import { far } from './far';
+import { heaven, skyJob } from './heaven';
+import { rig } from './rig';
+import { stars } from './stars';
+import { comp, kepler, systemOf, systems } from './system';
+import { niceDir, univ } from './universe';
 import { belt } from './belt';
 import { city } from './city';
 import { drift } from './drift';

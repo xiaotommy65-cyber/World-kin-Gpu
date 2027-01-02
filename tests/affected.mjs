@@ -24,7 +24,7 @@ const js = {
   loop: 'camera core render photo flight tuner',
   fx: 'weapons feel lean render',
   // 宇宙與導航
-  universe: 'camera universe seed course exotic wards lean save flight pulse',
+  'universe system rig survey stars heaven suns far': 'camera universe seed course exotic wards lean save flight pulse',
   'course nav': 'course wards pulse universe fit',
   'map trace': 'universe course phone touch fit',
   belt: 'exotic space lean',

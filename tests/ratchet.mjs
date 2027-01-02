@@ -12,8 +12,8 @@ const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const walk = (d, re) => fs.readdirSync(path.join(ROOT, d), { recursive: true }).map(f => `${d}/${f.replaceAll('\\', '/')}`).filter(f => re.test(f));
 /** 拿掉註解與字串，只留程式 */
 const bare = s => s.replace(/\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|(?<![:\w])\/\/.*/g, m => (m[0] === '/' ? ' ' : "''"));
-/** 行數：超過 120 字的長行照長度折算，把幾行擠成一行不會變少 */
-export const rows = s => s.replace(/\n$/, '').split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 120)), 0);
+/** 行數：import 不算（拆檔時一定會多）；超過 120 字的長行照長度折算，把幾行擠成一行不會變少 */
+export const rows = s => s.replace(/^import\b[^;]*;\n/gm, '').replace(/\n$/, '').split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 120)), 0);
 const anys = s => (bare(s).match(/(?:[:<>|&(=]|\bas|\bextends)\s*any\b(?!\s*[:(.])|,\s*any\b(?!\s*[:(=.])/g) || []).length;
 /** 一張設定表：大括號裡的內容 */
 function table(src, name) {

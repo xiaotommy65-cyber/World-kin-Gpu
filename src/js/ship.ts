@@ -29,7 +29,7 @@ import { camwork } from './camwork';
 import { flight } from './flight';
 import { pike } from './pike';
 import { rack } from './rack';
-import { jetPuff, vein } from './weapons';
+import { jetPuff, vein } from './shots/cut';
 import { blade, swoosh } from './blade';
 import { foes, whereIs } from './foes';
 import { fist } from './fist';

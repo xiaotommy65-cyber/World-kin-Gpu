@@ -20,7 +20,7 @@ import { entities } from './range';
 import { ship } from './ship';
 import { cockpit } from './cockpit';
 import { flight, lane } from './flight';
-import { missiles } from './weapons';
+import { missiles } from './shots/throw';
 import { lance } from './lance';
 import { moon } from './moon';
 import { assets } from './assets';

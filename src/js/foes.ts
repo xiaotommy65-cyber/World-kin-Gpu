@@ -28,7 +28,7 @@ import { lance } from './lance';
 import { moon } from './moon';
 import { sfx } from './sound';
 import { clock } from './loop';
-import { dirt } from './weapons';
+import { dirt } from './shots/common';
 import { belt } from './belt';
 import { aimAt, input } from './input';
 import { latch } from './latch';

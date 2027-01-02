@@ -13,7 +13,7 @@ import { swarm } from './swarm';
 import { store } from './store';
 import { rig } from './rig';
 import { univ } from './universe';
-import { missiles } from './weapons';
+import { missiles } from './shots/throw';
 import { fort } from './fort';
 import { moon } from './moon';
 import { sfx } from './sound';

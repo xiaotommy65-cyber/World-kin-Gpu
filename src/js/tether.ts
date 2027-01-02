@@ -1,7 +1,7 @@
 /* ───────────── 抓鉤的繩子與爪子 ─────────────
    只有畫面：抓到什麼、甩多快、砸在哪都在 src/sim/grapple.ts。之後要換成特效工廠的零件，改這一個檔就好。
    繩子是一節一節的金屬鏈，外面包一道細而亮的光（白芯、冰藍外緣）；繃得越緊越直、越亮。
-   光帶併在 plasma.ts、鏈節與爪子併在 weapons.ts 的 metals，都不另外多一次繪圖。 */
+   光帶併在 plasma.ts、鏈節與爪子併在 shots/common.ts 的 metals，都不另外多一次繪圖。 */
 import type { P3 } from '../sim/math';
 import * as THREE from './three';
 import { PI, TAU, V3, clamp, lerp, sstep } from './core';

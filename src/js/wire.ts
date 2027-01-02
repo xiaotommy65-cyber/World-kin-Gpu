@@ -14,7 +14,7 @@ import { rig } from './rig';
 import { univ } from './universe';
 import { port, range, shrink } from './range';
 import { ship } from './ship';
-import { jet } from './weapons';
+import { jet } from './shots/cut';
 import { foes } from './foes';
 import { react } from './react';
 import { sfx } from './sound';
@@ -28,7 +28,7 @@ const cloud = (n: any, h: Parameters<(typeof live)['hit']>[2]) => {
   const r = h.st.r,
     f = h.fx as any;
   if (!f?.fire || r < 0.03 || h === HITS.lance || h === HITS.stab) return false;
-  if (h === HITS.antimatter) return true; // 自己的配方在 weapons.ts
+  if (h === HITS.antimatter) return true; // 自己的配方在 shots/void.ts
   // 同時疊太多片會白成一整塊，也最花時間，所以早一點停手，改由粒子接
   const small = r < 0.055;
   if (!vfx.ready || !vfx.room(small ? 20 : 14)) return false;

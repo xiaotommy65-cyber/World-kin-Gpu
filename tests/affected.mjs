@@ -67,7 +67,7 @@ const js = {
   ink: 'collapse replay render',
   'sway hits': 'grip feel flight foes thumbs latch lean',
   blade: 'foes mecha lance',
-  foes: 'foes fort latch lean moon',
+  'foes foe-hulls foe-blast foe-marks': 'foes fort latch lean moon',
   'flagship fort': 'fort foes lean',
   moon: 'moon universe lean save',
   react: 'react feel collapse',

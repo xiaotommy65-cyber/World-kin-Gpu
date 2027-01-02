@@ -12,6 +12,8 @@ import { store } from './store';
 import { systemOf } from './system';
 import { univ } from './universe';
 import { foes, tier } from './foes';
+import { cook } from './foe-blast';
+import { hull } from './foe-hulls';
 import { late } from './late';
 import { sfx } from './sound';
 import { hud } from './hud';
@@ -70,7 +72,7 @@ export const fort = new (class extends Sim.Garrison {
   build(flagship: any) {
     if (this.mesh) return;
     const mat = foes.jet.material,
-      g = foes.shape(flagship);
+      g = hull(flagship);
     this.mesh = new THREE.Mesh(
       g,
       createFoeMat(
@@ -113,7 +115,7 @@ export const fort = new (class extends Sim.Garrison {
   crack(o: any) {
     this.u.uPd.value[o.j!] = 1;
     foes.pop(o.w, 1.7);
-    foes.cook(o, new V3());
+    cook(o, new V3());
     for (let k = 0; k < 14; k++) rocks.emit(o.w, rvec(rnd(0.3, 1.1) * foes.a), rnd(0.01, 0.03) * foes.a, 1, k < 4);
   }
   // 擊沉：連環爆 → 斷成兩截 → 餘燼

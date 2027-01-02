@@ -1,5 +1,6 @@
 /* ───────────── 地表的傷：坑洞視差、貫穿孔、冰霜、焦土、震波、熔熱與裂紋 ───────────── */
 import * as TSL from 'three/tsl';
+import { SLIM } from '../../../js/aaa';
 import { NL, NW } from '../../../js/glsl';
 import { each } from '../../helpers';
 import { hot } from '../../lib/ramp';
@@ -392,27 +393,28 @@ export function heatGlow(S: Skin, { ht, ck, n1, n3, nr, m1, m2, t2, rim, vUv, d,
       });
     });
     // Phase 2E #2：24 盞擴充動態戰場點光（多發飛彈、轟炸火球同時照亮地表）
-    If(uAAA.greaterThan(0.5).and(uXLCount.greaterThan(0.5)), () => {
-      Loop(24, ({ i }: any) => {
-        If(float(i).greaterThanEqual(uXLCount), () => {
-          Break();
-        });
-        const lb = uXLB.element(i);
-        If(lb.r.add(lb.g).add(lb.b).greaterThan(0.001), () => {
-          const la = uXLA.element(i);
-          const L = la.xyz.sub(vP);
-          const q = dot(L, L);
-          c.addAssign(
-            al
-              .add(0.02)
-              .mul(lb)
-              .mul(0.58)
-              .mul(max(dot(N, L.div(sqrt(max(q, 1e-6)))), 0.0))
-              .div(float(1.0).add(q.mul(la.w))),
-          );
+    if (!SLIM)
+      If(uAAA.greaterThan(0.5).and(uXLCount.greaterThan(0.5)), () => {
+        Loop(24, ({ i }: any) => {
+          If(float(i).greaterThanEqual(uXLCount), () => {
+            Break();
+          });
+          const lb = uXLB.element(i);
+          If(lb.r.add(lb.g).add(lb.b).greaterThan(0.001), () => {
+            const la = uXLA.element(i);
+            const L = la.xyz.sub(vP);
+            const q = dot(L, L);
+            c.addAssign(
+              al
+                .add(0.02)
+                .mul(lb)
+                .mul(0.58)
+                .mul(max(dot(N, L.div(sqrt(max(q, 1e-6)))), 0.0))
+                .div(float(1.0).add(q.mul(la.w))),
+            );
+          });
         });
       });
-    });
   }
   return e;
 }

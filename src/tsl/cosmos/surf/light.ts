@@ -1,5 +1,6 @@
 /* ───────────── 陽光：雲影、山影、環影、日照與天光的顏色 ───────────── */
 import * as TSL from 'three/tsl';
+import { SLIM } from '../../../js/aaa';
 import { GFX } from '../../../js/core';
 import { AIR_H } from '../air';
 import type { Nodes, Skin } from './bind';
@@ -42,7 +43,7 @@ export function shadeOf(S: Skin, { pit, cloudShadowTex, gone, gas, sd, E, No, a,
   ).toVar();
 
   // 山影（AAA 在各畫質下皆啟用 7 步高精度山脈水平面自陰影，雕塑日照山脊長影）
-  const shadeSteps = select(uAAA.greaterThan(0.5), int(7), int(REAL ? 7 : 4)).toVar();
+  const shadeSteps = SLIM ? int(REAL ? 7 : 4) : select(uAAA.greaterThan(0.5), int(7), int(REAL ? 7 : 4)).toVar();
   If(
     gas
       .lessThan(0.5)
@@ -60,7 +61,7 @@ export function shadeOf(S: Skin, { pit, cloudShadowTex, gone, gas, sd, E, No, a,
         const fi2 = float(i.mul(i));
         const xLegacy = REAL ? float(0.0034).add(fi2.mul(0.0011)) : float(0.004).add(fi2.mul(0.0026));
         const xAAA = float(0.003).add(fi2.mul(0.00115));
-        const x = mix(xLegacy, xAAA, uAAA);
+        const x = SLIM ? xLegacy : mix(xLegacy, xAAA, uAAA);
         const lod = log2(x.mul(mapScale)).sub(1.1);
         shad.assign(
           max(

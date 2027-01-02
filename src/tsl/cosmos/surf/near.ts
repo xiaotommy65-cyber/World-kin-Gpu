@@ -1,5 +1,6 @@
 /* ───────────── 近看地表的細節：視差、三種尺度的細紋、水波與氣態星的雲紋 ───────────── */
 import * as TSL from 'three/tsl';
+import { SLIM } from '../../../js/aaa';
 import { glMat3 } from '../../lib/noise';
 import type { Nodes, Skin } from './bind';
 
@@ -33,38 +34,39 @@ export const mulRowR23 = (v: any) => mulRowR3(mulRowR2(v));
 /** 低空 4 步視差：山脈、峽谷拉出立體深度 */
 export function reliefView(S: Skin, { gas, cty, camLen, s, p, E, No, uvBase }: Nodes) {
   const { uAAA, ctx, vP } = S;
-  If(
-    uAAA
-      .greaterThan(0.5)
-      .and(gas.lessThan(0.5))
-      .and(cty.lessThan(0.5))
-      .and(camLen.lessThan(1.62))
-      .and(s.greaterThan(0.14)),
-    () => {
-      const pomFade = smoothstep(1.62, 1.15, camLen);
-      const Vdir = normalize(ctx.uCam.sub(vP));
-      const vz = max(dot(Vdir, p), 0.24);
-      const tangStep = vec2(dot(Vdir, E).div(float(6.2831853).mul(s)), dot(Vdir, No).div(3.14159265))
-        .div(vz)
-        .mul(0.0085)
-        .mul(pomFade);
-      const curUv = uvBase.toVar();
-      const layerH = float(0.85).toVar();
-      const dLayer = float(0.22);
-      Loop(4, () => {
-        const hSample = ctx.tA.sample(curUv).level(0.0).a;
-        const above = step(hSample, layerH).toVar();
-        curUv.subAssign(tangStep.mul(0.25).mul(above));
-        layerH.subAssign(dLayer.mul(above));
-      });
-      // 僅對陸地高地套用視差偏移（保持海面平順不拉扯）
-      // 推過去的那一點如果是海，就不要推：不然小島會被旁邊的海水蓋掉
-      const landW = float(1.0)
-        .sub(ctx.tB.sample(uvBase).level(0.0).g)
-        .mul(float(1.0).sub(ctx.tB.sample(curUv).level(0.0).g));
-      uvBase.assign(mix(uvBase, curUv, landW.mul(pomFade)));
-    },
-  );
+  if (!SLIM)
+    If(
+      uAAA
+        .greaterThan(0.5)
+        .and(gas.lessThan(0.5))
+        .and(cty.lessThan(0.5))
+        .and(camLen.lessThan(1.62))
+        .and(s.greaterThan(0.14)),
+      () => {
+        const pomFade = smoothstep(1.62, 1.15, camLen);
+        const Vdir = normalize(ctx.uCam.sub(vP));
+        const vz = max(dot(Vdir, p), 0.24);
+        const tangStep = vec2(dot(Vdir, E).div(float(6.2831853).mul(s)), dot(Vdir, No).div(3.14159265))
+          .div(vz)
+          .mul(0.0085)
+          .mul(pomFade);
+        const curUv = uvBase.toVar();
+        const layerH = float(0.85).toVar();
+        const dLayer = float(0.22);
+        Loop(4, () => {
+          const hSample = ctx.tA.sample(curUv).level(0.0).a;
+          const above = step(hSample, layerH).toVar();
+          curUv.subAssign(tangStep.mul(0.25).mul(above));
+          layerH.subAssign(dLayer.mul(above));
+        });
+        // 僅對陸地高地套用視差偏移（保持海面平順不拉扯）
+        // 推過去的那一點如果是海，就不要推：不然小島會被旁邊的海水蓋掉
+        const landW = float(1.0)
+          .sub(ctx.tB.sample(uvBase).level(0.0).g)
+          .mul(float(1.0).sub(ctx.tB.sample(curUv).level(0.0).g));
+        uvBase.assign(mix(uvBase, curUv, landW.mul(pomFade)));
+      },
+    );
 }
 
 /** 氣態星的雲帶慢慢流動 */

@@ -3,8 +3,19 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { GFX } from '../../js/core';
-import { aaaU } from '../../js/aaa';
-import { makeNodeMat, makePassMat, passUV, positionLocal, refArr, refTex2D, refTexCube, refU } from '../helpers';
+import { SLIM, aaaU } from '../../js/aaa';
+import {
+  makeNodeMat,
+  makePassMat,
+  passUV,
+  positionLocal,
+  refArr,
+  refTex2D,
+  refTex3D,
+  refTexCube,
+  refU,
+} from '../helpers';
+import { makeGrainLib } from '../lib/grain';
 import { makeHeavenLib } from '../lib/heaven';
 import { makeNebulaLib, vn3 } from '../lib/nebula';
 import { fbm, glMat3, h31, h33, rdg, vn } from '../lib/noise';
@@ -344,7 +355,7 @@ export function createSkyMat(U: Record<string, any>) {
   const uV = refU(U.uV, 'vec3');
   const uAAA = refU(aaaU.uAAA, 'float');
   const { heaven } = makeHeavenLib(tK, uDeep, U);
-
+  const dust = SLIM ? makeGrainLib(refTex3D(U.tN)).vnG : vn; // 手機：同一種雜訊改從貼圖取，不必每個點現算
   const vD = varying(vec3(0.0), 'vSkyD');
 
   const vert = Fn(() => {
@@ -384,8 +395,8 @@ export function createSkyMat(U: Record<string, any>) {
       // 在 38° 望遠視野下疊加原生像素級銳利銀河微塵紋理與雙層針尖微星（0 額外記憶體、0 烘焙延遲）
       const lumSky = dot(s, vec3(0.3, 0.5, 0.2));
       const microDust = float(0.86)
-        .add(vn(n.mul(135.0)).mul(0.2))
-        .add(vn(n.mul(320.0)).mul(0.11));
+        .add(dust(n.mul(135.0)).mul(0.2))
+        .add(dust(n.mul(320.0)).mul(0.11));
       s.mulAssign(mix(float(1.0), microDust, smoothstep(0.012, 0.22, lumSky)));
       const fine = pinStars(n, 265.0, 0.14, 96.0, 0.95).add(pinStars(n.yzx, 450.0, 0.11, 72.0, 0.55));
       s.addAssign(fine.mul(float(0.62).add(smoothstep(0.015, 0.28, lumSky).mul(0.95))));

@@ -1,6 +1,6 @@
 /* ───────────── 雲層著色器（clouds.frag + clouds-real.frag + lib-volume + lib-blast-clouds 轉譯） ───────────── */
 import * as TSL from 'three/tsl';
-import { aaaU } from '../../js/aaa';
+import { SLIM, aaaU } from '../../js/aaa';
 import { GFX } from '../../js/core';
 import { NL, NW } from '../../js/glsl';
 import { each, makeNodeMat, positionLocal, refArr, refTex3D, refU } from '../helpers';
@@ -146,7 +146,7 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
           If(c.greaterThan(0.012), () => {
             const x = puff(qn.add(h0.mul(0.003)), 7.0).r.toVar();
             // D3 WebGPU Compute 3D 體積雲密場：花椰菜狀積雲塔＋平底凝結層＋頂層高空捲雲纖維
-            If(uAAA.greaterThan(0.5).and(uCloud3D.greaterThan(0.5)), () => {
+            if (!SLIM) If(uAAA.greaterThan(0.5).and(uCloud3D.greaterThan(0.5)), () => {
               const drift3 = vec3(ctx.uTime.mul(0.0022), float(0.0), ctx.uTime.mul(0.0013));
               const c3 = tCloud3D.sample(qn.mul(5.4).add(drift3).add(vec3(0.0, h0.mul(0.32), 0.0))).level(0.0);
               const anvil = smoothstep(float(0.06), float(0.24), h0).mul(smoothstep(float(0.98), float(0.45), h0));
@@ -206,12 +206,12 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
         If(w.greaterThan(0.01), () => {
           const tau1 = max(deepVol(P.add(ctx.uSun.mul(0.005))), 0.0);
           const tau2 = max(deepVol(P.add(ctx.uSun.mul(0.014))), 0.0);
-          const tau3 = select(uAAA.greaterThan(0.5).and(uCloud3D.greaterThan(0.5)), max(deepVol(P.add(ctx.uSun.mul(0.026))), 0.0), float(0.0));
+          const tau3 = SLIM ? float(0.0) : select(uAAA.greaterThan(0.5).and(uCloud3D.greaterThan(0.5)), max(deepVol(P.add(ctx.uSun.mul(0.026))), 0.0), float(0.0));
           const tau = tau1.mul(4.0).add(tau2.mul(3.0)).add(tau3.mul(2.0));
           // Beer-Powder 多散射讓雲頂層次更澎鬆明亮，背光雲底深邃立體
           const beerV = exp(tau.negate());
           const powderV = float(1.0).sub(exp(tau.mul(-2.0))).mul(0.65).add(0.35);
-          vl.assign(mix(beerV, beerV.mul(powderV).mul(1.38), uAAA.mul(uCloud3D)));
+          vl.assign(SLIM ? beerV : mix(beerV, beerV.mul(powderV).mul(1.38), uAAA.mul(uCloud3D)));
         });
         vu.assign(ctx.uvAt(p).add(dr));
       });
@@ -345,7 +345,7 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
         If(uAAA.greaterThan(0.5), () => {
           const kCloud = vec2(float(0.15915494).div(s), 0.31830989);
           const so = vec2(dot(ctx.uSun, E), dot(ctx.uSun, No)).mul(kCloud);
-          const c3Orb = select(
+          const c3Orb = SLIM ? float(0.5) : select(
             uCloud3D.greaterThan(0.5),
             tCloud3D.sample(p.mul(6.8).add(vec3(ctx.uTime.mul(0.002), 0.0, ctx.uTime.mul(0.0012)))).level(0.0).r,
             float(0.5),
@@ -354,7 +354,7 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
           const occ = float(0.0).toVar();
           const slopeG = float(0.0).toVar();
           const slC = max(sd, 0.04).mul(38.0);
-          for (let ci = 1; ci <= 5; ci++) {
+          for (let ci = 1; ci <= (SLIM ? 2 : 5); ci++) {
             const x = float(ci * 0.0022 * (1.0 + ci * 0.38));
             const cc = ctx.tC.sample(cu.add(so.mul(x))).level(1.2);
             const ct = cc.r.mul(float(0.55).add(cc.g.mul(0.75)));
@@ -422,7 +422,7 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
             c.addAssign(base.mul(lb).mul(0.2).div(float(1.0).add(dot(L, L).mul(la.w).mul(2.2))));
           });
         });
-        If(uAAA.greaterThan(0.5).and(uXLCount.greaterThan(0.5)), () => {
+        if (!SLIM) If(uAAA.greaterThan(0.5).and(uXLCount.greaterThan(0.5)), () => {
           Loop(24, ({ i }: any) => {
             If(float(i).greaterThanEqual(uXLCount), () => {
               Break();

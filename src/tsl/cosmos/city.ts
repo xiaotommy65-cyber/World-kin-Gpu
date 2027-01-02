@@ -1,6 +1,6 @@
 /* ───────────── 星球上的城市 ───────────── */
 import * as TSL from 'three/tsl';
-import { aaaU } from '../../js/aaa';
+import { SLIM, aaaU } from '../../js/aaa';
 import { NL, NW } from '../../js/glsl';
 import { each, makeNodeMat, positionLocal, refArr, refTex2D, refU } from '../helpers';
 import { sampleSpaceIBL } from '../craft/ibl';
@@ -515,27 +515,28 @@ export function createCityMat(
           });
         });
       });
-      If(uAAA.greaterThan(0.5).and(uXLCount.greaterThan(0.5)), () => {
-        Loop(24, ({ i }: any) => {
-          If(float(i).greaterThanEqual(uXLCount), () => {
-            Break();
-          });
-          const lb = uXLB.element(i);
-          If(lb.r.add(lb.g).add(lb.b).greaterThan(0.001), () => {
-            const la = uXLA.element(i);
-            const L = la.xyz.sub(vP);
-            const q = dot(L, L);
-            c.addAssign(
-              al
-                .add(0.02)
-                .mul(lb)
-                .mul(0.52)
-                .mul(float(0.25).add(max(dot(N, L.div(sqrt(max(q, 1e-6)))), 0.0).mul(0.75)))
-                .div(float(1.0).add(q.mul(la.w))),
-            );
+      if (!SLIM)
+        If(uAAA.greaterThan(0.5).and(uXLCount.greaterThan(0.5)), () => {
+          Loop(24, ({ i }: any) => {
+            If(float(i).greaterThanEqual(uXLCount), () => {
+              Break();
+            });
+            const lb = uXLB.element(i);
+            If(lb.r.add(lb.g).add(lb.b).greaterThan(0.001), () => {
+              const la = uXLA.element(i);
+              const L = la.xyz.sub(vP);
+              const q = dot(L, L);
+              c.addAssign(
+                al
+                  .add(0.02)
+                  .mul(lb)
+                  .mul(0.52)
+                  .mul(float(0.25).add(max(dot(N, L.div(sqrt(max(q, 1e-6)))), 0.0).mul(0.75)))
+                  .div(float(1.0).add(q.mul(la.w))),
+              );
+            });
           });
         });
-      });
       c.addAssign(
         e.add(
           hot(vE.x.mul(1.1))

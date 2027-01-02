@@ -3,340 +3,56 @@
    開著時主迴圈整個讓給這裡（loop.ts），遊戲停著；機體用遊戲裡同一份網格，造型改了這裡自動跟著變。
    畫法在 src/tsl/craft/dock.ts，房間在 dock-room.ts，塗裝在 data/paints.ts。選好當下就穿上並存檔。 */
 import * as THREE from './three';
-import { PAINTS, type Rgb } from '../data/paints';
-import { createDeckShade, createDockFinal, createDockMat, createPuffMat } from '../tsl/craft/dock';
+import { PAINTS } from '../data/paints';
+import type { Rgb } from '../data/paints';
+import { createDeckShade, createDockFinal, createDockMat } from '../tsl/craft/dock';
 import { createShipShadowMat } from '../tsl/craft/ship';
-import { CALM, PI, V3, clamp, lerp, sstep } from './core';
+import { CALM, PI, clamp, lerp, sstep } from './core';
 import { K, LAMPS, RING, chips as chipGeo, room } from './dock-room';
 import { hud } from './hud';
-import { mecha } from './mecha';
 import { fill, paint } from './paint';
-import { U } from './planet';
-import { RACK, rack } from './rack';
 import { blit, cook, post, renderer } from './render';
 import { frames } from './frames';
 import { ship } from './ship';
-import { sfx } from './sound';
 import { game } from './state';
 import { store } from './store';
+import { snd } from './dock/sound';
+import {
+  G,
+  u,
+  rigB,
+  bones,
+  rtMir,
+  DK,
+  N,
+  GC,
+  shM,
+  FN,
+  min,
+  sin,
+  v3,
+  V,
+  cam,
+  mechM,
+  ease,
+  exp,
+  cos,
+  max,
+  M4,
+  abs,
+  sqrt,
+  rnd,
+  rtMain,
+  round,
+  shRT,
+  flat,
+  hypot,
+} from './dock/gear';
+import { haze, puff, steam, ps, puffs } from './dock/steam';
+import { Env, Part, ENV, PART } from './dock/parts';
+import { pose, skeleton, plates } from './dock/bones';
 
-const { min, max, sin, cos, abs, exp, hypot, round, sqrt } = Math;
-type M4 = THREE.Matrix4;
-type V = THREE.Vector3;
-const M4 = THREE.Matrix4,
-  v3 = (x = 0, y = 0, z = 0) => new V3(x, y, z) as V,
-  four = (n = 4) => Array.from({ length: n }, () => new THREE.Vector4()),
-  rnd = (a = 1, b = 0) => b + Math.random() * (a - b),
-  /** 每秒靠近多少：和幀率無關 */
-  ease = (dt: number, k: number) => 1 - exp(-dt * k);
-
-/* ── 試光 ── room 廠房燈、d/c 主光方向與顏色、sky/gnd 環境、wc 螢幕反光、v 螢幕畫面 */
-interface Env {
-  room: number;
-  d: Rgb;
-  c: Rgb;
-  sky: Rgb;
-  gnd: Rgb;
-  wc: Rgb;
-}
-const ENV: (Env & { name: string; v: number })[] = [
-  {
-    name: '廠房',
-    room: 1,
-    d: [-0.42, 0.78, 0.62],
-    c: [2, 2.1, 2.25],
-    sky: [0, 0, 0],
-    gnd: [0, 0, 0],
-    wc: [0.02, 0.035, 0.055],
-    v: 0,
-  },
-  {
-    name: '太空逆光',
-    room: 0.07,
-    d: [-0.72, 0.4, -0.56],
-    c: [10, 10.6, 12],
-    sky: [0.03, 0.05, 0.09],
-    gnd: [0.006, 0.012, 0.03],
-    wc: [0.06, 0.16, 0.42],
-    v: 1,
-  },
-  {
-    name: '熔岩紅光',
-    room: 0.05,
-    d: [0.55, -0.16, -0.62],
-    c: [8.5, 1.9, 0.22],
-    sky: [0.035, 0.012, 0.008],
-    gnd: [1.15, 0.21, 0.025],
-    wc: [0.85, 0.18, 0.03],
-    v: 2,
-  },
-  {
-    name: '冰星冷光',
-    room: 0.1,
-    d: [0.72, 0.52, 0.3],
-    c: [2.6, 3.7, 4.9],
-    sky: [0.1, 0.2, 0.34],
-    gnd: [0.2, 0.34, 0.48],
-    wc: [0.28, 0.46, 0.62],
-    v: 3,
-  },
-];
-/* ── 看細節 ── 骨頭編號、骨頭座標裡的位置、看過去的角度、多大範圍入鏡（公尺）、主要是哪種漆 */
-interface Part {
-  b: number;
-  at: Rgb;
-  yaw: number;
-  r: number;
-  n: string;
-  role: 0 | 1 | 2;
-  bones?: number[];
-}
-const PART: Part[] = [
-  { b: 10, at: [0, 0.018, -0.012], yaw: 0.35, r: 4.6, n: '頭部', role: 0 },
-  { b: 9, at: [0, 0.045, -0.03], yaw: -0.28, r: 7, n: '胸甲', role: 0 },
-  { b: 27, at: [0.012, 0.006, -0.01], yaw: -0.75, r: 5, n: '右肩甲', role: 0 },
-  { b: 26, at: [-0.012, 0.006, -0.01], yaw: 0.75, r: 5, n: '左肩甲', role: 0 },
-  { b: 14, at: [0.006, -0.026, -0.006], yaw: -0.95, r: 5.4, n: '右前臂', role: 1 },
-  { b: 13, at: [-0.006, -0.026, -0.006], yaw: 0.95, r: 5.4, n: '左前臂', role: 1 },
-  { b: 8, at: [0, -0.006, -0.018], yaw: 0.3, r: 6.4, n: '腰與裙甲', role: 0, bones: [8, 25, 32, 33, 34, 35, 36, 37] },
-  { b: 18, at: [0.004, -0.03, -0.018], yaw: -0.5, r: 7, n: '右小腿', role: 0 },
-  { b: 17, at: [-0.004, -0.03, -0.018], yaw: 0.5, r: 7, n: '左小腿', role: 0 },
-  { b: 16, at: [0.004, -0.03, -0.016], yaw: -0.45, r: 6.6, n: '右大腿', role: 0 },
-  { b: 15, at: [-0.004, -0.03, -0.016], yaw: 0.45, r: 6.6, n: '左大腿', role: 0 },
-  { b: 31, at: [0, -0.016, -0.016], yaw: -0.6, r: 5, n: '右腳', role: 0, bones: [31, 39] },
-  { b: 30, at: [0, -0.016, -0.016], yaw: 0.6, r: 5, n: '左腳', role: 0, bones: [30, 38] },
-];
-
-/* ── 聲音 ── 單發的用遊戲裡的錄音，嗡嗡聲與噴氣聲當場合成。
-   遊戲暫停時它的聲音引擎是停的，所以這裡自己開一個，關門就停掉 */
-const snd = {
-  c: null as AudioContext | null,
-  out: null as any,
-  noise: null as any,
-  hum: null as any,
-  spray: null as any,
-  wake() {
-    if (this.c) return void (this.c.state !== 'running' && this.c.resume());
-    try {
-      const c = (this.c = new AudioContext()),
-        out = (this.out = c.createGain());
-      out.connect(c.destination);
-      const N = (this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate)),
-        d = N.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      this.set(this.loop(260, 0.6), 0.035, 2);
-      this.spray = this.loop(5200, 0.9);
-      this.hum = c.createGain();
-      this.hum.gain.value = 0;
-      this.hum.connect(out);
-      for (const [f, g] of [
-        [58, 0.5],
-        [116.6, 0.22],
-        [233, 0.07],
-      ]) {
-        const o = c.createOscillator(),
-          a = c.createGain();
-        o.type = 'triangle';
-        o.frequency.value = f;
-        a.gain.value = g;
-        o.connect(a).connect(this.hum);
-        o.start();
-      }
-    } catch {
-      this.c = null;
-    }
-  },
-  loop(f: number, q: number) {
-    const c = this.c!,
-      s = c.createBufferSource(),
-      b = c.createBiquadFilter(),
-      a = c.createGain();
-    s.buffer = this.noise;
-    s.loop = true;
-    b.type = 'bandpass';
-    b.frequency.value = f;
-    b.Q.value = q;
-    a.gain.value = 0;
-    s.connect(b).connect(a).connect(this.out);
-    s.start();
-    return a;
-  },
-  set(n: any, v: number, t = 0.15) {
-    if (this.c && n) n.gain.setTargetAtTime(v, this.c.currentTime, t);
-  },
-  play(name: string, g = 0.6, r = 1) {
-    const b = sfx.buffers[name] as any;
-    if (!this.c || !(b instanceof AudioBuffer)) return;
-    const s = this.c.createBufferSource(),
-      a = this.c.createGain();
-    s.buffer = b;
-    s.playbackRate.value = r;
-    a.gain.value = g;
-    s.connect(a).connect(this.out);
-    s.start();
-  },
-  hiss(g = 0.3, t = 0.8) {
-    const c = this.c;
-    if (!c) return;
-    const s = c.createBufferSource(),
-      b = c.createBiquadFilter(),
-      a = c.createGain(),
-      n = c.currentTime;
-    s.buffer = this.noise;
-    b.type = 'highpass';
-    b.frequency.value = 2400;
-    a.gain.setValueAtTime(g, n);
-    a.gain.exponentialRampToValueAtTime(0.001, n + t);
-    s.connect(b).connect(a).connect(this.out);
-    s.start(n, Math.random());
-    s.stop(n + t);
-  },
-  rest() {
-    this.set(this.hum, 0);
-    this.set(this.spray, 0);
-    if (this.c?.state === 'running') this.c.suspend();
-  },
-};
 document.addEventListener('visibilitychange', () => (document.hidden ? snd.rest() : dock.on && snd.wake()));
-
-/* ── 共用的輸入 ── */
-const u = <T>(value: T) => ({ value });
-const bones = Array.from({ length: 46 }, () => new M4()),
-  rigB = Array.from({ length: 46 }, () => new M4());
-const RTO = { type: THREE.HalfFloatType };
-const SHN = 1024,
-  shRT = new THREE.RenderTarget(SHN, SHN, { ...RTO, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }),
-  rtMir = new THREE.RenderTarget(4, 4, { ...RTO, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }),
-  rtMain = new THREE.RenderTarget(4, 4, { ...RTO, samples: 4 });
-const G = {
-  uTime: u(0),
-  uOn: u(0),
-  uRoom: u(1),
-  uScanY: u(-9),
-  uScan: u(0),
-  uWall: u(1),
-  uSceneA: u(0),
-  uSceneB: u(0),
-  uSceneK: u(0),
-  uKeyD: u(v3(0, 1, 0)),
-  uKeyC: u(v3()),
-  uSkyC: u(v3()),
-  uGndC: u(v3()),
-  uWallC: u(v3()),
-  tN: U.tN,
-  tSh: u(shRT.texture),
-  uShW: u(new M4()),
-  uE0: u(v3()),
-  uE1: u(v3()),
-  uC0: u(four()),
-  uP0: u(four()),
-  uC1: u(four()),
-  uP1: u(four()),
-  uEye: u(0.2),
-  uEm: u(0.5),
-  uWet: u(0),
-};
-const N = PAINTS.length;
-/** 漆片有自己的燈：不管試光切到哪，片子的顏色都看得清楚 */
-const GC = {
-  ...G,
-  uOn: u(1),
-  uRoom: u(1),
-  uScan: u(0),
-  uWall: u(1),
-  uKeyD: u(v3(-0.35, 0.6, 0.75).normalize()),
-  uKeyC: u(v3(1.8, 1.9, 2)),
-  uSkyC: u(v3()),
-  uGndC: u(v3()),
-  uWallC: u(v3()),
-  uC1: u(four(N * 4)),
-  uP1: u(four(N * 4)),
-  uChM: u(Array.from({ length: N }, () => new M4())),
-  uChR: u(four(N)),
-};
-PAINTS.forEach((p, i) => fill(p, GC.uC1.value.slice(i * 4), GC.uP1.value.slice(i * 4)));
-const DK = { uTall: u(1), uDeck: u(1) },
-  FN = {
-    t: u(rtMain.texture),
-    b: post.mips.length ? u(post.mips[0].texture) : u(null),
-    uFlash: u(0),
-    uDim: u(0),
-    uAsp: u(1),
-    uTime: G.uTime,
-  };
-const cam = new THREE.PerspectiveCamera(38, 1, 0.5, 1200),
-  flat = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1),
-  mechM = new M4(),
-  shM = u(new M4());
-
-/* ── 粒子 ── 噴漆的霧、蒸氣、尾焰 */
-const PN = 900,
-  ps = {
-    v: new Float32Array(PN * 3),
-    k: new Float32Array(PN * 4),
-    l: new Float32Array(PN),
-    L: new Float32Array(PN),
-    z: new Float32Array(PN),
-    g: new Float32Array(PN),
-    i: 0,
-    live: 0,
-  };
-const pg = new THREE.InstancedBufferGeometry(),
-  aP = new THREE.InstancedBufferAttribute(new Float32Array(PN * 4), 4),
-  aC = new THREE.InstancedBufferAttribute(new Float32Array(PN * 4), 4);
-pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
-pg.setIndex([0, 1, 2, 0, 2, 3]);
-pg.setAttribute('aP', aP.setUsage(THREE.DynamicDrawUsage));
-pg.setAttribute('aC', aC.setUsage(THREE.DynamicDrawUsage));
-pg.instanceCount = PN;
-function puff(p: number[], v: number[], life: number, size: number, grow: number, c: number[]) {
-  const i = (ps.i = (ps.i + 1) % PN);
-  (aP.array as Float32Array).set(p, i * 4);
-  ps.v.set(v, i * 3);
-  ps.l[i] = ps.L[i] = life;
-  ps.z[i] = size;
-  ps.g[i] = grow;
-  ps.k.set(c, i * 4);
-}
-function puffs(dt: number) {
-  const P = aP.array as Float32Array,
-    C = aC.array as Float32Array,
-    d = exp(-dt * 2.2);
-  let live = 0;
-  for (let i = 0; i < PN; i++) {
-    const a = i * 4;
-    if (ps.l[i] <= 0) {
-      P[a + 3] = C[a + 3] = 0;
-      continue;
-    }
-    live++;
-    ps.l[i] -= dt;
-    const t = clamp(1 - ps.l[i] / ps.L[i], 0, 1);
-    for (let k = 0; k < 3; k++) {
-      P[a + k] += ps.v[i * 3 + k] * dt;
-      ps.v[i * 3 + k] *= d;
-      C[a + k] = ps.k[a + k];
-    }
-    P[a + 3] = ps.z[i] + ps.g[i] * sqrt(t);
-    C[a + 3] = ps.k[a + 3] * min(1, t * 9) * (1 - t) * (1 - t);
-  }
-  if (live || ps.live) aP.needsUpdate = aC.needsUpdate = true;
-  ps.live = live;
-  haze.visible = live > 0;
-}
-function steam(n: number, [x, y, z]: number[], v: number[], s = 1) {
-  if (CALM) return;
-  const k = 0.1 + G.uRoom.value * 0.34;
-  while (n--)
-    puff(
-      [x + rnd(0.3, -0.3), y + rnd(0.3, -0.3), z + rnd(0.3, -0.3)],
-      v.map(a => a * rnd(1.3, 0.4) + rnd(1, -1)),
-      rnd(2.2, 1),
-      0.5 * s,
-      rnd(4, 2) * s,
-      [k * 0.8, k * 0.92, k, rnd(0.3, 0.12)],
-    );
-}
 
 /* ── 場景 ── 全部零件的座標都已經算好，引擎不必再算一次 */
 const scn = (...m: THREE.Mesh[]) => {
@@ -350,7 +66,6 @@ const scn = (...m: THREE.Mesh[]) => {
   s.matrixWorldAutoUpdate = false;
   return s;
 };
-const haze = new THREE.Mesh(pg, createPuffMat());
 const quadGeo = new THREE.PlaneGeometry(2, 2);
 let S: {
   main: THREE.Scene;
@@ -388,98 +103,6 @@ function build() {
     mech,
     chips,
   };
-}
-
-/* ── 骨架 ── 關節照遊戲裡的機甲複製一份，姿勢另外擺（站、低頭、蹲、飛），不會動到遊戲裡的 */
-const J: Record<string, THREE.Group> = {};
-let at: { j?: THREE.Object3D; m?: M4; dad?: number; hide?: boolean }[] = [],
-  plates: number[] = [];
-function skeleton() {
-  const src = mecha.J as Record<string, THREE.Object3D>,
-    name = new Map(Object.entries(src).map(([k, o]) => [o, k]));
-  for (const k in src) {
-    const o = (J[k] ||= new THREE.Group());
-    o.position.copy(src[k].position);
-    o.rotation.order = src[k].rotation.order;
-    o.rotation.set(0, 0, 0);
-  }
-  for (const k in src) {
-    const dad = name.get(src[k].parent!);
-    if (dad) J[dad].add(J[k]);
-  }
-  const arm = RACK as any;
-  at = bones.map((_, i) => {
-    const dad = mecha.PA[i];
-    if (dad != null) return { dad };
-    if (i === 0) {
-      const o = mecha.B[0] as THREE.Object3D;
-      o.updateWorldMatrix(true, false);
-      return { j: J.chest, m: new M4().copy(src.chest.matrixWorld).invert().multiply(o.matrixWorld) };
-    }
-    if (i > 7) return { j: J[name.get(mecha.B[i])!], hide: i === 19 }; // 19 號是光刃，收著
-    // 1–7 號是武器零件，掛在收起來的位置。彈艙收在頭的兩旁時會遮住輪廓，就先卸下
-    const pod = i === 4 || i === 5,
-      [f, p, r, s] = (pod ? arm.laser : arm.missile).p[i],
-      m = new M4().compose(
-        v3(...(p as Rgb)),
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(...(r as Rgb))),
-        v3(s, s, s),
-      ),
-      c = (rack.C as any)[i] as Rgb;
-    return {
-      j: f === 'P' ? J.pel : J.chest,
-      m: m.multiply(new M4().makeTranslation(-c[0], -c[1], -c[2])),
-      hide: pod && p[1] > 0.1,
-    };
-  });
-  // 一個部位有幾片板件：同一片的頂點連在一起，材質編號與深淺都一樣
-  const A = frames.base.attributes,
-    B = A.aB,
-    M = A.aM;
-  plates = Array(46).fill(0);
-  for (let i = 0; i < ship.span[1][1]; i++)
-    if (!i || M.getX(i) !== M.getX(i - 1) || B.getX(i) !== B.getX(i - 1)) plates[B.getX(i)]++;
-}
-/** c 蹲多低 h 低頭 f 飛行，都是 0–1 */
-function pose(t: number, c: number, h: number, f: number) {
-  const br = sin(t * 1.2),
-    th = abs(J.shL.position.y),
-    sh = abs(J.anL.position.y),
-    ax = 0.05 + c * 0.78 - f * 0.22,
-    kn = -Math.asin(clamp((th * sin(ax)) / sh, -0.98, 0.98)) - ax - f * 0.4,
-    az = 0.085 + c * 0.05,
-    a0 = 0.05 + c * 0.78;
-  // 腳底永遠貼在台上：髖關節的高度由兩段腿的長度與角度推出來
-  J.root.position.y = (th * cos(a0) + sh * cos(Math.asin(clamp((th * sin(a0)) / sh, -0.98, 0.98)))) * cos(az) + 0.0375;
-  J.root.rotation.set(-f * 1.25, 0, 0);
-  J.waist.rotation.set(-c * 0.3 + br * 0.004, 0, 0);
-  J.chest.rotation.set(-0.03 - c * 0.22 + br * 0.007, 0, 0);
-  J.head.rotation.set(-h * 0.3 + c * 0.42 + f * 0.95 + br * 0.006, 0, 0);
-  for (const [k, d] of [
-    ['L', -1],
-    ['R', 1],
-  ] as [string, number][]) {
-    J['up' + k].rotation.set(-0.02 - c * 0.55 - f * 0.35, 0, d * (0.2 + br * 0.006 + c * 0.16 + f * 0.05));
-    J['fo' + k].rotation.set(0.2 + c * 0.35, 0, 0);
-    J['pa' + k].rotation.set(0, 0, d * (0.06 + c * 0.05));
-    J['th' + k].rotation.set(ax, -d * 0.1, d * az);
-    J['sh' + k].rotation.set(kn, 0, 0);
-    J['an' + k].rotation.set(-(ax + kn) * (1 - f) - f * 0.7, 0, -d * az);
-    J['to' + k].rotation.x = -f * 0.3;
-    J['kf' + k].rotation.x = max(0, (ax - 0.12) * 0.82);
-    J['ks' + k].rotation.set(ax * 0.3, 0, d * 0.03);
-    J['fi' + k].rotation.x = 0.28;
-    J['ti' + k].rotation.x = 0.36;
-    J['tu' + k].rotation.x = 0.2;
-  }
-  J.root.updateMatrixWorld(true);
-  at.forEach((a, i) => {
-    if (!a.j) return;
-    if (a.hide) return void bones[i].makeScale(0, 0, 0);
-    bones[i].copy(a.j.matrixWorld);
-    if (a.m) bones[i].multiply(a.m);
-  });
-  at.forEach((a, i) => a.dad != null && bones[i].copy(bones[a.dad]));
 }
 
 /* ── 狀態 ── */
@@ -530,7 +153,8 @@ let st = st0(),
   H = 1,
   camD = 48,
   box: HTMLElement,
-  speed = 0; // 進來之前的時間快慢
+  speed = 0;
+// 進來之前的時間快慢
 const el = (s: string) => box.querySelector(s) as HTMLElement;
 const coats = (i: number, old: boolean) =>
   old ? fill(PAINTS[i], G.uC0.value, G.uP0.value, G.uE0.value) : fill(PAINTS[i], G.uC1.value, G.uP1.value, G.uE1.value);

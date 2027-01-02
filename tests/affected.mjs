@@ -167,6 +167,7 @@ add(data, f => [`src/data/${f}.ts`]);
 const RULES = [
   [/^src\/.*\.d\.ts$|^src\/sim\/tsconfig\.json$|^tsconfig\.json$/, NONE], // 只影響型別檢查
   [/^src\/js\/armory\//, 'menu touch phone arsenal course fit'], // 武器庫的造型，一把一檔
+  [/^src\/js\/dock\//, 'dock'], // 改裝所
   [/^src\/js\/shots\//, 'weapons arsenal rack lean foes'], // 各種武器的演出
   [/^src\/js\/kit\//, 'menu touch phone arsenal course fit'], // 艙壁材質
   [/^src\/tsl\//, LOOK + ' photo passes'],

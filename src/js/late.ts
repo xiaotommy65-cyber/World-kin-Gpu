@@ -54,6 +54,8 @@ export const late = {
   postAAA: part(() => import('./post-aaa')),
   /** WebGPU Compute 特效管線（FFT 海洋 / 3D 體積雲 / GPU 粒子 / 熔岩 / 剔除） */
   gpuFx: part(() => import('./gpu-fx')),
+  /** 不碰螢幕也能玩：手勢、語音與回話。有開才會載 */
+  assist: part(() => import('./assist')),
   /** Poly Haven CC0 實拍掃描 PBR 材質（依裝置分級載入金屬或全生態陣列） */
   pbr: part(() => import('./pbr-pack')),
 };
@@ -67,6 +69,12 @@ export const openTuner = () =>
 export const openStudio = (id?: string) =>
   late.studio.load().then(
     m => m.studio.open(id),
+    () => emit('part.miss', {}),
+  );
+/** 開了手勢或語音的人：進遊戲就載，連開始畫面都不必碰 */
+export const openAssist = () =>
+  late.assist.load().then(
+    m => m.assist.boot(),
     () => emit('part.miss', {}),
   );
 /** 進改裝所（選單） */

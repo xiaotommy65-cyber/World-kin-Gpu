@@ -17,14 +17,20 @@ export const radio = {
     if (!store.s.radio) return;
     const l = this.net.hear(id);
     if (!l) return;
+    if (this.kin && this.left > 0) return; // 艦上的她正在回話，不搶
+    this.put(l.who, l.text, Sim.Radio.SHOW);
+    chime.cue('ui_map_scan', 0.16, 1.7, 0);
+  },
+  kin: false, // 現在這行是不是艦上的她說的（assist-say.ts）：頭盔裡會換個位置與樣子
+  put(who: string, text: string, sec: number, kin = false) {
     const e = $('#radio');
-    e.querySelector('b').textContent = l.who;
-    e.querySelector('span').textContent = l.text;
+    e.querySelector('b').textContent = who;
+    e.querySelector('span').textContent = text;
+    e.classList.toggle('kin', (this.kin = kin));
     e.classList.remove('on');
     void e.offsetWidth; // 讓進場動畫重新開始
     e.classList.add('on');
-    this.left = Sim.Radio.SHOW;
-    chime.cue('ui_map_scan', 0.16, 1.7, 0);
+    this.left = sec;
   },
   tick(rd: number) {
     this.net.step(rd);

@@ -9,7 +9,7 @@ import { BAKES, URL_AT, store } from './bakes.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 export { ROOT };
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4', '.png': 'image/png', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json' };
 
 // 測的一定是最新的 src/：每次執行都重新組裝到暫存資料夾。verify.mjs 一次開很多個行程，由它組裝一次，其餘共用（WK_DIST）
 export const DIST = process.env.WK_DIST || path.join(ROOT, '.cache', 'run', String(process.pid));
@@ -111,6 +111,7 @@ export async function start({ query = '?q=low', width = 960, height = 600, sfxDi
   if (blind) await ctx.addInitScript(BLIND); // 掛在 ctx：同一段另外開的分頁也適用
   if (cache) await ctx.addInitScript(BAKES, URL_AT);
   await ctx.addInitScript(PAWS);
+  await ctx.addInitScript(() => { delete window.webkitSpeechRecognition; delete window.SpeechRecognition; }); // 語音預設開著：別的分段不要跳麥克風提示，要測的自己放假的進去
   if (init) await page.addInitScript(init); // 需要在遊戲啟動前先動手腳時用（例：固定亂數）
   // 只防真的卡死，不是效能門檻：三個瀏覽器一起跑、或 GitHub 的機器慢時，Playwright 內建的 30 秒連一張截圖都可能不夠
   ctx.setDefaultTimeout(120000);

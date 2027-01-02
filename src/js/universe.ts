@@ -469,6 +469,7 @@ export const skyU = {
   t0: { value: skies[0].texture },
   t1: { value: skies[1].texture },
   uMix: { value: 0 },
+  tN: U.tN,
 };
 const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), createSkyMat(skyU));
 sky.frustumCulled = false;

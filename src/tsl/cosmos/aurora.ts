@@ -5,7 +5,8 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { SLIM, aaaU } from '../../js/aaa';
-import { makeNodeMat, positionLocal, refU } from '../helpers';
+import { makeNodeMat, positionLocal, refTex3D, refU } from '../helpers';
+import { makeGrainLib } from '../lib/grain';
 import { fbm, vn } from '../lib/noise';
 
 const {
@@ -50,6 +51,9 @@ export function createAuroraMat(U: Record<string, any>) {
   const uCrit = refU(U.uCrit, 'float');
   const uHot = refU(U.uHot, 'float');
   const uAAA = refU(aaaU.uAAA, 'float');
+  // 手機：同一種雜訊改從貼圖取（地表本來就備著那張），不必每一步現算四十個亂數
+  const { vnG, fbmG } = makeGrainLib(refTex3D(U.tN));
+  const noise = SLIM ? vnG : vn;
 
   const vLocal = varying(vec3(0.0), 'vAurP');
 
@@ -123,12 +127,12 @@ export function createAuroraMat(U: Record<string, any>) {
                 const sunDot = dot(n, uSun);
                 If(SLIM ? ovalMask.greaterThan(0.015).and(sunDot.lessThan(0.17)) : ovalMask.greaterThan(0.015), () => {
                   const q = n.mul(vec3(6.2, 1.3, 6.2)).add(vec3(cos(tFlow).mul(0.55), 0.0, sin(tFlow).mul(0.55)));
-                  const ribbon = fbm(q, int(3));
+                  const ribbon = SLIM ? fbmG(q, int(3)) : fbm(q, int(3));
                   // 形成真實有機斷續絲帶（而非均勻一圈光環）
-                  const arcGap = smoothstep(0.28, 0.76, vn(n.mul(3.4).add(vec3(tFlow.mul(0.4), 0.0, tFlow.mul(-0.3)))));
+                  const arcGap = smoothstep(0.28, 0.76, noise(n.mul(3.4).add(vec3(tFlow.mul(0.4), 0.0, tFlow.mul(-0.3)))));
                   const curtain = pow(smoothstep(0.22, 0.94, float(1.0).sub(abs(ribbon.mul(2.0).sub(1.0)))), 2.1).mul(arcGap);
                   const rays = float(0.45).add(
-                    pow(vn(vec3(n.x.mul(22.0).add(tFlow.mul(1.4)), n.z.mul(22.0).sub(tFlow), h.mul(0.6))), 1.9).mul(1.35),
+                    pow(noise(vec3(n.x.mul(22.0).add(tFlow.mul(1.4)), n.z.mul(22.0).sub(tFlow), h.mul(0.6))), 1.9).mul(1.35),
                   );
 
                   const vProfile = smoothstep(0.0, 0.14, h).mul(exp(h.negate().mul(2.7)));

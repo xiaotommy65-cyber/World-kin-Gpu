@@ -377,7 +377,8 @@ export function createCloudMat(U: Record<string, any>, volSteps: number) {
               .mul(1.45),
           );
           const difAAA = smoothstep(-0.12, 0.45, sd).mul(lit3D.mul(0.95).add(0.03)).add(silverRim);
-          dif.assign(mix(dif, difAAA, uAAA));
+          // 立體光影只給厚雲。薄雲沒有厚度可以遮光，照這套算會暗到三四成，海面上的雲帶等於消失：薄的照原版打亮
+          dif.assign(mix(dif.add(silverRim), difAAA, smoothstep(0.4, 0.95, cov).mul(uAAA)));
           // 雲底冷藍天光散射（與暖白雲頂形成冷暖立體色階）
           cloudSkyFill.assign(
             ctx.tAir.sample(ctx.airUV(float(1.012), sd)).level(0.0).rgb.mul(ctx.airB()).mul(AIR_H * 2.1).mul(ctx.uSunC).mul(uAAA),

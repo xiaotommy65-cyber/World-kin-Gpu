@@ -334,12 +334,13 @@ export const clouds = new THREE.Mesh(new THREE.SphereGeometry(1.0175, 128, 64), 
 clouds.renderOrder = 2;
 clouds.geometry.boundingSphere = new THREE.Sphere(new V3(), 1.04);
 // 離地一個半徑以內漸漸長出厚度；拍照的無人機會貼到雲裡，那時收回成一層，鏡頭才不會卡在殼裡。
-// 顯示卡跑不動時先犧牲它：清晰度被降到七成以下就慢慢收成一層，等清晰度完全回來才再長出來
+// 顯示卡跑不動時先犧牲它：清晰度降到底還不夠快，就慢慢收成一層，等清晰度完全回來才再長出來
 export const deck = {
   on: true,
   k: 1,
+  /** sharp：現在的清晰度是最好的幾成，已經降到這一檔的下限時是 0 */
   tick(rd: number, sharp: number) {
-    if (sharp < 0.7) this.on = false;
+    if (!sharp) this.on = false;
     else if (sharp >= 1) this.on = true;
     this.k = clamp(this.k + (this.on ? rd : -rd) * 0.5, 0, 1);
   },

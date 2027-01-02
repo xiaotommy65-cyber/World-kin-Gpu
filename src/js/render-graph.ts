@@ -12,11 +12,9 @@ export interface RenderPassContext {
   rd: number;
   width: number;
   height: number;
-  fullWidth: number;
-  fullHeight: number;
   rtD: any;
   depthTexture: any;
-  /** 當前最新顏色輸出緩衝（會隨 TAA 等 Pass 推進） */
+  /** 當前最新顏色輸出緩衝 */
   colorRT: any;
   compUniforms: Record<string, { value: any }>;
   overK: number;
@@ -25,15 +23,13 @@ export interface RenderPassContext {
   fresh: boolean;
   currVP: any;
   invCurrVP: any;
-  prevVP: any;
-  reprojM: any;
 }
 
 export interface RenderPass {
   name: string;
   stage: RenderStage;
   enabled(ctx: RenderPassContext): boolean;
-  resize?(w: number, h: number, fullW?: number, fullH?: number): void;
+  resize?(w: number, h: number): void;
   run(ctx: RenderPassContext): void;
   off?(ctx: RenderPassContext): void;
 }
@@ -47,8 +43,6 @@ export class RenderGraph {
   }
   private w = 4;
   private h = 4;
-  private fullW = 4;
-  private fullH = 4;
   private hudEl: HTMLDivElement | null = null;
   private frameAcc = 0;
   readonly stats: Record<string, number> = {};
@@ -66,12 +60,10 @@ export class RenderGraph {
     return this;
   }
 
-  resize(w: number, h: number, fullW = w, fullH = h) {
+  resize(w: number, h: number) {
     this.w = w;
     this.h = h;
-    this.fullW = fullW;
-    this.fullH = fullH;
-    for (const p of this.passes) p.resize?.(w, h, fullW, fullH);
+    for (const p of this.passes) p.resize?.(w, h);
   }
 
   runStage(stage: RenderStage, ctx: RenderPassContext, active: boolean) {
@@ -116,10 +108,7 @@ export class RenderGraph {
     }
     const gpuStr = this.gpuMs >= 0 ? ` | GPU:${this.gpuMs.toFixed(2)}ms` : '';
     const cpuStr = this.cpuMs > 0 ? ` | CPU:${this.cpuMs.toFixed(2)}ms` : '';
-    const scPct = this.fullW > 0 ? Math.round((this.w / this.fullW) * 100) : 100;
-    const resStr =
-      scPct < 99 ? `${this.w}x${this.h}->${this.fullW}x${this.fullH} (TAAU ${scPct}%)` : `${this.w}x${this.h}`;
-    const lines = [`${isWebGPU ? 'WebGPU' : 'WebGL2'} | tier:${tier} | ${resStr}${gpuStr}${cpuStr}`];
+    const lines = [`${isWebGPU ? 'WebGPU' : 'WebGL2'} | tier:${tier} | ${this.w}x${this.h}${gpuStr}${cpuStr}`];
     if (extraLine) lines.push(extraLine);
     for (const p of this.passes) {
       const ms = this.stats[p.name] || 0;

@@ -12,6 +12,7 @@ const {
   abs,
   sin,
   cos,
+  floor,
   dot,
   cross,
   length,
@@ -47,8 +48,11 @@ export function createGTAOMat(depthTexture: any, U: Record<string, any>) {
 
   const sampleZ = (u: any) => linearizeDepth(tDepth.sample(clamp(u, vec2(0.001), vec2(0.999))).level(0.0).r, uProj.z, uProj.w);
 
+  // 深度圖是一格一個值，取樣點要先對到格子中央，還原的座標才和讀到的深度同一點；差半格，貼地平視時整片地面會誤判成自己擋自己，長出橫條紋
+  const snap = (u: any) => floor(u.div(uPx)).add(0.5).mul(uPx);
+
   const frag = Fn(() => {
-    const uv = passUV();
+    const uv = snap(passUV()).toVar();
     const rawD = tDepth.sample(uv).level(0.0).r;
     const out = vec4(1.0, 1.0, 0.0, 1.0).toVar();
 
@@ -89,7 +93,7 @@ export function createGTAOMat(depthTexture: any, U: Record<string, any>) {
         const maxSin = float(0.0).toVar();
         for (let s = 1; s <= STEPS; s++) {
           const frac = float(s - 0.35).add(jitterR.mul(0.55)).div(float(STEPS));
-          const su = uv.add(dir.mul(frac));
+          const su = snap(uv.add(dir.mul(frac)));
           const sRaw = tDepth.sample(clamp(su, vec2(0.001), vec2(0.999))).level(0.0).r;
           If(sRaw.lessThan(0.99985), () => {
             const zS = linearizeDepth(sRaw, uProj.z, uProj.w);

@@ -102,7 +102,7 @@ export const gpu = {
       .every(Boolean);
   },
   async first(p: any) {
-    if (Q.get('aa') === '4') post.edge(4);
+    if (Q.get('aa') === '0') post.edge(0); // 關掉抗鋸齒，比較速度用
     const q = (m: any) => new THREE.Mesh(quad.geometry, m);
     const L: any[] = [detail.m, air.m, air.v, skyBake, heaven.m].map(q);
     const B = [0, 1, 2, 3].map(k => this.cook(bakeMat(typeOf(p).surface, k)));

@@ -54,7 +54,7 @@ try {
   const s = JSON.parse(localStorage.getItem('worldkiln.tune') || '{}');
   for (const k of KNOBS) if (Number.isFinite(s[k[1]])) TUNE[k[1]] = Math.min(k[5], Math.max(k[4], s[k[1]]));
 } catch {}
-/* 畫質分級：scale 解析度、msaa 抗鋸齒、sky 天空貼圖寬、star 天空細節圖一面幾格、air 大氣取樣數、detail 近看地表細節、swarm 爆炸碎屑最多幾顆、
+/* 畫質分級：scale 解析度、floor 自動降解析度最低到哪（再低就糊）、msaa 抗鋸齒、sky 天空貼圖寬、star 天空細節圖一面幾格、air 大氣取樣數、detail 近看地表細節、swarm 爆炸碎屑最多幾顆、
    map 地表貼圖寬、wear 地形沖刷一面幾格（粗的那層決定大河走向，所以每一檔的河都在同樣的地方）。
    town 立體的樓房留幾成、cars 飛車多寡。
    real 實景畫法（薄大氣、立體雲、山影、海面反光、底片色調；著色器裡用 #if 隔開，其他檔位編出來的程式不變）。
@@ -63,6 +63,7 @@ export const QUALITY = {
   low: {
     name: '省電',
     scale: 0.5,
+    floor: 0.5,
     msaa: 2,
     blur: 0,
     shadow: 0,
@@ -82,6 +83,7 @@ export const QUALITY = {
   mid: {
     name: '標準',
     scale: 0.8,
+    floor: 0.6,
     msaa: 2,
     blur: 5,
     shadow: 512,
@@ -101,6 +103,7 @@ export const QUALITY = {
   high: {
     name: '精緻',
     scale: 1,
+    floor: 0.75,
     msaa: 4,
     blur: 8,
     shadow: 1024,
@@ -121,6 +124,7 @@ export const QUALITY = {
   ultra: {
     name: '極致',
     scale: 1,
+    floor: 0.85,
     msaa: 4,
     blur: 10,
     shadow: 2048,

@@ -1,6 +1,6 @@
 /* ───────────── AAA 次世代 WebGPU 渲染管線開關、智慧裝置分級與共用 Uniforms（Phase 2 / 2A） ─────────────
-   - 桌機 WebGPU（high / ultra）：全開頂級光影與立體空間場（IBL + GTAO + TAA + 體積星雲 + 極光 + 丁達爾光柱 + 變形耀斑）
-   - 手機 WebGPU（mid）：智慧啟用高 CP 值視覺組（IBL + 輕量 6 步體積場 + 極光 + 相對論扭曲 + 變形光暈 + 電影調色，省去最吃頻寬的半解析 GTAO / GodRays 與全解析 TAA）
+   - 桌機 WebGPU（high / ultra）：全開頂級光影與立體空間場（IBL + GTAO + 體積星雲 + 極光 + 丁達爾光柱 + 變形耀斑）
+   - 手機 WebGPU（mid）：智慧啟用高 CP 值視覺組（IBL + 輕量 6 步體積場 + 極光 + 相對論扭曲 + 變形光暈 + 電影調色，省去最吃頻寬的半解析 GTAO / GodRays）
    - 省電檔（low）或 WebGL2 降級後端：預設維持 1:1 原版零回歸
    - 網址參數 ?aaa=1 / ?legacy=1 可強制覆蓋；?compare=1 或 \ 鍵即時分割對比 */
 import * as THREE from './three';
@@ -12,21 +12,13 @@ export interface AAAConfig {
   tier: AAATier;
   ibl: boolean;
   gtao: boolean;
-  taa: boolean;
   godrays: boolean;
   anamorphic: boolean;
   volumetric: boolean;
   volSteps: number;
   aurora: boolean;
-  distort: boolean;
-  cityArt: boolean;
   /** D3 3D Volumetric Cloud Storage3DTexture resolution (0 / 64 / 96 / 128) */
   cloud3dSize: number;
-  /** D3 3D Cloud raymarch step count */
-  cloudSteps: number;
-  /** D4 Half-res depth Screen-Space Reflections */
-  ssr: boolean;
-  ssrSteps: number;
   /** D5 GPU Compute fire-rain particle cap */
   emberMax: number;
   /** D6 GPU Compute thermal lava diffusion texture width (0 / 256 / 512) */
@@ -35,17 +27,9 @@ export interface AAAConfig {
   pbrAssets: 'none' | 'metal' | 'full';
   /** D7 GPU Compute city frustum/horizon culling */
   gpuCull: boolean;
-  /** Phase 2E #1: TAAU internal render scale (1.0 = native, 0.75-0.80 = temporal upscale) */
-  taauScale: number;
   /** Phase 2E #1: 32^3 Filmic 3D LUT + optical lens dirt */
   lut3d: boolean;
   lensDirt: boolean;
-  /** Phase 2E #1: Energy-conserving Oren-Nayar (BRDF_EON) on dry planets & asteroids */
-  eon: boolean;
-  /** Phase 2E #2: Half-res SSGI indirect bounce + bilateral denoise */
-  ssgi: boolean;
-  ssgiDirs: number;
-  ssgiSteps: number;
   /** Phase 2E #2: Extended dynamic combat point lights (0 / 12 / 24) */
   xLights: number;
 }
@@ -55,116 +39,72 @@ const TIER_PRESETS: Record<AAATier, AAAConfig> = {
     tier: 'off',
     ibl: false,
     gtao: false,
-    taa: false,
     godrays: false,
     anamorphic: false,
     volumetric: false,
     volSteps: 0,
     aurora: false,
-    distort: false,
-    cityArt: false,
     cloud3dSize: 0,
-    cloudSteps: 0,
-    ssr: false,
-    ssrSteps: 0,
     emberMax: 0,
     lavaRes: 0,
     pbrAssets: 'none',
     gpuCull: false,
-    taauScale: 1.0,
     lut3d: false,
     lensDirt: false,
-    eon: false,
-    ssgi: false,
-    ssgiDirs: 0,
-    ssgiSteps: 0,
     xLights: 0,
   },
   mobile: {
     tier: 'mobile',
     ibl: true,
     gtao: false,
-    taa: true,
     godrays: false,
     anamorphic: true,
     volumetric: true,
     volSteps: 5,
     aurora: true,
-    distort: true,
-    cityArt: true,
     cloud3dSize: 64,
-    cloudSteps: 6,
-    ssr: false,
-    ssrSteps: 0,
     emberMax: 16384,
     lavaRes: 256,
     pbrAssets: 'metal',
     gpuCull: false, // 都市低空在雲端試開過，沒有比較快；真手機量過再決定
-    taauScale: 0.75,
     lut3d: true,
     lensDirt: true,
-    eon: true,
-    ssgi: false,
-    ssgiDirs: 0,
-    ssgiSteps: 0,
     xLights: 12,
   },
   desktop: {
     tier: 'desktop',
     ibl: true,
-    gtao: true, // 和 ssgi 擇一：兩道都在算鄰近的遮擋與反彈，同時開是重複花錢
-    taa: true,
+    gtao: true,
     godrays: true,
     anamorphic: true,
     volumetric: true,
     volSteps: 8,
     aurora: true,
-    distort: true,
-    cityArt: true,
     cloud3dSize: 96,
-    cloudSteps: 12,
-    ssr: true,
-    ssrSteps: 16,
     emberMax: 98304,
     lavaRes: 512,
     pbrAssets: 'full',
     gpuCull: true,
-    taauScale: 0.8,
     lut3d: true,
     lensDirt: true,
-    eon: true,
-    ssgi: false,
-    ssgiDirs: 3,
-    ssgiSteps: 3,
     xLights: 24,
   },
   ultra: {
     tier: 'ultra',
     ibl: true,
-    gtao: false,
-    taa: true,
+    gtao: true,
     godrays: true,
     anamorphic: true,
     volumetric: true,
     volSteps: 10,
     aurora: true,
-    distort: true,
-    cityArt: true,
     cloud3dSize: 128,
-    cloudSteps: 16,
-    ssr: true,
-    ssrSteps: 24,
     emberMax: 196608,
     lavaRes: 512,
     pbrAssets: 'full',
     gpuCull: true,
-    taauScale: 0.8,
     lut3d: true,
     lensDirt: true,
-    eon: true,
-    ssgi: true,
-    ssgiDirs: 4,
-    ssgiSteps: 4,
     xLights: 24,
   },
 };
@@ -224,13 +164,12 @@ export const aaaU = {
 const forceLegacy = Q.get('legacy') === '1';
 const forceAAA = Q.get('aaa') === '1';
 const initCompare = Q.get('compare') === '1';
-/** 逐項開關，比較速度用：?fx=ssgi,-gtao 代表打開 ssgi、關掉 gtao */
+/** 逐項開關，比較速度用：?fx=-gtao,-godrays 代表關掉這兩道，不加減號是打開 */
 const pick = (Q.get('fx') || '').split(',').filter(Boolean);
-const SWITCH = ['gtao', 'ssgi', 'ssr', 'taa', 'godrays', 'anamorphic', 'volumetric'] as const;
+const SWITCH = ['gtao', 'godrays', 'anamorphic', 'volumetric'] as const;
 
 function applyTier(t: AAATier) {
   Object.assign(aaaCfg, TIER_PRESETS[t]);
-  if (Q.get('taau') === '0' || Q.has('res')) aaaCfg.taauScale = 1.0;
   if (t !== 'off')
     for (const k of SWITCH) {
       if (pick.includes(k)) aaaCfg[k] = true;

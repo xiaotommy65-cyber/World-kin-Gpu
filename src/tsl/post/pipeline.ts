@@ -343,16 +343,17 @@ export function buildPostFinalNode(
 
     // 色散取樣（融合原版色散 + B3 引力透鏡與震波光學色散）
     const c = vec3(0.0).toVar();
+    const mid = sceneTexNode.sample(toRT(uv)).level(0.0).rgb.toVar(); // 沒有色散、模糊的原圖，銳化拿它和四鄰比
     if (has.shock) {
       const o = uv.sub(0.5).mul(uCA).add(vec2(cos(uCut.z), sin(uCut.z)).mul(frg)).add(lensCA);
       c.assign(
         vec3(
           sceneTexNode.sample(toRT(uv.add(o))).level(0.0).r,
-          sceneTexNode.sample(toRT(uv)).level(0.0).g,
+          mid.g,
           sceneTexNode.sample(toRT(uv.sub(o))).level(0.0).b,
         ),
       );
-    } else c.assign(sceneTexNode.sample(toRT(uv)).level(0.0).rgb);
+    } else c.assign(mid);
     c.addAssign(lensGlow);
 
     // 動態模糊（鏡頭旋轉 + 衝刺放射模糊）
@@ -387,15 +388,17 @@ export function buildPostFinalNode(
       bl.assign(max(bl, uDof.x.mul(select(uDof.y.greaterThan(0.5), float(1.0).sub(s), q.a))));
     });
 
-    // 四鄰銳化：原版 1:1 維持經典四鄰非銳化遮罩；AAA 升級零額外採樣 CAS（對比自適應銳化），拉回 1080p 宇宙微細節且不產生高光白邊
+    // 四鄰銳化：原版 1:1 維持經典四鄰非銳化遮罩；AAA 升級零額外採樣 CAS（對比自適應銳化），拉回 1080p 宇宙微細節且不產生高光白邊。
+    // 只算出原圖該補多少細節，再加到色散、動態模糊、景深之後的顏色上；直接拿處理過的顏色去比沒處理過的四鄰，衝擊波色散時會多出一圈假邊
     const cE = sceneTexNode.sample(toRT(uv.add(vec2(uPx.x, 0.0)))).level(0.0).rgb;
     const cW = sceneTexNode.sample(toRT(uv.sub(vec2(uPx.x, 0.0)))).level(0.0).rgb;
     const cN = sceneTexNode.sample(toRT(uv.add(vec2(0.0, uPx.y)))).level(0.0).rgb;
     const cS = sceneTexNode.sample(toRT(uv.sub(vec2(0.0, uPx.y)))).level(0.0).rgb;
     const nb = cE.add(cW).add(cN).add(cS).mul(0.25);
+    const fine = vec3(0.0).toVar();
     If(uAAA.greaterThan(0.5), () => {
       // 在軟壓縮空間（x / (1 + x)）算 CAS 局域最小/最大對比，天然抑制高能發光體白暈，精準銳化地表／船殼／座艙細節
-      const tC = c.div(vec3(1.0).add(max(c, vec3(0.0))));
+      const tC = mid.div(vec3(1.0).add(max(mid, vec3(0.0))));
       const tE = cE.div(vec3(1.0).add(max(cE, vec3(0.0))));
       const tW = cW.div(vec3(1.0).add(max(cW, vec3(0.0))));
       const tN = cN.div(vec3(1.0).add(max(cN, vec3(0.0))));
@@ -403,13 +406,14 @@ export function buildPostFinalNode(
       const mn = min(tC, min(min(tE, tW), min(tN, tS)));
       const mx = max(tC, max(max(tE, tW), max(tN, tS)));
       const casAmp = sqrt(clamp(min(mn, vec3(1.0).sub(mx)).div(max(mx, vec3(1e-4))), vec3(0.0), vec3(1.0)));
-      const wCas = casAmp.mul(uSharp.mul(0.26)).mul(float(1.0).sub(bl));
+      const wCas = casAmp.mul(uSharp.mul(0.26));
       const tNb = tE.add(tW).add(tN).add(tS);
       const sharpTone = clamp(tC.sub(tNb.mul(wCas)).div(max(vec3(1.0).sub(wCas.mul(4.0)), vec3(0.35))), vec3(0.0), vec3(0.999));
-      c.assign(max(sharpTone.div(vec3(1.0).sub(sharpTone)), vec3(0.0)));
+      fine.assign(sharpTone.div(vec3(1.0).sub(sharpTone)).sub(mid));
     }).Else(() => {
-      c.assign(max(c.add(clamp(c.sub(nb).div(vec3(1.0).add(nb)), vec3(-0.25), vec3(0.25)).mul(uSharp).mul(float(1.0).sub(bl)).mul(vec3(1.0).add(c))), vec3(0.0)));
+      fine.assign(clamp(mid.sub(nb).div(vec3(1.0).add(nb)), vec3(-0.25), vec3(0.25)).mul(uSharp).mul(vec3(1.0).add(mid)));
     });
+    c.assign(max(c.add(fine.mul(float(1.0).sub(bl))), vec3(0.0)));
 
     // AAA 半解析 GTAO 接觸環境光遮蔽合成（高發光體自動免受遮蔽，保護恆星、霓虹、熔岩與爆炸火光）
     when(has.near, uAOOn.greaterThan(0.5), () => {

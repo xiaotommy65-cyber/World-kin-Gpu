@@ -165,6 +165,7 @@ add(data, f => [`src/data/${f}.ts`]);
 // 其餘檔案：由上往下，先符合的算數
 const RULES = [
   [/^src\/.*\.d\.ts$|^src\/sim\/tsconfig\.json$|^tsconfig\.json$/, NONE], // 只影響型別檢查
+  [/^src\/js\/armory\//, 'menu touch phone arsenal course fit'], // 武器庫的造型，一把一檔
   [/^src\/tsl\//, LOOK + ' photo'],
   [/^src\/[\w-]*phone[\w-]*\.css$/, 'hush phone touch thumbs menu fit'],
   [/^src\/guide\.css$/, 'guide feel'],

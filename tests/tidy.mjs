@@ -26,6 +26,8 @@ export function tidy(ok) {
   const lost = RULES.flatMap(f => { const L = [...(fs.readFileSync(path.join(ROOT, f), 'utf8').match(/^---\npaths:\n([\s\S]*?)\n---/)?.[1] ?? '').matchAll(/- "(.*)"/g)].flatMap(m => spread(m[1])); return L.length ? L.filter(p => !fs.globSync(p, { cwd: ROOT }).length).map(p => `${f}：${p}`) : [`${f} 沒寫 paths`]; }); ok(!lost.length, '規則檔的 paths 都對得到檔案', lost.join('、'));
   // 只肯等幾秒就放棄的檢查，換到慢機器就會誤報。條件成立時本來就會馬上往下走，等久一點不花時間
   const hasty = [...PARTS, 'kit.mjs'].flatMap(f => fs.readFileSync(path.join(ROOT, 'tests', f), 'utf8').split('\n').flatMap((l, i) => [...l.matchAll(/timeout: (\d+)/g)].filter(m => +m[1] < 60000).map(m => `${f} 第 ${i + 1} 行 ${m[1]} 毫秒`))); ok(!hasty.length, '等條件成立的檢查都至少肯等一分鐘', hasty.join('、')); }
+{ // 字型每個人一開遊戲就要載。曾經把讀音表的幾千個字也裁進去，一次多了 1.4 MB
+  const at = path.join(ROOT, 'src/fonts'), big = fs.readdirSync(at).filter(f => f.endsWith('.woff2')).map(f => [f, Math.round(fs.statSync(path.join(at, f)).size / 1024)]).filter(x => x[1] > 240); ok(!big.length, '字型只裝畫面上會出現的字', big.map(x => x.join(' ')).join('、') + ' KB'); }
 { // 棘輪：any、太大的檔、解析度下限、沒人讀的設定，只准變好。數字與放寬的做法見 tests/ratchet.mjs
   const bad = ratchet(); ok(!bad.length, '棘輪：沒有數字變差', bad.join('；')); }
 }

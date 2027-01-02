@@ -10,12 +10,12 @@ const ALL = '*';
 const NONE = '';
 const LOOK = 'render core exotic'; // 改到外觀一定要跑的三段
 // 一段太久就拆成幾段，才能分給不同機器同時跑。下面的表只寫左邊的名字，同一家的會一起跑
-export const KIN = { render: 'ultra skins fine stills vistas', core: 'pace', lean: 'full', collapse: 'swarm', files: 'sounds', react: 'burn', exodus: 'trail', save: 'wipe', mend: 'lost', tuner: 'bench' };
+export const KIN = { render: 'ultra skins fine stills vistas', core: 'pace', lean: 'full', collapse: 'swarm', files: 'sounds', react: 'burn', exodus: 'trail', save: 'wipe', mend: 'lost', tuner: 'bench', assist: 'numbers digits dial copilot' };
 const js = {
   // 底層：誰都會用到，壞了到處都壞
   'core state space three main wire bus glsl range pool spring': ALL,
   render: LOOK + ' lean photo passes',
-  'aaa parcel ibl render-graph compute ocean-fft pbr-pack post-aaa gpu-fx cloud3d gpu-embers lava-compute gpu-cull cinematic-luts': LOOK + ' lean photo passes',
+  'aaa parcel fold glow frame-clock ibl render-graph settle compute ocean-fft pbr-pack post-aaa gpu-fx cloud3d gpu-embers lava-compute gpu-cull cinematic-luts': LOOK + ' lean photo passes',
   wear: LOOK + ' wear lean photo universe',
   'planet scars': LOOK + ' weapons collapse lean mend',
   crew: 'save weapons collapse mend',
@@ -75,8 +75,8 @@ const js = {
   exodus: 'exodus react',
   'damage ruin shutter': 'camera collapse weapons arsenal foes save replay',
   // 聲音
-  'sound synth': 'files collapse music feel models',
-  'music stream': 'music models files',
+  'sound synth line': 'clicks files collapse music feel models',
+  'music stream': 'clicks music models files',
   'feel radio haptics': 'feel react fingers',
   // 操作與介面
   input: 'view flight latch weapons space thumbs fingers rack fit',
@@ -88,7 +88,7 @@ const js = {
   'ui bay kit armory back': 'menu touch phone arsenal course fit',
   patches: 'menu',
   guide: 'guide menu',
-  lab: 'tuner menu',
+  'lab look': 'tuner menu',
   studio: 'lance menu',
   'tuner late': 'tuner photo menu mend',
   drone: 'photo gyro replay fit',
@@ -97,6 +97,9 @@ const js = {
   tally: 'save menu exodus foes',
   backup: 'backup save',
   'assets models gltf wkm files': 'models files pwa',
+  // 不碰螢幕也能玩
+  'assist assist-do assist-opt assist-set assist-aim assist-hear assist-panel': 'assist menu',
+  'assist-cam assist-hands.worker assist-ear assist-say': 'assist',
 };
 const sim = {
   'index math vec range bus units': ALL,
@@ -134,6 +137,7 @@ const sim = {
   save: 'save backup mend',
   'voyage dawn': 'camera universe course wards',
   wards: 'wards seed course',
+  'assist heard dial': 'assist',
 };
 const data = {
   arms: 'weapons arsenal rack foes grapple rift',
@@ -156,6 +160,7 @@ const data = {
   shots: 'photo replay camera',
   vfx: 'lance rack replay',
   cine: 'cine lance',
+  'assist syllables': 'assist',
   paints: 'ship rack',
 };
 const table = new Map();
@@ -166,6 +171,7 @@ add(data, f => [`src/data/${f}.ts`]);
 // 其餘檔案：由上往下，先符合的算數
 const RULES = [
   [/^src\/.*\.d\.ts$|^src\/sim\/tsconfig\.json$|^tsconfig\.json$/, NONE], // 只影響型別檢查
+  [/^(src\/)?assist\/|^tests\/hand\.jpg$/, 'assist'],
   [/^src\/js\/armory\//, 'menu touch phone arsenal course fit'], // 武器庫的造型，一把一檔
   [/^src\/js\/armor\//, 'mecha rack motion render lean'], // 機甲裝甲各部位
   [/^src\/js\/flagship\//, 'fort'], // 旗艦各部位

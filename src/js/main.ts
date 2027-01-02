@@ -13,7 +13,9 @@ import * as THREE from './three';
 import * as Sim from '../sim/index';
 import { GFX, PLANETS, Q, TUNE } from './core';
 import { game } from './state';
-import { bake, camera, eye, post, renderer, shakeCam } from './render';
+import { bake, camera, eye, post, renderer, scene, shakeCam } from './render';
+import { fold } from './fold';
+import { Glow } from './glow';
 import { U, air, deck, detail, scars, skins, surf, world, land, globe, clouds, atmo } from './planet';
 import { fx, parts, rocks, toLocal, toWorld } from './fx';
 import { swarm } from './swarm';
@@ -81,9 +83,10 @@ import { shutter } from './shutter';
 import { advance, begin, fit, pace, perf, resize, scale } from './loop';
 import { hand, pwa, stick, wheel } from './touch';
 import { gpu } from './gpu';
-import { late, openStudio } from './late';
+import { late, openAssist, openStudio } from './late';
 import { assets } from './assets';
 import { models } from './models';
+import { line } from './line';
 import { bgm } from './stream';
 import { back } from './back';
 import { course } from './course';
@@ -103,6 +106,9 @@ import { paint } from './paint';
 BOOT.to(0.62, '正在準備畫面…');
 await renderer.init();
 aaa.init(renderer);
+if (aaa.isWebGPU && post.rt.samples) post.rt.samples = 4; // WebGPU 只有 1 或 4，標準畫質寫的 2 等於沒有抗鋸齒
+fold.arm(post.rt, renderer, scene, post.mips);
+if (Q.get('lamp') !== '0') Glow.make(renderer, post.mips).then(g => (post.lamp = g), console.warn); // ?lamp=0 比較用
 if (aaa.on && aaa.isWebGPU) {
   // 延遲載入 WebGPU 專屬後製／Compute／CC0 PBR 塊（WebGL2 與省電檔零下載）
   late.postAAA.load().catch(() => {});
@@ -121,7 +127,8 @@ await store.open();
 paint.wear(store.meta?.paint);
 frames.init();
 BOOT.to(0.65, '正在準備畫面…');
-const testing = sessionTake('bench') || Q.get('bench') === '1';
+const quick = !!sessionTake('quick'),
+  testing = sessionTake('bench') || Q.get('bench') === '1';
 if (testing) store.guest();
 if (!Q.has('head')) plates.pick(HEADS[store.s.head]?.id ?? '');
 FEATS.find(f => f.id === 'arms')!.goal = WEAPONS.length;
@@ -176,6 +183,10 @@ if (Q.get('start') !== '0' && !testing && !Q.has('vfx')) {
     guide.meet();
   } else ui.enter();
 }
+// 語音預設就開著：這個瀏覽器聽得懂、沒有自己關掉的人才載。閒下來再載，不拖慢開場
+if (store.s.aid.cam) openAssist();
+else if (store.s.aid.mic !== 0 && ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window))
+  (window.requestIdleCallback || ((f: () => void) => setTimeout(f, 800)))(() => openAssist(), { timeout: 3000 });
 if (!ui.title) back.arm();
 addEventListener('pagehide', () => store.save());
 document.addEventListener('visibilitychange', () => {
@@ -187,6 +198,7 @@ document.addEventListener('visibilitychange', () => {
 });
 window.WORLDKILN = {
   globe,
+  fold,
   clouds,
   atmo,
   city,
@@ -213,6 +225,7 @@ window.WORLDKILN = {
   fort,
   moon,
   music,
+  line,
   exodus,
   react,
   radio,
@@ -358,7 +371,7 @@ requestAnimationFrame(t => {
   setTimeout(() => {
     gpu.eager = !!testing;
     const warm = gpu.warm();
-    if (testing) late.tuner.load().then(m => m.bench.auto(warm));
+    if (testing) late.tuner.load().then(m => m.bench.auto(warm, quick));
     models.start();
     vfx.load();
     if (Q.has('vfx')) openStudio(Q.get('vfx') || '');

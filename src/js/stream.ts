@@ -122,6 +122,15 @@ export const bgm = {
   // 瀏覽器可能不准（還沒按過畫面、iPhone 的限制）：當作沒有這首，等下次按下畫面再試
   play(t: Track, tape: Tape) {
     if (document.hidden) return;
+    // 不是我們停的（拔耳機、來電、語音辨識搶走聲音）：讓即時作曲先頂著，系統放行或玩家再按畫面時接回來
+    tape.el.onpause = () => {
+      if (this.now === t && !document.hidden && !tape.el.ended) this.on = false;
+    };
+    tape.el.onplaying = () => {
+      if (this.now !== t || this.on) return;
+      this.on = true;
+      this.since = ctx!.currentTime;
+    };
     tape.el.play().then(
       () => {
         if (this.now !== t) return;
@@ -157,7 +166,9 @@ export const bgm = {
   /** 切到背景時停住，回來接著播 */
   hide(on: boolean) {
     if (!this.now || !this.tape) return;
-    if (on) this.tape.el.pause();
+    const el = this.tape.el;
+    if (on)
+      setTimeout(() => document.hidden && el.pause(), 50); // 等整條淡出再停（見 line.ts 的 gate）
     else this.play(this.now, this.tape);
   },
 };

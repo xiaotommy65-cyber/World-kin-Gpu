@@ -15,4 +15,5 @@ paths:
 - 恆星用 `univ.suns`，不要假設只有一顆在原點；`info(s).R` 是不可靠近的半徑，行星軌道一律用 `R0` 推算。要記住或用 `===` 比對的恆星先過 `oneStar()`。
 - 武器以外的運鏡放 `camwork.ts`：只用倍率與角度疊在 `orbit`、`flight` 上面，不寫死距離，玩家一動手就讓開。畫面平移一律走 `reframe()`，不要自己呼叫 `setViewOffset`。
 - 素材一律走 `assets.load()`，新種類用 `assets.kind()` 登記，不要自己寫 `fetch`。
+- 改音量、停止、暫停聲音一律用 `line.ts` 的 `soft()`、`gate()`，不要直接寫 `.value`、`cancelScheduledValues` 或 `suspend()`：耳機會聽到「啪」。改到聲音跑 `clicks`。
 - 聲音有位置就給 `at`（渲染座標），會動的每幀 `move()`；沒有位置的才用 `pan`。

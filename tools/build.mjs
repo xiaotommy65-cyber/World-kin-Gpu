@@ -62,6 +62,21 @@ const gather = dirs => {
   return out;
 };
 
+/** 手勢要的大檔：手部模型、MediaPipe 的執行檔、看手的背景程式。開了手勢才下載，不放進離線快取。
+    版本固定 0.10.32：1.0 起會把使用統計送到 Google，換版本前先確認 vision_bundle.mjs 裡沒有對外網址 */
+export async function assist(raw = false) {
+  const mp = path.join(ROOT, 'node_modules/@mediapipe/tasks-vision'), own = path.join(ROOT, 'assist'), out = new Map();
+  if (!fs.existsSync(own)) return out;
+  if (/odml\.pa|googleapis\.com\/v1\/log/.test(fs.readFileSync(path.join(mp, 'vision_bundle.mjs'), 'utf8'))) throw new Error('這一版 MediaPipe 會把使用統計送出去，請換回 0.10.32');
+  const w = await need().build({ entryPoints: [path.join(SRC, 'js/assist-hands.worker.ts')], bundle: true, write: false, format: 'iife', minify: !raw, target: 'esnext', charset: 'utf8', legalComments: 'none', tsconfigRaw: {}, logLevel: 'silent' });
+  const all = { 'hands.js': Buffer.from(w.outputFiles[0].contents), 'vision.js': fs.readFileSync(path.join(mp, 'wasm/vision_wasm_internal.js')), 'vision.wasm': fs.readFileSync(path.join(mp, 'wasm/vision_wasm_internal.wasm')) };
+  for (const f of fs.readdirSync(own)) if (f.endsWith('.task')) all[f] = fs.readFileSync(path.join(own, f));
+  const talk = path.join(own, 'vesper'); // 她的錄音：沒放就只有字幕
+  if (fs.existsSync(talk)) for (const f of fs.readdirSync(talk)) if (/\.(ogg|m4a)$/.test(f)) all['vesper/' + f] = fs.readFileSync(path.join(talk, f));
+  for (const [f, b] of Object.entries(all)) { const { dir, name, ext } = path.parse(f); out.set('assist/' + f, { to: path.posix.join('assist', dir, `${name}-${sha(b)}${ext}`), b }); }
+  return out;
+}
+
 const plugin = (raw, files) => ({
   name: 'worldkiln',
   setup(b) {
@@ -113,7 +128,7 @@ const pack = async (raw, single, files = new Map()) => {
 // 介面用到、但內嵌字體沒有的字（給開發者看的錯誤訊息不算），會變成系統字體而顯得突兀；沒人用的著色器直接擋下
 function check(meta) {
   const css = read('fonts/fonts.css'), have = new Set(css.slice(css.lastIndexOf('/*chars:')));
-  const text = [...list('js', /\.ts$/), ...list('sim', /\.ts$/), ...list('data', /\.ts$/), 'index.html'].map(read).join('').replace(/\/\*[\s\S]*?\*\/|\/\/ .*/g, '').replace(/\b(Error|warn|bad)\((['`]).*?\2/g, '');
+  const text = [...list('js', /\.ts$/), ...list('sim', /\.ts$/), ...list('data', /\.ts$/).filter(f => !f.endsWith('syllables.ts')), 'index.html'].map(read).join('').replace(/\/\*[\s\S]*?\*\/|\/\/ .*/g, '').replace(/\b(Error|warn|bad)\((['`]).*?\2/g, '');
   const miss = new Set([...text].filter(c => c > '\x7f' && !have.has(c)));
   if (miss.size) console.warn('內嵌字體缺少：' + [...miss].join('') + '。請重跑 tools/bundle-fonts.py');
   if (fs.existsSync(path.join(SRC, 'shaders'))) {
@@ -124,7 +139,7 @@ function check(meta) {
 
 /** 組裝網站版到 dir。sfx、models、music 是素材資料夾，給 null 就不放。回傳各部分的位元組數 */
 export async function build(dir = DIST, { raw = false, sfx = path.join(ROOT, 'sfx'), models = path.join(ROOT, 'models'), music = path.join(ROOT, 'music') } = {}) {
-  const extra = gather({ models, music }), r = await pack(raw, false, extra), out = r.metafile.outputs, name = f => path.relative(DIST, path.resolve(ROOT, f)).replaceAll('\\', '/');
+  const extra = new Map([...gather({ models, music }), ...(await assist(raw))]), r = await pack(raw, false, extra), out = r.metafile.outputs, name = f => path.relative(DIST, path.resolve(ROOT, f)).replaceAll('\\', '/');
   check(r.metafile);
   const files = new Map(r.outputFiles.map(f => [name(f.path), f.contents])), entry = k => Object.keys(out).find(f => out[f].entryPoint === k);
   // 從進入點往下找：first 是一開始就要的，其餘用到才抓
@@ -172,10 +187,12 @@ export async function build(dir = DIST, { raw = false, sfx = path.join(ROOT, 'sf
     fs.mkdirSync(path.join(dir, path.dirname(k)), { recursive: true });
     put(to, b);
   }
+  for (const f of ['CREDITS.txt', 'LICENSE-Apache-2.0.txt']) put('assist/' + f, fs.readFileSync(path.join(ROOT, 'assist', f)));
   // 沒有 .glb 時不必把讀檔器存進離線快取；配樂太大，也只在播的時候抓
   const glb = [...extra.keys()].some(k => k.endsWith('.glb')), reader = f => Object.keys(out[f].inputs).some(i => /GLTFLoader|three\.core\.js\?gltf/.test(i));
   const shapes = [...extra].filter(([k]) => k.startsWith('models/')).map(([, v]) => v.to);
-  const hashed = [...all].filter(f => glb || !reader(f)).map(name), plain = ['./', 'manifest.webmanifest', ...icons];
+  const aid = f => Object.keys(out[f].inputs).some(i => /src\/js\/assist/.test(i)); // 手勢與語音：開的人才需要
+  const hashed = [...all].filter(f => (glb || !reader(f)) && !aid(f)).map(name), plain = ['./', 'manifest.webmanifest', ...icons];
   const version = sha([html, read('pwa/manifest.webmanifest'), ...hashed, ...shapes, ...sounds, ...icons.map(f => sha(fs.readFileSync(path.join(SRC, 'pwa', f))))].join('\n'));
   put('index.html', html.replace('content="@version"', `content="${version}"`)); // 頁面靠它認出自己是不是最新的那一版
   put('sw.js', read('pwa/sw.js').replace("'@version'", `'${version}'`).replace("['@hashed']", JSON.stringify(hashed)).replace("['@files']", JSON.stringify(plain)).replace("['@models']", JSON.stringify(shapes)).replace("['@sounds']", JSON.stringify(sounds)));

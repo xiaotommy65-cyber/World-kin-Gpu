@@ -1,4 +1,5 @@
 /* ───────────── 改裝所的聲音：房間底噪、燈環馬達、手臂、蒸氣 ───────────── */
+import { gate, line } from '../line';
 import { sfx } from '../sound';
 
 /* ── 聲音 ── 單發的用遊戲裡的錄音，嗡嗡聲與噴氣聲當場合成。
@@ -10,9 +11,9 @@ export const snd = {
   hum: null as any,
   spray: null as any,
   wake() {
-    if (this.c) return void (this.c.state !== 'running' && this.c.resume());
+    if (this.c) return gate(this.c, this.out, true);
     try {
-      const c = (this.c = new AudioContext()),
+      const c = (this.c = line.open()),
         out = (this.out = c.createGain());
       out.connect(c.destination);
       const N = (this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate)),
@@ -88,6 +89,6 @@ export const snd = {
   rest() {
     this.set(this.hum, 0);
     this.set(this.spray, 0);
-    if (this.c?.state === 'running') this.c.suspend();
+    if (this.c?.state === 'running') gate(this.c, this.out, false);
   },
 };

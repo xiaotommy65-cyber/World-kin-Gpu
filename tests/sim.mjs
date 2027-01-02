@@ -1,11 +1,11 @@
 // 純邏輯的測試：在 Node 裡直接跑，沒有瀏覽器、沒有顯示卡，幾秒就好。用法：node tests/sim.mjs
-import { tidy } from './tidy.mjs'; import vm from 'node:vm'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { createRequire } from 'node:module';
+import { aid } from './sim-assist.mjs'; import { tidy } from './tidy.mjs'; import vm from 'node:vm'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { createRequire } from 'node:module';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), esbuild = createRequire(import.meta.url)('esbuild');
 let pass = 0, fail = 0; const ok = (c, name, info = '') => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? '  → ' + info : ''}`); };
 // 只給 JavaScript 本身的東西：程式一碰到 window、document、THREE 就會當場出錯
-const load = () => { const out = esbuild.buildSync({ stdin: { contents: "export * from './src/sim/index';export * from './src/sim/check';export * from './src/sim/replay';export * from './src/sim/mp4';export { FILM } from './src/data/shots';", resolveDir: ROOT }, bundle: true, write: false, format: 'iife', globalName: 'Sim', tsconfigRaw: {}, metafile: true }); return { Sim: vm.runInNewContext(out.outputFiles[0].text + ';Sim', {}), files: Object.keys(out.metafile.inputs) }; };
+const load = () => { const out = esbuild.buildSync({ stdin: { contents: "export * from './src/sim/index';export * from './src/sim/check';export * from './src/sim/replay';export * from './src/sim/mp4';export { FILM } from './src/data/shots';export * as Aid from './src/sim/assist';export * as AidData from './src/data/assist';export * as Heard from './src/sim/heard';export * as Dial from './src/sim/dial';export { VoiceCommandRouter } from './src/assist/voiceCommandRouter';", resolveDir: ROOT }, bundle: true, write: false, format: 'iife', globalName: 'Sim', tsconfigRaw: {}, metafile: true }); return { Sim: vm.runInNewContext(out.outputFiles[0].text + ';Sim', {}), files: Object.keys(out.metafile.inputs) }; };
 const { Sim, files } = load();
-ok(files.every(f => /^(src\/(sim|data)\/|<stdin>)/.test(f)), '純邏輯沒有引用任何外部程式（包括 Three.js）', files.length - 1 + ' 個檔');
+ok(files.every(f => /^(src\/(sim|data|assist)\/|<stdin>)/.test(f)), '純邏輯沒有引用任何外部程式（包括 Three.js）', files.length - 1 + ' 個檔');
 { const code = files.filter(f => f.startsWith('src/')).map(f => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')).join('\n'), m = code.match(/\b(THREE|document|window|localStorage|requestAnimationFrame|innerWidth|navigator)\b/); ok(!m, '純邏輯沒有出現任何畫面或瀏覽器的名稱', m?.[0] || ''); }
 ok(Sim.checkData(Sim.PLANETS, Sim.EVENTS).length === 0, '星球與事件資料沒有寫錯', Sim.checkData(Sim.PLANETS, Sim.EVENTS).join('、'));
 
@@ -302,5 +302,6 @@ const battle = (p, integrity, on, tick, sec) => { const pilot = new Sim.Pilot(),
   const f = Sim.pickMeta, A = { v: 2, w: 5 }, B = { v: 2, w: 9 }, old = { v: 2 };
   ok(f(A, B) === B && f(B, A) === B && f(A, undefined) === A && f(null, A) === A && f({ v: 2, w: 5 }, A) !== A && f(old, B) === old && f(null, null) === null, '兩份統計挑新的；讀不懂就用另一份；沒有時間的舊存檔以主要那份為準'); }
 
+await aid({ ok, Sim });
 tidy(ok);
 console.log(`結果：${pass} 通過，${fail} 失敗`); process.exit(fail ? 1 : 0);

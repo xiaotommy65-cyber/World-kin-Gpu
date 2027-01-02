@@ -148,7 +148,14 @@ function mix(cues: Cue[], sec: number) {
     s.buffer = b;
     s.loop = q.loop;
     s.playbackRate.value = clamp(q.rate, 0.58, 1.73);
-    g.gain.setValueAtTime(v, q.t);
+    // 從中間開始播的要爬上去，和 sound.ts 一樣
+    g.gain.setValueAtTime(q.offset ? 0 : v, q.t);
+    if (q.offset) g.gain.linearRampToValueAtTime(v, q.t + 0.004);
+    if (q.dur) {
+      const end = q.t + q.dur / s.playbackRate.value;
+      g.gain.setValueAtTime(v, Math.max(q.t + 0.004, end - 0.04));
+      g.gain.linearRampToValueAtTime(0, end);
+    }
     p.pan.value = q.pan;
     s.connect(g).connect(p).connect(out);
     q.dur ? s.start(q.t, q.offset, q.dur) : s.start(q.t, q.offset);

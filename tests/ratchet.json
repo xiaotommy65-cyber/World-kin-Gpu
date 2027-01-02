@@ -1,8 +1,8 @@
 {
   "any": {
-    "src/js": 2271,
+    "src/js": 2263,
     "src/sim 與 src/data": 0,
-    "src/tsl 每百行": 4.3
+    "src/tsl 每百行": 4.2
   },
   "big": {
     "src/js/armor-legs.ts": 1208,
@@ -17,7 +17,7 @@
     "src/js/mecha.ts": 1091,
     "src/js/patches.ts": 1504,
     "src/js/rack.ts": 974,
-    "src/js/render.ts": 1097,
+    "src/js/render.ts": 878,
     "src/js/solid.ts": 825,
     "src/js/ui.ts": 889,
     "src/js/weapons.ts": 1026,
@@ -31,12 +31,12 @@
     "src/tsl/craft/armory.ts": 815,
     "src/tsl/craft/dock.ts": 992
   },
-  "floor": {},
-  "idle": [
-    "TIER_PRESETS.distort",
-    "TIER_PRESETS.cityArt",
-    "TIER_PRESETS.cloudSteps",
-    "TIER_PRESETS.eon"
-  ],
+  "floor": {
+    "low": 0.5,
+    "mid": 0.6,
+    "high": 0.75,
+    "ultra": 0.85
+  },
+  "idle": [],
   "放寬": {}
 }

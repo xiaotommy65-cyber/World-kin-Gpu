@@ -41,6 +41,38 @@ const kind = () =>
   ((window as unknown as Record<string, unknown>).SpeechRecognition ||
     (window as unknown as Record<string, unknown>).webkitSpeechRecognition) as RecKind | undefined;
 
+/** 有些 Chromium 沒有裝置端語音，一問 available() 整個分頁就當掉，try 擋不住。
+    問之前記一筆、問完擦掉；下次打開還在，就是上次當在這裡，換瀏覽器版本前不再問。正常關掉或切到背景會先擦掉，不會誤會。
+    不是正版 Chrome 或 Edge 的 Chromium（內嵌視窗、其他牌子）本來就沒有，連第一次都不問 */
+type Brands = { userAgentData?: { brands: { brand: string }[] } };
+const dread = {
+  odd: () => {
+    const b = (navigator as Navigator & Brands).userAgentData?.brands;
+    return !!b && !b.some(x => /^(Google Chrome|Microsoft Edge)$/.test(x.brand));
+  },
+  key: 'wk.ear.ask',
+  busy: false,
+  was() {
+    try {
+      return !this.busy && localStorage.getItem(this.key) === navigator.userAgent;
+    } catch {
+      return false;
+    }
+  },
+  on(v: boolean) {
+    this.busy = v;
+    this.mark(v);
+  },
+  mark(v: boolean) {
+    try {
+      if (v) localStorage.setItem(this.key, navigator.userAgent);
+      else localStorage.removeItem(this.key);
+    } catch {}
+  },
+};
+addEventListener('pagehide', () => dread.busy && dread.mark(false));
+document.addEventListener('visibilitychange', () => dread.busy && dread.mark(!document.hidden));
+
 export const ear = {
   state: '' as EarState,
   rec: null as Rec | null,
@@ -79,12 +111,18 @@ export const ear = {
   async where(lang: string): Promise<Where> {
     const K = kind();
     if (!K) return 'none';
+    if (dread.odd() || dread.was())
+      return (this.jot('不問裝置端', dread.odd() ? '這個瀏覽器沒有' : '上次一問就當掉'), 'cloud');
+    dread.on(true);
     try {
       const o = { langs: [lang], processLocally: true };
       let a = await K.available?.(o);
       if ((a === 'downloadable' || a === 'downloading') && (await K.install?.(o))) a = await K.available?.(o);
       if (a === 'available') return 'local';
-    } catch {}
+    } catch {
+    } finally {
+      dread.on(false);
+    }
     return 'cloud';
   },
   open(lang: string, local: boolean) {

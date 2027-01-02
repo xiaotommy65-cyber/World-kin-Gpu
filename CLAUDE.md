@@ -1,8 +1,8 @@
 # 星窯 WORLDKILN
 
-原創的 3D 星球轟炸沙盒：駕駛星際艦在程序生成的銀河中航行並轟炸星球。**新對話先讀 `HANDOFF.md` 到「各功能的坑」為止**（做到哪、使用者的偏好、下一步），改到哪個功能再找那一段來讀。做完一段工作就更新它，過時的直接刪掉。
+原創的 3D 星球轟炸沙盒：駕駛星際艦在程序生成的銀河中航行並轟炸星球。**新對話先讀 `HANDOFF.md`**（做到哪、使用者的偏好、下一步）。做完一段工作就更新它，過時的直接刪掉。
 
-這份只寫三種東西：不能碰的紅線、程式裡看不出來的坑、改了什麼要跑哪些測試。各檔案在做什麼寫在該檔開頭。型別檢查與測試會自動擋下的事不寫在這裡。
+這份只寫每次都用得到的：紅線、結構、指令。各領域的坑見最下面。各檔案在做什麼寫在該檔開頭。型別檢查與測試會自動擋下的事不寫在這裡。
 
 ## 紅線
 - 介面、文件、commit、回覆都用繁體中文。名稱、造型、美術、音效一律原創，可參考同類遊戲的玩法。
@@ -14,7 +14,7 @@
 - 音效只收 CC0，出處寫 `sfx/CREDITS.md`。使用者自己用 AI 生成的配樂可以放 `music/`，要在設定頁與出處標明是 AI 生成，不可寫成 CC0。
 - 每個功能一個 commit。不要開 PR，除非使用者要求。推 `main` 會自動上線，要不要上線不確定就先問。
 - 沒指定的細節由你挑最爽快的做法，不必停下來問。沒驗證過的事要明說。
-- 不要再新增 `.md`：現況與坑寫 `HANDOFF.md`，規則寫 `SPEC.md`，做完的事寫在 commit。
+- 不要再新增 `.md`：現況寫 `HANDOFF.md`，坑寫 `.claude/rules/` 對應的那份，玩法規則寫 `SPEC.md`，做完的事寫在 commit。
 
 ## 結構
 - `src/data/` 純資料 → `src/sim/` 純邏輯 → `src/js/` 畫面、聲音、介面。只能往下 import。`src/sim` 不碰 Three.js 與瀏覽器，要發聲、爆炸時呼叫 port。
@@ -44,89 +44,26 @@
 
 會壓縮變數名：不要依賴 `函式.name`；把函式轉成文字丟給 Worker 時（`carve.ts`、`moonskin.ts`、`patches.ts`、`store.ts` 的 `packer`），裡面不能用到函式外的東西。
 
-## 測試
-- `npm run check` 會沿用內容一模一樣、以前或在 GitHub 上通過的分段（全新的容器也是），所以修好再跑只會跑還沒過的。要全部真的跑，設 `WK_FRESH=1`。
-- 一段在 GitHub 上超過三分鐘就拆開，並寫進 `affected.mjs` 的 `KIN`：整體時間由最慢的那台決定，而每台快慢會差到四倍。
-- `stills`、`vistas` 是固定鏡位的畫面比對：沒過代表畫面變了，不代表做錯。先看 `.shots/stills/`，故意改的就照提示用 `WK_KEEP` 更新樣張、一起 commit，並在回報裡附上新舊對照。
-- **棘輪**（`tests/ratchet.mjs`，基準在 `tests/ratchet.json`）：`any` 的數量、超過 800 行的檔、自動降解析度的下限、沒有地方讀的設定、每張畫面畫幾趟（`passes` 分段），只准變好。變好了跑 `npm run tighten` 收緊；要放寬得手動改數字，並在同一個檔寫理由。新檔一律 800 行以內。
-- 哪個檔案對應哪些分段寫在 `tests/affected.mjs`，新增原始檔要補一筆（`test:sim` 會提醒）。一段一個檔在 `tests/parts/`，放進去就會跑，共用的工具在 `kit.mjs`，調度在 `run.mjs`；同時最多三個瀏覽器，不要另外再開。
-- 分段預設**不畫 3D**，快很多：要看畫面的那幾項前後用 `g.draw(1)`、`g.draw(0)` 包起來，忘了會直接失敗。看畫面的主力是 `render`、`core`、`exotic`，改了外觀一定要跑。
-- 畫面上只印沒過的項目，全文在 `.cache/logs/分段.log`。失敗會附亂數種子，`WK_SEED=種子 npm test -- 分段` 可以照樣重來；偶爾才失敗的用 `npm test -- 分段 --repeat 6` 抓。**偶發失敗要找根因**，不要重跑到過為止。
-- **寫檢查要等條件，不要等秒數**：用 `waitForFunction` 等到那件事發生（至少肯等一分鐘），量「沒有在做某事」就數幀。本機過、GitHub 沒過時，用 `WK_SLOW=1 npm test -- 分段 另外兩段` 模擬慢機器（全部擠在一個核心，要湊三段一起跑才夠慢）。
-- 分支上全過再推 `main`，內容一樣的分段會沿用，兩三分鐘就驗收完。每晚那次一律全部重跑。
-- 地表烘焙的結果存在 `.cache/bakes/`（`bakes.mjs`），著色器或參數不同會自己重算；懷疑它時設 `NOCACHE=1`。
-- 拍照用的工具一律 `start({ blind: true })` 加 `photo()`：只畫要拍的那一張，快一倍。
-- 雲端只有軟體渲染，FPS 沒有參考價值，流暢度要請使用者跑遊戲內的效能測試。
-- 預設 `wear=0` 不做地形沖刷；改到它跑 `wear`，要看畫面用 `WEAR=2`（當場算完）跑 `render`、`core`。
-
-測試設 `WORLDKILN.hold=true` 後自行呼叫 `advance(dt)`，結果可重現。預設 `?start=0`（跳過開始畫面）與 `?foes=0`，要測敵人時明寫 `foes=1`。
-
-## 坑：畫面
-- **座標**：有焦點星球時，渲染原點是星球中心、單位是星球半徑；否則原點是鏡頭。真正的位置用雙精度存在 `univ.gal`（光年）與 `rig.pos`。敵人的 `p` 是「戰場座標」（鏡頭為原點、單位是艦體大小 `foes.a`），`o.w` 才是當幀的渲染座標。
-- **低空**：鏡頭離地只有 0.11 半徑、離機體約 0.1。發光的東西、從艦上射出的模型、鏡頭平移都要跟著 `ship.rs` 或距離縮小，否則整片發白或糊滿畫面。
-- 整幀繪圖指令要少於 52 道。會同時出現好幾個的小零件用 `Crowd`（`crowd.ts`）合併。
-- 傷痕像素改了要擴大髒矩形再 `flush()`，直接改陣列畫面不會變。寫坑洞用 `scars.stamp`（當場）或 `scars.blast`（背景算、分幾幀疊，大坑一律用它）；離開星球或存檔前先 `scars.drain()`，快照由 `univ.settle()` 收尾。
-- 顯示卡隨時會被收走，這個引擎不能原地重建：`gpu.ts` 存檔後整頁重新載入，所以狀態要存得住。用 `Pool` 建的新著色器要加進 `gpu.warm()`，否則第一次出現會卡。
-- 拍照中（`drone.on`）畫圖前會把 `camera`、`rig.pos`、`univ.focus` 暫時換成無人機的，畫完還原。照鏡頭位置算、又會留到畫圖時才用的東西，要在 `drone.frame()` 補算一次，否則從無人機看會錯位。
-- 畫圖用的鏡頭是 `eye.cam`（武器鏡頭會換掉它），操作與規則用 `camera`。算螢幕位置、面向鏡頭的光帶用前者。
-- 地表烘焙（`src/tsl/cosmos/bake.ts`）每型每層各編一支（`bakeMat`），不要併回一支：Windows 的驅動會編兩三分鐘。
-- **WebGPU Mipmap 陷阱**：多條帶或立方體烘焙（`render.ts`、`heaven.ts`）**不可**在 `s===0` 時把 `T.generateMipmaps` 設為 `false`，否則 WebGPU 會永久建立 `mipLevelCount=1` 的不可變貼圖；必須常駐 `true` 並改用 Three.js r188 原生 `T.mipmapsAutoUpdate = (最後一條)`。
-- **WebGPU Sampler 上限（≤ 16）**：片元著色器多生態貼圖一律打包成 `DataArrayTexture`（如 `tBioDiff`、`tBioNorm`），`planet.ts` 目前總計 15 張（含 `tLava` ≤ 16）。動態分支內取樣一律加顯式 `.level(lod)` 確保 WGSL uniform control flow 合法。
-- **TSL 用到才展開**：先用 `v` 算好的 `const`，若 `v` 之後被 `.assign()`、`.mulAssign()` 改寫，拿到的是改寫後的值。這種 `const` 一律加 `.toVar()`。整組都是數字的 `mat3`、`mat4` 走 `glMat3`，直接寫會被轉置。
-- **平方用 `square()`**：WGSL 沒規定 `pow(負數, 2.0)` 是多少，高通手機會算成 0，雲端與電腦卻正常，所以只在手機上壞。其餘的 `pow` 底數先 `max(…, 0.0)`。
-- **佔位貼圖**：晚一點才換上真貼圖的地方，佔位的那張要先過 `helpers.ts` 的 `soft()`（平滑取樣、可重複）。取樣方式在編譯時就定死，預設的最近點會讓之後的真貼圖變成一格一格的大方塊。
-- **實例模型的頂點**：`positionLocal`、`normalLocal` 已經乘過每個實例的位置，`modelWorldMatrix` 卻沒有。起點一律用 `helpers.ts` 給的三個，不要直接拿引擎的。
-- **立方體貼圖的左右**：WebGPU 取樣時一律左右相反，WebGL2 只有「不是自己烤的」才相反，而且自己烤的上下顛倒。要轉就照 `sky.ts` 的 `uGL` 做，兩種後端都拍過。
-- **解析度只在一個地方算**：`loop.ts` 的 `sharp()`，下限是 `core.ts` 每檔的 `floor`。別處不准再乘一次：以前自動降解析度和後製各縮一道，相乘之後「極致」反而最糊。
-- **抗鋸齒用硬體的 4 倍**（WebGPU 只有 1 或 4，寫 2 等於沒有）。沒有逐物件的移動向量之前，不做靠前幾幀拼畫面的抗鋸齒或放大（TAA、TAAU）：同鏡位比過，同樣的像素量它比較糊，邊緣也有鋸齒。
-- **反射、反彈光這類螢幕空間效果**（SSR、SSGI）要先有法線與粗糙度的緩衝才做；只靠深度猜，粗糙的岩壁和雲也會反光。
-- **改後製要在 1080p 看**：小圖看不出條紋。讀深度圖的取樣點要先對到格子中央（`gtao.ts` 的 `snap`）。
-- **省效能的開關**：新增的效果一律能用網址逐項開關（`?fx=-gtao`、`?look=film`），先關著比，不要直接刪。離地 0.9 半徑以上不跑近景效果，見 `render.ts` 的 `ctx.near`。
-- **讀回顯示卡只能非同步**：人口分布看 `scars.owed`，歸零才算得準、才能蓋城；測試先 `await WORLDKILN.scars.wait()`。
-- **WebGPU 裝置分級與延遲載入**：AAA 後製（`post-aaa.ts` + `cinematic-luts.ts`）、Compute 管線（`gpu-fx.ts`）、CC0 PBR 貼圖（`pbr-pack.ts`）皆走 `late.ts` 動態載入；WebGL2 與省電檔（`off`）零下載。計時一律用 Three.js r188 `THREE.GPUTimer`（勿用已移除的 `trackTimestamp` / `resolveTimestampsAsync`）。3D `StorageTexture` 寫入需先包 `storageTexture3D(tex).toWriteOnly()`。`BRDF_EON` 務必鉗制上限（`min(eonRaw, al * 1.28)`）並乘 `smoothstep(0.02, 0.22, nd)`，避免掠射角輪廓 `s / max(NL, NV)` 奇異值爆亮。
-- 著色器裡 `pow` 的底數先夾在 0 以上：一個 NaN 像素會被光暈擴散成整片黑。`tri()` 換軸時兩個座標要一起換。切門檻的雜訊用 `fbr()`，用 `fbm()` 會出現方方的邊，但地形不要改用它。
-- 要內部尺寸讀 `viewU.uRes`，不要讀畫布。計時用傳進來的 `rd`，`frame()` 可能跳過某次更新。
-- 畫面中央用 `mid()`、準心用 `aimAt()`、飛行中瞄準用 `hitAt`，不要自己寫 `innerHeight/2` 或直接用 `pick`：直向手機的星球會往上讓。介面位置要先除以 `ui.z`。
-- 恆星用 `univ.suns`，不要假設只有一顆在原點；`info(s).R` 是不可靠近的半徑，行星軌道一律用 `R0` 推算。要記住或用 `===` 比對的恆星先過 `oneStar()`。
-- 武器以外的運鏡放 `camwork.ts`：只用倍率與角度疊在 `orbit`、`flight` 上面，不寫死距離，玩家一動手就讓開。畫面平移一律走 `reframe()`，不要自己呼叫 `setViewOffset`。
-- 遠方行星最多十二顆（行星八、伴星三），由 `far` 一起畫，`p.mesh` 只是記位置的空物件。改數量要連 `src/tsl/cosmos/far-planet.ts` 的 `createFarPlanetMat`、`createTracksMat` 的陣列一起改。
-- 伴星（`p.host` 是它的巨行星）排在 `univ.planets` 最後面，`a`、`e`、`inc` 是相對於巨行星的：要位置用 `kepler()`，不要直接用 `orbitAt()`；要照順序列出來用 `Sim.tourOf()`。巨行星與伴星離得近，「最近的天體」可能不是腳下那顆，要問腳下用 `univ.held()`。
-
-- **地形沖刷**：河谷在 `sim/erode.ts` 算、`wear.ts` 排隊、`src/tsl/cosmos/bake/kit.ts` 的 `reliefCalc()` 畫。`eroder` 只准用加減乘除、`Math.floor`、`Math.sqrt`，否則不同裝置會長出不同的河；它的雜訊和 `src/tsl/lib/noise.ts` 是同一條，兩邊要一起改。第 3 層的坑洞雜訊不能讀沖刷結果，人口只有沿河的城市（`banks()`）可以；改 `banks()` 會讓已經去過的新星球換一座城，要改就在 `nav.ts` 的 `cityEra` 加一版。地表貼圖一律經過 `land.on`，坡度在雲圖的 B、A。
-
-## 坑：機體與動作
-- 星艦與機甲是同一個網格，骨頭數量在 `bones.ts`（著色器都讀它，手機上限約 46 根），編號寫在網格裡，不要重排，新的接在後面；機甲的零件一定排在星艦之後（`ship.cut`）。裝甲是閒的時候分段建的（`ship.idle()`），要用到完整造型先呼叫 `ship.arm()`。
-- 武器起點一律用 `ship.bow()` 與 `ship.pod()`，兩種形態才都對。
-- 新模型要經過 `facet.add`／`facet.set`，才有倒角、磨損與接縫的資料。
-- 動作只加在 `moves.ts` 的招式表，由 `motion` 的彈簧去追，不要另外寫平滑靠近。
-- 衝刺不要呼叫 `ship.kick`：機甲會舉槍，第一人稱時擋住視線。
-- 早按的操作用 `soon.put(fn, 秒)` 存起來。衝刺是 `burst()`，自動導航是 `pilot()`，不要混用。
-
-## 坑：遊戲
-- `foes.list` 裡也有衛星與旗艦零件：要數敵人用 `foes.crew()`、`foes.rivals` 或 `foes.busy`。清掉敵人一律走 `foes.clear()`，它會順便收掉旗艦。
-- 武器用 `spot(n)` 取目標，敵人用 `foes.boom()`、`foes.cross()` 造成傷害；一般 `impact()` 會自動波及附近敵人。
-- 新武器不必另外接星球反應。反應自己的坑用 `react.dig()`，延後的動作用 `react.at()`，離開或重建會自動取消。
-- 在 `planet.st` 加欄位，要同時改 `store.apply`、`store.put`、`rebuild`、`touched()` 與 `sim/save.ts` 的 `readPlanet()`。讀某顆星球的紀錄走 `store.rec(key)`。統計欄位要列在 `STAT0`。星球寫進資料庫一律用 `store.jot()`，不要直接 `tx()`：連線斷掉或空間滿時才會補寫。
-- 素材一律走 `assets.load()`，新種類用 `assets.kind()` 登記，不要自己寫 `fetch`。
-- 聲音有位置就給 `at`（渲染座標），會動的每幀 `move()`；沒有位置的才用 `pan`。
-- 陀螺儀的角度只能由 `gyro.look()` 拿，不要塞進 `hand.ax`：會被當成拇指拖曳，軟鎖定會因此鬆開。iPhone 的 `requestPermission()` 前面不能有 `await`。
-- 手機多指時瀏覽器不送 `click`，由 `taps` 補送，按鈕照常寫 `onclick`。遊戲中的介面一律 `touch-action:none`。安全區用 `--sl --sr --st --sb` 或 `ui.safe()`。
-- 新選單頁做成 `#sheet` 的分頁，不要另開視窗。
-
-## 新增內容
-- **星球、事件、星系地標、星雲、陣營、武器變異、無線電台詞、模型、曲子**：在 `src/data/` 對應的檔案加一筆，不必改引擎，欄位說明在檔案開頭或型別定義。`surface` 只能選現有十二種地表畫法（8 以上要寫 `near`）；事件的 `do` 只能用 `react.ts` 的 `ACTS`。新的星球上線後把 id 補到 `galaxy.ts` 的 `OLD`，之後再加別的才不會改到它。
-- **城市**：`src/data/cities.ts` 加積木、市區或文明，再把文明的 id 寫進 `planets.ts` 的 `town`。文明用整顆星的種子挑，所以同一型的 `town` 增減會讓既有星球換一座城。
-- **敵人**：`src/data/foes.ts` 的 `KINDS`、`SQUADS`；`foe-hulls.ts` 的 `HULLS` 加造型（機頭朝 -Z）；`sim/foe-brain.ts` 的 `ACTS` 加動作（一個狀態一支函式），出手的狀態登記在 `STRIKING`。
-- **武器**：
-  1. `weapons.ts` 的 `WEAPONS` 加一列，時間與威力寫 `src/data/arms.ts`、`hits.ts`。
-  2. `sim/shots.ts` 寫一個 `Strike`（星球沒了就 `return this.end('off')`）；`tests/sim.mjs` 的 `ACTS` 加一筆。
-  3. `src/js/armory/` 加一個同 id 的檔案放模型，登記在 `armory/specs.ts`；`rack.ts` 的 `RACK` 加一列，`tools/gallery.mjs` 的 `SHOT` 加拍攝時間。第一人稱的拿法在 `grips.ts` 加一筆，橫向、直向都拍過。
-     機位在 `src/data/cine.ts` 的 `CINE` 加一筆（沒寫就不運鏡），橫向、直向都拍過再定。
-  4. 改 `weapons` 與 `menu` 分段的數量；超過 17 把要在 `hud.keys` 補快捷鍵。
-- **特效**：`src/data/vfx.ts` 加一筆配方，十種零件疊起來，不必寫著色器；用 `vfx.play()`、`vfx.ground()` 播，持續的每幀 `vfx.draw()`。先在 `?vfx=代號` 看過再接武器。原料貼圖由 `tools/bake-vfx.py` 產生。
-- **成就**：`FEATS` 加一列，`patches.ts` 加同 id 的臂章，否則圖鑑打不開。
-- **特殊恆星**：`info()` 指定 `kind`、顏色、半徑與 `a0`，`EXO` 加著色器，`tools/scenes.mjs` 加鏡頭。
-- 加了外觀先跑圖鑑自己淘汰難看的，再把總覽圖給使用者選「留／改／丟」。
-
 ## 手感調整
 使用者按 P 開面板拉滑桿，貼回「星窯設定 {…}」。數值是倍率，寫成 `KNOBS` 第四個元素（預設值）。要讓新數值可調：`KNOBS` 加一列，使用處乘上 `TUNE.<id>`。貼回「星窯效能報告」時先看「最大的卡頓」：程式時間高是 JS 太慢，程式時間低但總時間高是顯示卡或驅動。
+
+## 測試
+- 改完跑 `npm run check`；上線前跑 `-- --cloud`。**偶發失敗要找根因**，不要重跑到過為止。
+- 棘輪守著 `any` 的數量、檔案大小（新檔 800 行以內）、解析度下限與繪圖趟數，只准變好；變好了跑 `npm run tighten`。
+- 雲端只有軟體渲染，FPS 沒有參考價值。其餘在 `.claude/rules/testing.md`。
+
+## 各領域的坑
+用 Read、Edit 或 `cat`、`head` 打開對應的檔案時會自動載入。**用 `sed`、`grep` 或腳本改檔不會載入，動手前自己先讀那一份。** 哪些檔案對到哪份，寫在每份開頭的 `paths`，新增原始檔時順手補。
+
+| 檔案 | 改什麼時要看 |
+|---|---|
+| `everywhere.md` | `src/js/` 任何一支：座標、低空、繪圖指令上限、鏡頭、素材與聲音 |
+| `gpu.md` | 著色器、後製、WebGPU 的限制 |
+| `gpu-perf.md` | 效能：量法、各層佔比、手機、解析度、試過沒用的 |
+| `cosmos.md` | 星球地表、城市、天空、星雲、毀滅、地形沖刷 |
+| `mecha.md` | 星艦、機甲、座艙、頭盔、改裝所 |
+| `combat.md` | 武器、特效、敵人、旗艦 |
+| `flight.md` | 飛行、鏡頭、拍照、重播、陀螺儀 |
+| `ui-save.md` | 介面、選單、引導、存檔 |
+| `testing.md` | 寫測試、改工具、上線 |
+| `content.md` | 新增星球、城市、敵人、武器、特效、成就的步驟 |

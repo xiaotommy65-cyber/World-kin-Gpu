@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(/package-lock.json)",
+      "Read(/dist/**)",
+      "Read(/.cache/bakes/**)",
+      "Read(/src/fonts/*.woff2)"
+    ]
+  }
+}

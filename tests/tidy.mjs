@@ -19,8 +19,11 @@ export function tidy(ok) {
   const PARTS = fs.readdirSync(path.join(ROOT, 'tests/parts')).map(f => 'parts/' + f), all = PARTS.map(f => f.slice(6, -4)), bad = audit(all); ok(!bad.length, '每個檔案都登記了受影響的測試分段（tests/affected.mjs）', bad.join('、'));
   // 說明文件每個新對話都會讀：`xxx` 裡的檔名要真的存在，寫了 src/ 開頭的路徑也要對
   const names = new Set(execFileSync('git', ['-c', 'core.quotepath=off', 'ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(f => f && fs.existsSync(path.join(ROOT, f))).map(f => path.basename(f))), PLAN = ['files.json']; // PLAN：產生出來的，或還沒做的
-  const gone = fs.readdirSync(ROOT).filter(f => f.endsWith('.md')).flatMap(f => [...new Set([...fs.readFileSync(path.join(ROOT, f), 'utf8').matchAll(/`([^`\n]*?)([\w-]+\.(?:ts|mjs|js|frag|vert|glsl|css|py|json|yml|md))`/g)].filter(m => !PLAN.includes(m[2]) && (!names.has(m[2]) || (/^(src|tests|tools)\/[\w/-]*$/.test(m[1]) && !fs.existsSync(path.join(ROOT, m[1] + m[2]))))).map(m => `${f}：${m[1]}${m[2]}`))]);
+  const RULES = fs.readdirSync(path.join(ROOT, '.claude/rules')).map(f => '.claude/rules/' + f), gone = [...fs.readdirSync(ROOT).filter(f => f.endsWith('.md')), ...RULES].flatMap(f => [...new Set([...fs.readFileSync(path.join(ROOT, f), 'utf8').matchAll(/`([^`\n]*?)([\w-]+\.(?:ts|mjs|js|frag|vert|glsl|css|py|json|yml|md))`/g)].filter(m => !PLAN.includes(m[2]) && (!names.has(m[2]) || (/^(src|tests|tools)\/[\w/-]*$/.test(m[1]) && !fs.existsSync(path.join(ROOT, m[1] + m[2]))))).map(m => `${f}：${m[1]}${m[2]}`))]);
   ok(!gone.length, '說明文件提到的檔案都存在', gone.join('、'));
+  // 規則檔靠開頭的 paths 決定什麼時候載入：檔案改名後對不到，那份坑就再也沒人看到。大括號先展開，一個名字一個名字查
+  const spread = p => { const m = p.match(/\{([^}]*)\}/); return m ? m[1].split(',').flatMap(x => spread(p.replace(m[0], x))) : [p]; };
+  const lost = RULES.flatMap(f => { const L = [...(fs.readFileSync(path.join(ROOT, f), 'utf8').match(/^---\npaths:\n([\s\S]*?)\n---/)?.[1] ?? '').matchAll(/- "(.*)"/g)].flatMap(m => spread(m[1])); return L.length ? L.filter(p => !fs.globSync(p, { cwd: ROOT }).length).map(p => `${f}：${p}`) : [`${f} 沒寫 paths`]; }); ok(!lost.length, '規則檔的 paths 都對得到檔案', lost.join('、'));
   // 只肯等幾秒就放棄的檢查，換到慢機器就會誤報。條件成立時本來就會馬上往下走，等久一點不花時間
   const hasty = [...PARTS, 'kit.mjs'].flatMap(f => fs.readFileSync(path.join(ROOT, 'tests', f), 'utf8').split('\n').flatMap((l, i) => [...l.matchAll(/timeout: (\d+)/g)].filter(m => +m[1] < 60000).map(m => `${f} 第 ${i + 1} 行 ${m[1]} 毫秒`))); ok(!hasty.length, '等條件成立的檢查都至少肯等一分鐘', hasty.join('、')); }
 { // 棘輪：any、太大的檔、解析度下限、沒人讀的設定，只准變好。數字與放寬的做法見 tests/ratchet.mjs

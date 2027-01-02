@@ -19,8 +19,9 @@ const base = git('merge-base', 'HEAD', 'origin/main')[0];
 const files = [...new Set([...git('-c', 'core.quotepath=off', 'diff', '--name-only', '--no-renames', base), ...git('-c', 'core.quotepath=off', 'ls-files', '--others', '--exclude-standard')])];
 
 // 說明文件每次都會被讀進去，太長會拖累後面的工作。只提醒，不擋（指到不存在的檔案則由 tests/sim.mjs 擋下）
-if (fs.readFileSync(path.join(ROOT, 'CLAUDE.md'), 'utf8').split('\n').length > 200) console.log('！CLAUDE.md 超過 200 行，先刪過時的再加新的');
-if (fs.readFileSync(path.join(ROOT, 'HANDOFF.md'), 'utf8').split('\n## 各功能的坑')[0].length > 6000) console.log('！HANDOFF.md 開頭（每個新對話都會讀）超過 6000 字，做完的事請縮到「各功能的坑」');
+if (fs.readFileSync(path.join(ROOT, 'CLAUDE.md'), 'utf8').length > 7000) console.log('！CLAUDE.md 超過 7000 字，只跟某一塊有關的搬到 .claude/rules/');
+if (fs.readFileSync(path.join(ROOT, 'HANDOFF.md'), 'utf8').length > 7000) console.log('！HANDOFF.md 超過 7000 字，做完的事請刪掉，坑搬到 .claude/rules/');
+for (const f of fs.readdirSync(path.join(ROOT, '.claude/rules'))) if (fs.readFileSync(path.join(ROOT, '.claude/rules', f), 'utf8').length > 9000) console.log(`！.claude/rules/${f} 超過 9000 字，請刪過時的或再分一份`);
 
 // 先跑幾秒的：格式、型別、純邏輯。沒過就不必開瀏覽器
 if (!has('--list')) {

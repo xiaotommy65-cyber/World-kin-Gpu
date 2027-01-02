@@ -15,7 +15,7 @@ const js = {
   // 底層：誰都會用到，壞了到處都壞
   'core state space three main wire bus glsl range pool spring': ALL,
   render: LOOK + ' lean photo',
-  'aaa ibl render-graph compute ocean-fft pbr-pack post-aaa gpu-fx cloud3d gpu-embers lava-compute gpu-cull cinematic-luts': LOOK + ' lean photo',
+  'aaa parcel ibl render-graph compute ocean-fft pbr-pack post-aaa gpu-fx cloud3d gpu-embers lava-compute gpu-cull cinematic-luts': LOOK + ' lean photo',
   wear: LOOK + ' wear lean photo universe',
   'planet scars': LOOK + ' weapons collapse lean mend',
   crew: 'save weapons collapse mend',

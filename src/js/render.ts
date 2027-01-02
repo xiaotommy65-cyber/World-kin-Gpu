@@ -2,6 +2,7 @@
 import * as THREE from './three';
 import * as TSL from 'three/tsl';
 import { $, CALM, GFX, PI, Q, TOUCH, TUNE, V3, typeOf } from './core';
+import { parcel } from './parcel';
 import { aaa, aaaCfg, aaaU } from './aaa';
 import { late } from './late';
 import { RenderGraph, RenderPassContext } from './render-graph';
@@ -33,6 +34,7 @@ export const renderer = new THREE.WebGPURenderer({
 });
 renderer.toneMapping = THREE.NoToneMapping;
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+renderer.lighting.enabled = false; // 打光全是自己算的，沒有用引擎的燈：不必每畫一樣東西都重查一次燈光有沒有變
 renderer.autoClear = false;
 
 export const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)),
@@ -71,6 +73,7 @@ renderer.init().then(() => {
   const P = (renderer as any)._pipelines,
     B = (renderer as any).backend,
     ready = P.isReady.bind(P);
+  if (B.device && new URLSearchParams(location.search).get('parcel') !== '0') parcel(B.device); // ?parcel=0 關掉來比較
   P.isReady = (o: any) => {
     if (ready(o) || !(must || (window as any).WORLDKILN?.hold) || !o.pipeline) return ready(o); // 測試自己走時間時也等，不然畫面少了什麼要看當時編到哪
     if (B.isWebGPUBackend) B.createRenderPipeline(o, null);

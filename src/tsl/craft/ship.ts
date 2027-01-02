@@ -52,6 +52,7 @@ const {
   dFdx,
   dFdy,
   fwidth,
+  log2,
   varying,
 } = TSL as any;
 
@@ -418,7 +419,8 @@ export function createShipMat(U: Record<string, any>, opts: ShipMatOpts = {}) {
     const mSample = vec3(0.5, 0.5, 0.5).toVar();
     If(uAAA.greaterThan(0.5).and(uMetalPBR.greaterThan(0.5)), () => {
       const mUV = vO.xz.add(vec2(vO.y.mul(0.73), vO.y.mul(0.37))).mul(26.0);
-      mSample.assign(tMetalNrm.sample(mUV).level(0.0).rgb);
+      // 一個像素蓋到幾格貼圖就讀多小的那張，遠看才不會閃
+      mSample.assign(tMetalNrm.sample(mUV).level(clamp(log2(max(px.mul(26.0 * 512.0), 1.0)), 0.0, 9.0)).rgb);
       const mBump = vec3(mSample.x.sub(0.5), mSample.y.sub(0.5), float(0.0)).mul(mix(float(0.08), float(0.18), met));
       n.assign(normalize(n.add(mBump)));
     });

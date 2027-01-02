@@ -6,7 +6,7 @@ import * as THREE from './three';
 import { CALM, V3, clamp, sstep } from './core';
 import { game } from './state';
 import { camera } from './render';
-import { rig } from './universe';
+import { rig } from './rig';
 import { cockpit } from './cockpit';
 import { flight } from './flight';
 import { foes } from './foes';

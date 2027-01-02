@@ -1,5 +1,5 @@
 // 純邏輯的測試：在 Node 裡直接跑，沒有瀏覽器、沒有顯示卡，幾秒就好。用法：node tests/sim.mjs
-import { audit } from './affected.mjs'; import vm from 'node:vm'; import { execFileSync } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { createRequire } from 'node:module';
+import { tidy } from './tidy.mjs'; import vm from 'node:vm'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { createRequire } from 'node:module';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), esbuild = createRequire(import.meta.url)('esbuild');
 let pass = 0, fail = 0; const ok = (c, name, info = '') => { c ? pass++ : fail++; console.log(`${c ? 'PASS' : 'FAIL'}  ${name}${info !== '' ? '  → ' + info : ''}`); };
 // 只給 JavaScript 本身的東西：程式一碰到 window、document、THREE 就會當場出錯
@@ -7,17 +7,6 @@ const load = () => { const out = esbuild.buildSync({ stdin: { contents: "export 
 const { Sim, files } = load();
 ok(files.every(f => /^(src\/(sim|data)\/|<stdin>)/.test(f)), '純邏輯沒有引用任何外部程式（包括 Three.js）', files.length - 1 + ' 個檔');
 { const code = files.filter(f => f.startsWith('src/')).map(f => fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')).join('\n'), m = code.match(/\b(THREE|document|window|localStorage|requestAnimationFrame|innerWidth|navigator)\b/); ok(!m, '純邏輯沒有出現任何畫面或瀏覽器的名稱', m?.[0] || ''); }
-{ // 頂層的名稱全專案只出現一次，就是沒人用（檔案內的變數由 npm run types 抓）。物件裡的欄位不查：有些名稱是用字串拼出來的，例如 kit.ts 的 'c' + 2，只搜名字會誤刪
-  const all = d => fs.readdirSync(path.join(ROOT, d), { recursive: true }).filter(f => /\.(ts|mjs|frag|vert|glsl|html)$/.test(f) && !/vendor/.test(f)).map(f => fs.readFileSync(path.join(ROOT, d, f), 'utf8')), src = ['src/js', 'src/sim', 'src/data'].flatMap(all), text = [...all('src'), ...all('tests'), ...all('tools')].join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ''), count = new Map();
-  for (const [w] of text.matchAll(/[\w$]+/g)) count.set(w, (count.get(w) || 0) + 1); const idle = src.flatMap(s => [...s.matchAll(/^(?:export |  (?=type ))?(?:const|let|function\*?|class|type|interface) ([\w$]+)/gm)].map(m => m[1])).filter(n => (count.get(n) || 0) < 2);
-  ok(!idle.length, '沒有寫了卻沒人用的東西', idle.join('、')); }
-{ // 著色器宣告了卻沒讀的輸入：每次畫都要白送一次。全數遷至 src/tsl/ 後若無舊 GLSL 檔則直接通過
-  const at = path.join(ROOT, 'src/shaders'), F = fs.existsSync(at) ? fs.readdirSync(at).map(f => [f, fs.readFileSync(path.join(at, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')]) : [], names = s => s.match(/\w+/g), lib = new Set(names(fs.readFileSync(path.join(ROOT, 'src/js/glsl.ts'), 'utf8') + F.filter(([f]) => f.endsWith('.glsl')).map(x => x[1]).join(' ')));
-  const idle = F.filter(([f]) => !f.endsWith('.glsl')).flatMap(([f, s]) => [...s.matchAll(/\b(?:uniform|varying|attribute) \w+ ([^;]+);/g)].flatMap(m => m[1].split(',').map(v => v.replace(/\[.*/, '').trim())).filter(v => names(s).filter(w => w === v).length < 2 && !(s.includes('${') && lib.has(v))).map(v => `${f} 的 ${v}`)); ok(!idle.length, '著色器沒有宣告了卻沒讀的輸入', idle.join('、')); }
-{ // TSL 的 mat3(九個數字) 是一列一列讀，和 GLSL 相反，照抄過來會整個轉置；常數矩陣一律用 glMat3
-  const bad = fs.readdirSync(path.join(ROOT, 'src/tsl'), { recursive: true }).filter(f => f.endsWith('.ts')).filter(f => /\bmat[234]\([-+*\d.,\s]+\)/.test(fs.readFileSync(path.join(ROOT, 'src/tsl', f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '').replace(/glMat3\(/g, '('))); ok(!bad.length, '常數矩陣都走 glMat3', bad.join('、')); }
-{ // WGSL 沒規定負數的次方是多少：高通手機會算成 0，整顆星球因此發光。平方一律用 square()
-  const bad = fs.readdirSync(path.join(ROOT, 'src/tsl'), { recursive: true }).filter(f => f.endsWith('.ts')).filter(f => /,\s*(?:float\()?2(?:\.0*)?\)?\s*\)/.test([...fs.readFileSync(path.join(ROOT, 'src/tsl', f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '').matchAll(/\bpow\(/g)].map(m => { const s = m.input; let n = 1, j = m.index + 4, c = j; for (; n && j < s.length; j++) { if (s[j] === '(') n++; else if (s[j] === ')') n--; else if (s[j] === ',' && n === 1) c = j; } return s.slice(c, j); }).join('\n'))); ok(!bad.length, '平方都用相乘（square），不用 pow', bad.join('、')); }
 ok(Sim.checkData(Sim.PLANETS, Sim.EVENTS).length === 0, '星球與事件資料沒有寫錯', Sim.checkData(Sim.PLANETS, Sim.EVENTS).join('、'));
 
 const starsNear = S => { const L = []; for (let l = 0; l < 8; l++) for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) for (let k = -1; k <= 1; k++) { const c = S.LV[l].S, H = S.HOME; S.cellStars(l, Math.floor(H.x / c) + i, S.LV[l].flat ? 0 : Math.floor(H.y / c) + k, Math.floor(H.z / c) + j, L); if (S.LV[l].flat) break; } return L; };
@@ -313,12 +302,5 @@ const battle = (p, integrity, on, tick, sec) => { const pilot = new Sim.Pilot(),
   const f = Sim.pickMeta, A = { v: 2, w: 5 }, B = { v: 2, w: 9 }, old = { v: 2 };
   ok(f(A, B) === B && f(B, A) === B && f(A, undefined) === A && f(null, A) === A && f({ v: 2, w: 5 }, A) !== A && f(old, B) === old && f(null, null) === null, '兩份統計挑新的；讀不懂就用另一份；沒有時間的舊存檔以主要那份為準'); }
 
-{ // 每個原始檔都登記了要跑哪些測試分段，npm run check 才不會漏跑或白跑
-  const PARTS = fs.readdirSync(path.join(ROOT, 'tests/parts')).map(f => 'parts/' + f), all = PARTS.map(f => f.slice(6, -4)), bad = audit(all); ok(!bad.length, '每個檔案都登記了受影響的測試分段（tests/affected.mjs）', bad.join('、'));
-  // 說明文件每個新對話都會讀：`xxx` 裡的檔名要真的存在，寫了 src/ 開頭的路徑也要對
-  const names = new Set(execFileSync('git', ['-c', 'core.quotepath=off', 'ls-files', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(f => f && fs.existsSync(path.join(ROOT, f))).map(f => path.basename(f))), PLAN = ['files.json']; // PLAN：產生出來的，或還沒做的
-  const gone = fs.readdirSync(ROOT).filter(f => f.endsWith('.md')).flatMap(f => [...new Set([...fs.readFileSync(path.join(ROOT, f), 'utf8').matchAll(/`([^`\n]*?)([\w-]+\.(?:ts|mjs|js|frag|vert|glsl|css|py|json|yml|md))`/g)].filter(m => !PLAN.includes(m[2]) && (!names.has(m[2]) || (/^(src|tests|tools)\/[\w/-]*$/.test(m[1]) && !fs.existsSync(path.join(ROOT, m[1] + m[2]))))).map(m => `${f}：${m[1]}${m[2]}`))]);
-  ok(!gone.length, '說明文件提到的檔案都存在', gone.join('、'));
-  // 只肯等幾秒就放棄的檢查，換到慢機器就會誤報。條件成立時本來就會馬上往下走，等久一點不花時間
-  const hasty = [...PARTS, 'kit.mjs'].flatMap(f => fs.readFileSync(path.join(ROOT, 'tests', f), 'utf8').split('\n').flatMap((l, i) => [...l.matchAll(/timeout: (\d+)/g)].filter(m => +m[1] < 60000).map(m => `${f} 第 ${i + 1} 行 ${m[1]} 毫秒`))); ok(!hasty.length, '等條件成立的檢查都至少肯等一分鐘', hasty.join('、')); }
+tidy(ok);
 console.log(`結果：${pass} 通過，${fail} 失敗`); process.exit(fail ? 1 : 0);

@@ -10,7 +10,8 @@ import { DH, DW } from './scars';
 import { U, scars, world } from './planet';
 import { viewU } from './space';
 import { store } from './store';
-import { baked, univ } from './universe';
+import { baked } from './survey';
+import { univ } from './universe';
 import { createExodusMat } from '../tsl/cosmos/objects';
 
 export const exodus = new (class {

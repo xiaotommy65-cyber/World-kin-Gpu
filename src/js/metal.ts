@@ -4,7 +4,7 @@
    作法：金屬板受力是「黏住、滑開、黏住」，一下一下不規則地敲在一排互不成倍數的共鳴上，聽起來才像鋼板，不像鈴。 */
 import * as Sim from '../sim/index';
 import { rnd } from './core';
-import { SR, synth as S } from './sound';
+import { SR, synth as S } from './synth';
 
 const PLATE = [1, 1.47, 2.09, 2.56, 3.39, 4.08, 5.37, 6.9];
 /** 敲一下鋼板：f 是最低的共鳴，d 是餘音，g 是大小 */

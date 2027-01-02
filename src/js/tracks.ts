@@ -11,7 +11,8 @@ import { vec4s } from './planet';
 import { store } from './store';
 import { flight } from './flight';
 import { late } from './late';
-import { rig, univ } from './universe';
+import { rig } from './rig';
+import { univ } from './universe';
 import { createTracksMat } from '../tsl/cosmos/sky';
 
 const N = 12, // 和 tracks.vert 的陣列一樣大

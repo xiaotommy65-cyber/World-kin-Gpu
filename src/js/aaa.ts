@@ -27,9 +27,8 @@ export interface AAAConfig {
   pbrAssets: 'none' | 'metal' | 'full';
   /** D7 GPU Compute city frustum/horizon culling */
   gpuCull: boolean;
-  /** Phase 2E #1: 32^3 Filmic 3D LUT + optical lens dirt */
+  /** Phase 2E #1: 32^3 Filmic 3D LUT（?look=film 才用） */
   lut3d: boolean;
-  lensDirt: boolean;
   /** Phase 2E #2: Extended dynamic combat point lights (0 / 12 / 24) */
   xLights: number;
 }
@@ -50,7 +49,6 @@ const TIER_PRESETS: Record<AAATier, AAAConfig> = {
     pbrAssets: 'none',
     gpuCull: false,
     lut3d: false,
-    lensDirt: false,
     xLights: 0,
   },
   mobile: {
@@ -68,7 +66,6 @@ const TIER_PRESETS: Record<AAATier, AAAConfig> = {
     pbrAssets: 'metal',
     gpuCull: false, // 都市低空在雲端試開過，沒有比較快；真手機量過再決定
     lut3d: true,
-    lensDirt: true,
     xLights: 12,
   },
   desktop: {
@@ -86,7 +83,6 @@ const TIER_PRESETS: Record<AAATier, AAAConfig> = {
     pbrAssets: 'full',
     gpuCull: true,
     lut3d: true,
-    lensDirt: true,
     xLights: 24,
   },
   ultra: {
@@ -104,7 +100,6 @@ const TIER_PRESETS: Record<AAATier, AAAConfig> = {
     pbrAssets: 'full',
     gpuCull: true,
     lut3d: true,
-    lensDirt: true,
     xLights: 24,
   },
 };
@@ -130,8 +125,6 @@ export const aaaU = {
   uPlanetP: { value: new THREE.Vector4(1, 0, 0, 0) },
   /** 1 = 鏡頭聚焦於行星附近；0 = 深空恆星／黑洞視角 */
   uHasPlanet: { value: 1 },
-  /** 行星世界旋轉反矩陣（供體積星雲與極光對齊行星座標） */
-  uWorldInv: { value: new THREE.Matrix3() },
   /** 連續場景時間（秒） */
   uTime: { value: 0 },
   /** D1 WebGPU Compute 2D FFT 物理海洋貼圖（128×128 RGBA16Float: h, slopeX, slopeZ, Jacobian foam） */
@@ -150,11 +143,9 @@ export const aaaU = {
   /** D6 WebGPU Compute 零延遲熔岩熱擴散與彈坑餘輝覆蓋層（RGBA16Float StorageTexture） */
   tLava: { value: null as THREE.Texture | null },
   uLavaGPU: { value: 0 },
-  /** Phase 2E #1: 32³ 電影 3D LUT 與光學鏡頭微塵 */
+  /** Phase 2E #1: 32³ 電影 3D LUT */
   tLut3D: { value: null as THREE.Texture | null },
   uLutOn: { value: 0 },
-  tLensDirt: { value: null as THREE.Texture | null },
-  uDirtOn: { value: 0 },
   /** Phase 2E #2: 24 盞擴充動態戰場點光（(x,y,z,falloff) + (r,g,b)） */
   uXLA: { value: Array.from({ length: 24 }, () => new THREE.Vector4(0, 0, 0, 1)) },
   uXLB: { value: Array.from({ length: 24 }, () => new V3()) },
@@ -237,10 +228,6 @@ export const aaa = {
   },
   set(on: boolean) {
     applyTier(on ? (this.baseTier === 'off' ? 'desktop' : this.baseTier) : 'off');
-    syncSplitUI();
-  },
-  setTier(t: AAATier) {
-    applyTier(t);
     syncSplitUI();
   },
   setSplit(x: number) {

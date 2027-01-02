@@ -2,7 +2,11 @@
 import { unwind } from './weapons';
 import * as Sim from '../sim/index';
 import { $, TAU, clamp, lerp, sstep } from './core';
-import { HOME, LV, LY, cellStars, galaxy, info, rig, stars, systemOf, tint, univ } from './universe';
+import { HOME, LV, LY, cellStars, galaxy, info, tint } from '../sim/index';
+import { rig } from './rig';
+import { stars } from './stars';
+import { systemOf } from './system';
+import { univ } from './universe';
 import { belt } from './belt';
 import { comet } from './comet';
 import { fort } from './fort';

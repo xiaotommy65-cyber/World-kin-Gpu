@@ -8,7 +8,8 @@ import { $, V3 } from './core';
 import { game } from './state';
 import { camera } from './render';
 import { toLocal } from './fx';
-import { rig, univ } from './universe';
+import { rig } from './rig';
+import { univ } from './universe';
 import { range } from './range';
 import { laser } from './ship';
 

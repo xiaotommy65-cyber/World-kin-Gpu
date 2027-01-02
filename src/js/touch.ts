@@ -7,7 +7,7 @@ import { $, PI, TUNE, clamp, lerp, sstep } from './core';
 import { game } from './state';
 import { camera, canvas, orbit, roam } from './render';
 import { store } from './store';
-import { rig } from './universe';
+import { rig } from './rig';
 import { flight } from './flight';
 import { foes } from './foes';
 import { lance } from './lance';

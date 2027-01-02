@@ -164,7 +164,7 @@
 
 **活恆星系**：伴星 `sim/wards.ts`、軌道弧線與光暈 `tracks.ts`、從伴星看巨行星的大張貼圖 `far.close()`。那張圖看不到彈坑（只有裂紋）；伴星躲進巨行星影子時故意不變暗，怕玩家在黑暗裡待太久。
 
-**宇宙奇景**：星雲與超新星殘骸 `sim/nebula.ts`、`src/tsl/lib/nebula.ts`，彗星 `sim/comet.ts`、`comet.ts`。最近的殘骸自己一張圖（`universe.ts` 的 `husk`）；畫成實心發光球試過，像玻璃彈珠。人在星雲裡時，星球與機體的打光沒有跟著染色（只有反射會）；彗星打不碎。
+**宇宙奇景**：星雲與超新星殘骸 `sim/nebula.ts`、`src/tsl/lib/nebula.ts`，彗星 `sim/comet.ts`、`comet.ts`。最近的殘骸自己一張圖（`heaven.ts` 的 `husk`）；畫成實心發光球試過，像玻璃彈珠。人在星雲裡時，星球與機體的打光沒有跟著染色（只有反射會）；彗星打不碎。
 
 **全場共用的光**：機體、敵機、座艙讀同一份 `uWL_*`，做法在 `RENDERING.md` 第 4 節。要讓新東西染上同一種光：著色器呼叫 `makeWorldLight(U)`，材質的輸入帶 `lightU`。晨昏線的透光是 `surf.thru`。
 
@@ -235,7 +235,7 @@
 - 手的姿勢由 `fist.arms()` 用 `mecha.reach()` 對準：第一人稱有橫向與直向兩組數字，改了兩種都要重拍。拇指平時長在外側，拿鐵拳時會換邊，手掌朝前才不會左右相反。
 - 第一人稱的機體畫在世界前面，所以抓著的敵機要離手遠一點，不然會塞滿畫面。推旗艦走 `fort.shove()`。
 - 捏爆分四口（`ARMS.fist.bite`），敵機的 `dent` 是捏扁幾成，由 `src/tsl/combat/foe.ts` 與敵機的頂點著色器把外殼摺皺；音效 `fist_squeeze` 的四口要對著同一組時間。
-- 錄音在 `sfx/fist_*`、`metal_*`（後者三版輪播，敵機中彈也用），太低沉的幾顆在 `sound.ts` 的 `LEAN` 重配過；`fist_tear`、`fist_blowout` 用 `offset` 跳過開頭，斷開的瞬間才對得上畫面。`metal.ts` 的合成版只在錄音沒載到時頂替。
+- 錄音在 `sfx/fist_*`、`metal_*`（後者三版輪播，敵機中彈也用），太低沉的幾顆在 `sounds.ts` 的 `LEAN` 重配過；`fist_tear`、`fist_blowout` 用 `offset` 跳過開頭，斷開的瞬間才對得上畫面。`metal.ts` 的合成版只在錄音沒載到時頂替。
 
 **電弧網**：規則 `sim/arcweb.ts`、操作與演出 `arcweb.ts`、合成音 `spark.ts`，數字在 `data/arms.ts` 的 `arc`。閃電是 `plasma` 的第 11 種帶子，一條穿過三個目標，一幀最多用到第 27 條。折線要分三種粗細、越細偏得越少，否則短距離會糊成一團毛線。過載故意一架接一架竄過去：全部同一刻炸開，直向手機會整片白。導電的星球不管多大都爬滿半面，其他照星球大小縮放。
 

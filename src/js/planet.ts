@@ -11,7 +11,7 @@ import { createPlanetMat } from '../tsl/cosmos/planet';
 import { createCloudMat } from '../tsl/cosmos/clouds';
 import { createAuroraMat } from '../tsl/cosmos/aurora';
 import { createRingMat } from '../tsl/cosmos/ring';
-import { aaa, aaaCfg } from './aaa';
+import { aaa, aaaCfg, aaaU } from './aaa';
 
 // 低空立體雲只給精緻以上的畫質：VOL 是沿視線分幾段。舊引擎標準檔也開（4 段），這裡等真顯示卡的數字再決定
 const VOL = GFX === QUALITY.high ? 6 : GFX.real ? 8 : 0;
@@ -267,7 +267,8 @@ export const skins = {
         !v(U.uBore, w) &&
         !v(U.uFz, w) &&
         !v(U.uWB, w) &&
-        !v(U.uLB, x => x.x + x.z > 0),
+        !v(U.uLB, x => x.x + x.z > 0) &&
+        !aaaU.uXLCount.value,
       far = skins.lean() && d >= 2.7;
     const L = [(quiet ? 1 : 0) + (far ? 2 : 0), far ? 2 : 0];
     return this.all[this.on ? (L.find(i => this.ok[i]) ?? 0) : 0];

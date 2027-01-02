@@ -2,7 +2,7 @@
    放在銀河裡真正的位置上：遠看是天上的一塊雲，飛進去整片天空都是它。
    全部由獨立的座標雜湊決定，不取用恆星與行星的亂數，所以原本的宇宙一顆都不會變。
    超新星殘骸的中心一定是附近本來就有的脈衝星或磁星；其他星雲在靠近中心的地方挑一顆現成的恆星當目的地。
-   天空怎麼畫在 src/shaders/lib-nebula.glsl，由 universe.ts 的 skyJob 烤進天空貼圖。 */
+   天空怎麼畫在 src/tsl/lib/nebula.ts，由 heaven.ts 的 skyJob 烤進天空貼圖。 */
 import { NEBULAE, SPOTS } from '../data/nebulae';
 import { HOME, LV, cellStars, galaxy, info, type Star } from './galaxy';
 import { type P3, TAU, mix32, prng, sstep } from './math';

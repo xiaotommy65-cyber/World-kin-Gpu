@@ -23,7 +23,8 @@ import { spring, sprung } from './spring';
 import { game } from './state';
 import { store } from './store';
 import { TALL } from './ui';
-import { rig, univ } from './universe';
+import { rig } from './rig';
+import { univ } from './universe';
 import { WEAPONS } from './weapons';
 
 const REST: Required<Omit<Frame, 'tall' | 'T' | 'f' | 'slow' | 'next'>> = {

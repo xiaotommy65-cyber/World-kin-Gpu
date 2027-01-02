@@ -1,5 +1,5 @@
 /* ───────────── D1：WebGPU Compute Shader 2D FFT 物理海洋控制器 ─────────────
-   CPU 端僅在啟動時生成一次 Phillips/JONSWAP 初始頻譜 h0（< 3ms），
+   CPU 端僅在啟動時生成一次 Phillips 初始頻譜 h0（< 3ms），
    每幀把 16 步併成一道 Compute Pass 送出（沒有水的星球不算），輸出可無縫平鋪的 128×128 RGBA16Float 動態海浪場。
    WebGL2 降級後端或 ?legacy=1 時完全不啟動，維持零額外開銷。 */
 import * as THREE from './three';

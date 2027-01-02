@@ -3,7 +3,8 @@
    所以裝置再慢也只是等久一點，影片不會掉幀。聲音另外混好再一起裝進 .mp4（src/sim/mp4.ts）。 */
 import { mp4, type Track } from '../sim/mp4';
 import { clamp } from './core';
-import { BALANCE, sfx } from './sound';
+import { sfx } from './sound';
+import { BALANCE } from '../data/sounds';
 
 const RATE = 48000;
 /** 影片裡的一聲：第幾秒開始、左右、何時停 */

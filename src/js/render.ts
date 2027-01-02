@@ -3,6 +3,7 @@ import * as THREE from './three';
 import * as TSL from 'three/tsl';
 import { $, CALM, GFX, PI, Q, TOUCH, TUNE, V3, typeOf } from './core';
 import { aaa, aaaCfg, aaaU } from './aaa';
+import { settle } from './settle';
 import { late } from './late';
 import { RenderGraph, RenderPassContext } from './render-graph';
 import { HUBS } from './glsl';
@@ -203,7 +204,6 @@ export const post = new (class {
   declare ana2RT: RT;
   declare cmpRT: RT;
   declare gtaoMat: any;
-  declare mergeMat: any;
   declare gtaoBlurMat: any;
   declare godraysMat: any;
   declare volMat: any;
@@ -278,13 +278,11 @@ export const post = new (class {
     this.ana2RT = new THREE.RenderTarget(4, 4, hf);
     this.cmpRT = new THREE.RenderTarget(4, 4, { depthBuffer: false });
     this.gtaoMat = null;
-    this.mergeMat = null;
     this.gtaoBlurMat = null;
     this.godraysMat = null;
     this.volMat = null;
     this.volBlurMat = null;
-    this.ana1Mat = null;
-    this.ana2Mat = null;
+    this.ana1Mat = this.ana2Mat = null;
     this.currVP = new THREE.Matrix4();
     this.invCurrVP = new THREE.Matrix4();
     this.pic = this.rt;
@@ -677,7 +675,7 @@ export const post = new (class {
     // 2. 主世界深度階段（pre_overlay）：接觸陰影、霧與光柱都照世界的深度算，要趕在座艙清掉深度之前
     if (useDepth) {
       this.graph.runStage('pre_overlay', ctx, true);
-      if (this.over.k > 0) this.merge(target);
+      if (this.over.k > 0) settle(target);
     }
 
     // 3. 疊繪第一人稱座艙與 46 骨機甲手臂（座艙內裝清深度蓋在主世界上，保持絕對銳利不被空間霧氣汙染）
@@ -732,32 +730,6 @@ export const post = new (class {
     this.mark();
   }
 
-  /** 座艙要疊上去之前，先把只屬於世界的三樣併進畫面，它們才不會蓋到座艙與手臂；併過的就不再於調色時合成 */
-  merge(rt: RT) {
-    const u = this.comp.uniforms,
-      M = late.postAAA.now;
-    if (!M || !(u.uAOOn.value || u.uVolOn.value || u.uRaysOn.value)) return;
-    this.mergeMat ||= M.createMergeMat({
-      tAO: { value: null },
-      tVol: { value: null },
-      tRays: { value: null },
-      tE: { value: null },
-      uOn: { value: new V3() },
-      uExpo: u.uExpo,
-      uDim: u.uDim,
-      uAd: u.uAd,
-      uPx: u.uPx,
-    });
-    const m = this.mergeMat.uniforms;
-    m.tAO.value = this.aoBlur.texture;
-    m.tVol.value = this.volBlurRT.texture;
-    m.tRays.value = this.raysRT.texture;
-    m.tE.value = this.eye[this.ei].texture;
-    m.uOn.value.set(u.uAOOn.value, u.uVolOn.value, u.uRaysOn.value);
-    blit(this.mergeMat, rt);
-    u.uAOOn.value = u.uVolOn.value = u.uRaysOn.value = 0;
-  }
-
   /** 把 src 的亮部收成一張光暈，結果在 mips[0] */
   glow(src: RT) {
     this.mips.forEach((m, i) => {
@@ -798,7 +770,7 @@ export const post = new (class {
     try {
       const near = { ...this.passCtx, near: 1 };
       for (const p of this.graph.all) if (p.enabled(near)) p.run(near);
-      this.merge(this.rtD);
+      settle(this.rtD);
     } finally {
       rehearse = null;
     }

@@ -384,7 +384,7 @@ export class SoundManager {
       this.clean.connect(cap).connect(g(0.5)).connect(shape).connect(this.out);
       // 每條各分一般與優先；優先的不會被 duck 壓下去
       const bus = (...to: any) => {
-        const n = g(1);
+        const n = g(this.base);
         to.forEach((x: any) => n.connect(x));
         return n;
       };
@@ -660,8 +660,7 @@ export class SoundManager {
     if (t === undefined || t < this.hush) return;
     for (const k in this.lines)
       for (const g of [this.lines[k].bus.gain, this.lines[k].prio.gain]) {
-        g.cancelScheduledValues(t);
-        if (sec) g.setTargetAtTime(Math.min(low, this.base), t, 0.04);
+        soft(g, sec ? Math.min(low, this.base) : this.base, t, 0.04);
         g.setTargetAtTime(this.base, t + sec, 0.2);
       }
   }

@@ -6,10 +6,11 @@ import * as THREE from './three';
 import { $, GFX, clamp } from './core';
 import { sfx } from './sound';
 import { post, renderer, scene, shakeCam } from './render';
-import { aaa, aaaCfg } from './aaa';
+import { PLAIN, aaa, aaaCfg } from './aaa';
 import { air, atmo, clouds, globe, skins } from './planet';
 import { ship } from './ship';
 import { stars } from './stars';
+import { fold } from './fold';
 import { resize, scale } from './loop';
 
 let full = false; // 連遊戲中每一格另外要準備的（機體影子、大氣表）一起量
@@ -74,6 +75,10 @@ const layer = (k: 'volumetric' | 'anamorphic') => () => {
   aaaCfg[k] = false;
   return () => (aaaCfg[k] = was);
 };
+const unfold = () => {
+  fold.part = 0;
+  return () => (fold.part = 1);
+};
 const classic = () => {
   const on = aaa.on;
   aaa.set(false);
@@ -95,8 +100,13 @@ const CASES: Case[] = [
   ['原版畫面', classic],
   ['連同影子與大氣表', () => ((full = true), () => (full = false))],
 ];
+/** 快速測試只看最要緊的；沒有新光影時，關掉它們的那幾項也不必量 */
+const QUICK: Case[] = CASES.slice(0, 2),
+  LIST = aaa.on && !PLAIN ? CASES : CASES.filter(c => !['不畫星際薄霧', '不畫鏡頭橫光', '原版畫面'].includes(c[0]));
 /** 特效滿天飛的那一刻只量和特效有關的 */
-const FIRE: Case[] = [CASES[0], ['不抗鋸齒', edge(0)]];
+const FIRE: Case[] = fold.on
+  ? [CASES[0], ['特效不分段', unfold], ['不抗鋸齒', edge(0)]]
+  : [CASES[0], ['不抗鋸齒', edge(0)]];
 export const probe = {
   list: CASES,
   i: 0,
@@ -106,10 +116,11 @@ export const probe = {
   out: [] as [string, string[]][],
   size: '',
   busy: false,
+  quick: false,
   start(at: string) {
     this.at = at;
     this.i = 0;
-    this.list = at === '轟炸' ? FIRE : CASES;
+    this.list = this.quick ? QUICK : at === '轟炸' ? FIRE : LIST;
     WORLDKILN.hold = true; // 每種情況都畫同一刻
     this.out.push([at, []]);
   },
@@ -183,7 +194,9 @@ export const lab = {
     if (this.el) $('#lab p').textContent = s;
   },
   tick(sec: number, what: string) {
-    this.say(`正在測試：${what}（第 ${Math.floor(sec)} 秒，全程約兩分鐘）。螢幕快暗掉時點一下就好，不要切到別的程式。`);
+    this.say(
+      `正在測試：${what}（第 ${Math.floor(sec)} 秒，全程約${probe.quick ? '四十秒' : '兩分鐘'}）。螢幕快暗掉時點一下就好，不要切到別的程式。`,
+    );
   },
   done(report: string, note: string) {
     this.lock?.release().catch(() => {});

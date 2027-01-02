@@ -2,6 +2,7 @@
 import * as THREE from './three';
 import { Q, $, PLANETS, typeOf } from './core';
 import { bakeMat, camera, canvas, cook, post, quad, renderer, scene } from './render';
+import { fold } from './fold';
 import { aaa } from './aaa';
 import { city } from './city';
 import { air, detail, globe, land, skins } from './planet';
@@ -65,14 +66,18 @@ export const gpu = {
         c.frustumCulled = false;
       });
     const rt = renderer.getRenderTarget();
+    const later = list.flatMap(o => fold.seconds(o));
+    list = list.filter(o => o !== fold.mesh); // 它讀的深度要等真的分段時才建，輪到它再編
     renderer.setRenderTarget(post.stage);
     // 引擎預編時看的是畫布有沒有深度，不是上面那塊有沒有：不先打開，編出來的沒有深度、真的要畫時用不上，又得當場重編
     (renderer as any).depth = true;
-    const jobs = list.map(o =>
+    const go = (o: THREE.Object3D) =>
       renderer
         .compileAsync(o, cam, into)
-        .catch((e: any) => console.warn('著色器編譯失敗', o.name || (o as any).material?.name || o.type, e)),
-    );
+        .catch((e: any) => console.warn('著色器編譯失敗', o.name || (o as any).material?.name || o.type, e));
+    const jobs = list.map(go);
+    renderer.setRenderTarget(fold.full); // 手機分兩段畫時，特效是疊在這一張上
+    jobs.push(...later.map(go));
     (renderer as any).depth = false;
     renderer.setRenderTarget(rt);
     for (const [c, v, f] of was) [c.visible, c.frustumCulled] = [v, f];

@@ -84,8 +84,9 @@ function bindDynamicTex(node: any, box: { value: any }, fallback: any) {
 }
 
 /** 綁定 { value } 標量／向量／矩陣 uniform（每次繪製自動讀最新 value） */
-export const refU = (box: { value: any }, type: string): any => {
+export const refU = (box: { value: any; fixed?: number }, type: string): any => {
   if (!box) throw new Error(`refU(${type}) received undefined box`);
+  if (box.fixed !== undefined) return float(box.fixed); // 這次開遊戲都不會變（見 aaa.ts 的 PLAIN），寫成常數，用不到的段落整段消失
   return (box as any)?.isUniformNode ? box : reference('value', type, box);
 };
 

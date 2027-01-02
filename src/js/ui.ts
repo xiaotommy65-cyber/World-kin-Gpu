@@ -1,5 +1,6 @@
 /* ───────────── 選單、武器庫、圖鑑、設定、開始畫面 ───────────── */
-import { $, CALM, KNOBS, PI, PLANETS, Q, TUNE, clamp, gfxPref, lerp, rnd, saveTune, sstep } from './core';
+import { look } from './look';
+import { $, CALM, KNOBS, PI, PLANETS, TUNE, clamp, lerp, rnd, saveTune, sstep } from './core';
 import { game } from './state';
 import { orbit } from './render';
 import { FEATS, store } from './store';
@@ -310,22 +311,7 @@ export const ui: UiShape = {
       };
       this.foes();
     }
-    for (const b of document.querySelectorAll<any>('#gfx button')) {
-      b.setAttribute('aria-pressed', b.dataset.q === gfxPref);
-      b.onclick = () => {
-        if (b.dataset.q === gfxPref) return;
-        try {
-          localStorage.setItem('worldkiln.gfx', b.dataset.q);
-        } catch {}
-        store.save();
-        sessionSet('go');
-        if (Q.has('q')) {
-          const u = new URL(location.href);
-          u.searchParams.delete('q');
-          location.replace(u);
-        } else location.reload();
-      };
-    }
+    look();
     for (const b of document.querySelectorAll<any>('#pace button'))
       b.onclick = () => {
         pace.set(b.dataset.f);
@@ -391,9 +377,10 @@ export const ui: UiShape = {
       if (this.title) this.start();
       openStudio();
     };
-    $('#bLab').onclick = () => {
+    const test = (quick = false) => {
       store.save();
       sessionSet('bench');
+      if (quick) sessionSet('quick');
       if (sessionHas('bench')) return location.reload();
       // 不准記東西的瀏覽器帶不過重新載入：就地測，之後都不存檔，按「結束」才重新載入
       store.off = true;
@@ -401,9 +388,11 @@ export const ui: UiShape = {
       if (this.title) this.start();
       openTuner().then(() => {
         late.tuner.now!.tuner.open(false);
-        late.tuner.now!.bench.auto(Promise.resolve());
+        late.tuner.now!.bench.auto(Promise.resolve(), quick);
       });
     };
+    $('#bLab').onclick = () => test();
+    $('#bQuick').onclick = () => test(true);
     $('#bTune').setAttribute(
       'aria-pressed',
       KNOBS.some(k => TUNE[k[1]] !== k[3]),

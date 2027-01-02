@@ -76,7 +76,11 @@
 - **佔位貼圖**：晚一點才換上真貼圖的地方，佔位的那張要先過 `helpers.ts` 的 `soft()`（平滑取樣、可重複）。取樣方式在編譯時就定死，預設的最近點會讓之後的真貼圖變成一格一格的大方塊。
 - **實例模型的頂點**：`positionLocal`、`normalLocal` 已經乘過每個實例的位置，`modelWorldMatrix` 卻沒有。起點一律用 `helpers.ts` 給的三個，不要直接拿引擎的。
 - **立方體貼圖的左右**：WebGPU 取樣時一律左右相反，WebGL2 只有「不是自己烤的」才相反，而且自己烤的上下顛倒。要轉就照 `sky.ts` 的 `uGL` 做，兩種後端都拍過。
-- **省效能的開關**：新增的效果一律能用網址逐項開關（`?fx=ssgi,-gtao`、`?look=film`），先關著比，不要直接刪。離地 0.9 半徑以上不跑近景效果，見 `render.ts` 的 `ctx.near`。
+- **解析度只在一個地方算**：`loop.ts` 的 `sharp()`，下限是 `core.ts` 每檔的 `floor`。別處不准再乘一次：以前自動降解析度和後製各縮一道，相乘之後「極致」反而最糊。
+- **抗鋸齒用硬體的 4 倍**（WebGPU 只有 1 或 4，寫 2 等於沒有）。沒有逐物件的移動向量之前，不做靠前幾幀拼畫面的抗鋸齒或放大（TAA、TAAU）：同鏡位比過，同樣的像素量它比較糊，邊緣也有鋸齒。
+- **反射、反彈光這類螢幕空間效果**（SSR、SSGI）要先有法線與粗糙度的緩衝才做；只靠深度猜，粗糙的岩壁和雲也會反光。
+- **改後製要在 1080p 看**：小圖看不出條紋。讀深度圖的取樣點要先對到格子中央（`gtao.ts` 的 `snap`）。
+- **省效能的開關**：新增的效果一律能用網址逐項開關（`?fx=-gtao`、`?look=film`），先關著比，不要直接刪。離地 0.9 半徑以上不跑近景效果，見 `render.ts` 的 `ctx.near`。
 - **讀回顯示卡只能非同步**：人口分布看 `scars.owed`，歸零才算得準、才能蓋城；測試先 `await WORLDKILN.scars.wait()`。
 - **WebGPU 裝置分級與延遲載入**：AAA 後製（`post-aaa.ts` + `cinematic-luts.ts`）、Compute 管線（`gpu-fx.ts`）、CC0 PBR 貼圖（`pbr-pack.ts`）皆走 `late.ts` 動態載入；WebGL2 與省電檔（`off`）零下載。計時一律用 Three.js r188 `THREE.GPUTimer`（勿用已移除的 `trackTimestamp` / `resolveTimestampsAsync`）。3D `StorageTexture` 寫入需先包 `storageTexture3D(tex).toWriteOnly()`。`BRDF_EON` 務必鉗制上限（`min(eonRaw, al * 1.28)`）並乘 `smoothstep(0.02, 0.22, nd)`，避免掠射角輪廓 `s / max(NL, NV)` 奇異值爆亮。
 - 著色器裡 `pow` 的底數先夾在 0 以上：一個 NaN 像素會被光暈擴散成整片黑。`tri()` 換軸時兩個座標要一起換。切門檻的雜訊用 `fbr()`，用 `fbm()` 會出現方方的邊，但地形不要改用它。

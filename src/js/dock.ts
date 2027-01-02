@@ -871,8 +871,8 @@ function hang(dt: number, t: number) {
 
 /* ── 畫一張 ── 影子 → 倒影 → 房間 → 光暈 → 上螢幕 */
 function draw() {
-  const w = post.fullW,
-    h = post.fullH;
+  const w = post.rt.width,
+    h = post.rt.height;
   if (rtMain.width !== w || rtMain.height !== h) {
     rtMain.setSize(w, h);
     rtMir.setSize(max(4, round(w * 0.4)), max(4, round(h * 0.4)));

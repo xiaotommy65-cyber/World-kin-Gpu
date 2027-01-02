@@ -1,0 +1,16 @@
+這個資料夾：不碰螢幕也能玩（手勢、語音）要的檔案，開了才會下載。
+
+hand.task    Google MediaPipe Hand Landmarker（full）。模型卡寫明 Apache License 2.0。
+             https://storage.googleapis.com/mediapipe-assets/ 取得，未修改。
+vision.js、vision.wasm、hands.js 的一部分
+             @mediapipe/tasks-vision 0.10.32，Apache License 2.0，組裝時由 npm 套件複製，未修改。
+             固定這一版：1.0 起會把使用統計送給 Google。
+hands.js 其餘部分、src/assist/
+             Sidecar Assist SDK，本專案作者自己做的。
+vesper/      小螢（Vesper）的英文錄音，本專案作者提供的合成語音（聲線 Aoede），不是真人。
+             來源工具與公開使用的條件還沒確認，所以沒有放進版本庫；沒有這個資料夾時只有字幕。
+
+tests/hand.jpg
+             測試用的手部照片，取自 Google MediaPipe 的測試資料（Apache License 2.0），縮小過。
+
+Apache License 2.0 全文在 LICENSE-Apache-2.0.txt。

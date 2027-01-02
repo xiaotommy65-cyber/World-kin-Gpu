@@ -7,6 +7,7 @@ import { fold } from './fold';
 import { FrameClock } from './frame-clock';
 import type { Glow } from './glow';
 import { SLIM, aaa, aaaCfg, aaaU } from './aaa';
+import { settle } from './settle';
 import { late } from './late';
 import { RenderGraph, RenderPassContext, keepSamples } from './render-graph';
 import { HUBS } from './glsl';
@@ -282,8 +283,7 @@ export const post = new (class {
     this.godraysMat = null;
     this.volMat = null;
     this.volBlurMat = null;
-    this.ana1Mat = null;
-    this.ana2Mat = null;
+    this.ana1Mat = this.ana2Mat = null;
     this.currVP = new THREE.Matrix4();
     this.invCurrVP = new THREE.Matrix4();
     this.pic = this.rt;
@@ -374,7 +374,6 @@ export const post = new (class {
     this.passCtx = {
       scene: null,
       cam: null,
-      activeCam: null,
       rd: 0,
       width: 4,
       height: 4,
@@ -480,7 +479,7 @@ export const post = new (class {
       })
       .add({
         name: 'gtao',
-        stage: 'post_overlay',
+        stage: 'pre_overlay',
         enabled: ctx => aaaCfg.gtao && ctx.near > 0,
         resize: (w, h) => {
           const hw = Math.max(4, w >> 1),
@@ -505,14 +504,15 @@ export const post = new (class {
             });
             this.gtaoBlurMat = M.createGTAOBlurMat({
               tAO: { value: this.aoRaw.texture },
+              tScene: { value: this.rtD.texture },
               uPx: { value: new THREE.Vector2() },
             });
           }
-          const activeCam = ctx.activeCam;
-          const tanY = Math.tan(((activeCam.fov || 38) * PI) / 360);
-          const tanX = tanY * (activeCam.aspect || ctx.compUniforms.uAsp.value || 1);
+          const cam = ctx.cam;
+          const tanY = Math.tan(((cam.fov || 38) * PI) / 360);
+          const tanX = tanY * (cam.aspect || ctx.compUniforms.uAsp.value || 1);
           this.gtaoMat.uniforms.uPx.value.set(1 / ctx.width, 1 / ctx.height);
-          this.gtaoMat.uniforms.uProj.value.set(tanX, tanY, activeCam.near || 0.05, activeCam.far || 300);
+          this.gtaoMat.uniforms.uProj.value.set(tanX, tanY, cam.near || 0.05, cam.far || 300);
           this.gtaoBlurMat.uniforms.uPx.value.set(1 / this.aoRaw.width, 1 / this.aoRaw.height);
           this.gtaoMat.uniforms.uStrength.value = 1.55 * ctx.near;
           blit(this.gtaoMat, this.aoRaw);
@@ -650,7 +650,6 @@ export const post = new (class {
     const ctx = this.passCtx;
     ctx.scene = scene;
     ctx.cam = cam;
-    ctx.activeCam = this.over.k > 0.9 && (this.over as any).cam ? (this.over as any).cam : cam;
     ctx.rd = rd;
     ctx.width = target.width;
     ctx.height = target.height;
@@ -661,9 +660,10 @@ export const post = new (class {
     const alt = aaaU.uHasPlanet.value > 0.5 ? cam.position.length() - 1 : 9;
     ctx.near = Math.max(0, Math.min(1, (0.9 - alt) / 0.45));
 
-    // 2. 主世界深度階段（pre_overlay）：於座艙 clearDepth() 前執行體積空間場與丁達爾光柱，避免深度被覆蓋
+    // 2. 主世界深度階段（pre_overlay）：接觸陰影、霧與光柱都照世界的深度算，要趕在座艙清掉深度之前
     if (useDepth) {
       this.graph.runStage('pre_overlay', ctx, true);
+      if (this.over.k > 0) settle(target);
     }
 
     // 3. 疊繪第一人稱座艙與 46 骨機甲手臂（座艙內裝清深度蓋在主世界上，保持絕對銳利不被空間霧氣汙染）
@@ -675,7 +675,7 @@ export const post = new (class {
 
     this.lens(cam);
 
-    // 4. 光暈；覆蓋後階段（post_overlay：GTAO、寬銀幕變形耀斑）夾在中間，這時 mips[0] 還是只縮過、沒疊過的亮部
+    // 4. 光暈；覆蓋後階段（post_overlay：寬銀幕變形耀斑）夾在中間，這時 mips[0] 還是只縮過、沒疊過的亮部
     this.mark('光暈');
     this.glow(this.pic, () => {
       if (!useDepth) return this.graph.disableAll(ctx);
@@ -758,6 +758,7 @@ export const post = new (class {
     try {
       const near = { ...this.passCtx, near: 1 };
       for (const p of this.graph.all) if (p.enabled(near)) p.run(near);
+      settle(this.rtD);
     } finally {
       rehearse = null;
     }

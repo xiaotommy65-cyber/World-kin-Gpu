@@ -288,6 +288,7 @@ let last = performance.now();
 export let clock = 0; // 畫面時間：暫停、慢動作時照走
 const _rp = new V3();
 export function advance(rd: number) {
+  late.assist.now?.assist.tick(rd);
   const D = late.drone.now?.drone; // 拍照中：時間由無人機決定，凍結時整個世界停住
   if (D?.on && !(rd = D.tick(rd))) return;
   let ts = game.time * game.slow;
@@ -394,6 +395,7 @@ function frame(now: number) {
   const Y = late.dock.now?.dock; // 改裝所開著：遊戲停住，整張畫面歸它
   if (Y?.on) {
     Y.frame(WORLDKILN.hold ? 0 : rd);
+    if (!WORLDKILN.hold) late.assist.now?.assist.tick(rd); // 遊戲停住了，還是要能用說的換塗裝
     return Y.ready ? perf.tick(raw, performance.now() - c0) : perf.relax();
   }
   if (!WORLDKILN.hold) advance(rd);

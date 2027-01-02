@@ -77,6 +77,7 @@ interface FlightShape {
   own: number[];
   auto: boolean;
   still(): boolean;
+  keep: boolean; // 用說的叫它前進：放開螢幕也繼續飛
   drive(rd: any): void;
   burst(x?: number, z?: number): any;
   pilot(): any;
@@ -174,7 +175,8 @@ export const flight: FlightShape = {
   own: [0, 0],
   auto: false,
   // 有搖桿的手機放手就停在原地，不自動巡航
-  still: () => input.touch && FAN.matches,
+  keep: false,
+  still: () => input.touch && FAN.matches && !flight.keep,
   ig: 0,
   pulse: false,
   eye: null,
@@ -370,7 +372,7 @@ export const flight: FlightShape = {
   // 滑鼠離畫面中央越遠轉越快；中間留一塊不動的區域，方便瞄準
   mouse() {
     if (input.look || input.still) this.k = 0;
-    if (input.touch || !input.over || input.look || input.still || latch.o) return [0, 0];
+    if (input.touch || !input.over || input.look || input.still || latch.o || latch.at) return [0, 0];
     const d = (v: number, z: number) => (Math.abs(v) < z ? 0 : ((Math.abs(v) - z) / (1 - z)) * Math.sign(v));
     return [-d(input.nx, 0.16) * this.k, d(input.ny, 0.18) * this.k * 0.8];
   },

@@ -33,15 +33,4 @@ export const gpuCompute = {
     (renderer as any).compute(computeNode);
     return true;
   },
-
-  /** 非同步派發 Compute 節點（供離線預烤或初始化階段使用） */
-  async dispatchAsync(computeNode: any): Promise<boolean> {
-    if (!this.supported || !computeNode) return false;
-    if (typeof (renderer as any).computeAsync === 'function') {
-      await (renderer as any).computeAsync(computeNode);
-    } else {
-      (renderer as any).compute(computeNode);
-    }
-    return true;
-  },
 };

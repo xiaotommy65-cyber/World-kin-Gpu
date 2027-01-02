@@ -21,7 +21,6 @@
     "src/js/rack.ts": 974,
     "src/js/render.ts": 878,
     "src/js/solid.ts": 825,
-    "src/js/sound.ts": 1331,
     "src/js/ui.ts": 912,
     "src/js/weapons.ts": 1026,
     "src/sim/arms.ts": 904,
@@ -43,9 +42,50 @@
   "idle": [],
   "放寬": {
     "src/js/flight.ts": "用說的叫它前進、副駕代瞄的兩個接點",
-    "src/js/sound.ts": "有人說話時遊戲聲音讓開",
     "src/js/ui.ts": "設定頁的手勢與語音開關",
     "src/assist/patchTracker.ts": "使用者另外做的手勢語音套件，原樣收進來，不拆",
     "src/assist/voiceCommandRouter.ts": "使用者另外做的手勢語音套件，原樣收進來，不拆"
+  },
+  "趟數": {
+    "low": {
+      "遠": [
+        15,
+        1.7
+      ],
+      "近": [
+        15,
+        1.7
+      ]
+    },
+    "mid": {
+      "遠": [
+        19,
+        2.9
+      ],
+      "近": [
+        19,
+        2.9
+      ]
+    },
+    "high": {
+      "遠": [
+        19,
+        3.2
+      ],
+      "近": [
+        21,
+        3.7
+      ]
+    },
+    "ultra": {
+      "遠": [
+        19,
+        3.2
+      ],
+      "近": [
+        21,
+        3.7
+      ]
+    }
   }
 }

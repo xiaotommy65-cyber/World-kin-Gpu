@@ -42,6 +42,7 @@ const {
   dFdx,
   dFdy,
   fwidth,
+  log2,
   varying,
 } = TSL as any;
 
@@ -261,7 +262,7 @@ export function createCockpitMat(U: Record<string, any>, opts: { pike?: boolean 
         // D4 CC0 metal_plate 微拉絲刮痕粗糙度＋深沉陽極黑鋼座艙內裝
         const mCab = vec3(0.5, 0.5, 0.5).toVar();
         If(uAAA.greaterThan(0.5).and(uMetalPBR.greaterThan(0.5)), () => {
-          mCab.assign(tMetalNrm.sample(vO.xy.add(vec2(vO.z.mul(0.65), vO.z.mul(0.31))).mul(16.0)).level(0.0).rgb);
+          mCab.assign(tMetalNrm.sample(vO.xy.add(vec2(vO.z.mul(0.65), vO.z.mul(0.31))).mul(16.0)).level(clamp(log2(max(px.mul(16.0 * 512.0), 1.0)), 0.0, 9.0)).rgb);
           n.assign(normalize(n.add(vec3(mCab.x.sub(0.5), mCab.y.sub(0.5), float(0.0)).mul(0.1))));
         });
         const alCab = mix(al, al.mul(0.68), uAAA);

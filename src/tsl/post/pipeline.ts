@@ -194,8 +194,6 @@ export function buildPostFinalNode(
   const tLut3D = refTex3D(aaaU.tLut3D);
   const uLook = refU(aaaU.uLook, 'float');
   const uLutOn = refU(aaaU.uLutOn, 'float');
-  const tLensDirt = refTex2D(aaaU.tLensDirt);
-  const uDirtOn = refU(aaaU.uDirtOn, 'float');
   const tCmp = refTex2D(U.tCmp);
   const uAAA = refU(aaaU.uAAA, 'float');
   const uSplit = refU(aaaU.uSplit, 'float');
@@ -447,11 +445,6 @@ export function buildPostFinalNode(
     });
     If(uAnaOn.greaterThan(0.5), () => {
       c.addAssign(tAna.sample(toRT(uv)).level(0.0).rgb.mul(uBloom.mul(0.28).add(0.14)).mul(flareGuard).mul(core));
-    });
-    // Phase 2E #1：光學鏡頭微塵（僅於強光／太陽／爆炸光暈掃過處浮現）
-    If(uDirtOn.greaterThan(0.5).and(uAAA.greaterThan(0.5)), () => {
-      const dirt = tLensDirt.sample(toRT(uv)).level(0.0).rgb;
-      c.addAssign(dirt.mul(bloomSample).mul(0.34).mul(flareGuard).mul(core));
     });
 
     // 套用自動曝光適應

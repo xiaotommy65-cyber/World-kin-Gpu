@@ -191,7 +191,7 @@
 | 動態環境光 | `craft/ibl.ts` | 有 | 有 | 有 |
 | 接觸陰影 `gtao` | `post-aaa.ts` | 無 | 有 | 有 |
 | 光柱 | `post-aaa.ts` | 無 | 有 | 有 |
-| 體積星雲、極光、寬銀幕耀斑、鏡頭微塵 | `post/volumetric.ts` 等 | 有 | 有 | 有 |
+| 體積星雲、極光、寬銀幕耀斑 | `post/volumetric.ts` 等 | 有 | 有 | 有 |
 | 計算著色器：立體雲密度 | `cosmos/cloud3d.ts` | 64³ | 96³ | 128³ |
 | 計算著色器：火雨 | `gpu-embers.ts` | 1.6 萬 | 9.8 萬 | 19.7 萬 |
 | 計算著色器：熔岩餘熱 | `lava-compute.ts` | 256 | 512 | 512 |

@@ -48,7 +48,7 @@
 - `npm run check` 會沿用內容一模一樣、以前或在 GitHub 上通過的分段（全新的容器也是），所以修好再跑只會跑還沒過的。要全部真的跑，設 `WK_FRESH=1`。
 - 一段在 GitHub 上超過三分鐘就拆開，並寫進 `affected.mjs` 的 `KIN`：整體時間由最慢的那台決定，而每台快慢會差到四倍。
 - `stills`、`vistas` 是固定鏡位的畫面比對：沒過代表畫面變了，不代表做錯。先看 `.shots/stills/`，故意改的就照提示用 `WK_KEEP` 更新樣張、一起 commit，並在回報裡附上新舊對照。
-- **棘輪**（`tests/ratchet.mjs`，基準在 `tests/ratchet.json`）：`any` 的數量、超過 800 行的檔、自動降解析度的下限、沒有地方讀的設定，只准變好。變好了跑 `npm run tighten` 收緊；要放寬得手動改數字，並在同一個檔寫理由。新檔一律 800 行以內。
+- **棘輪**（`tests/ratchet.mjs`，基準在 `tests/ratchet.json`）：`any` 的數量、超過 800 行的檔、自動降解析度的下限、沒有地方讀的設定、每張畫面畫幾趟（`passes` 分段），只准變好。變好了跑 `npm run tighten` 收緊；要放寬得手動改數字，並在同一個檔寫理由。新檔一律 800 行以內。
 - 哪個檔案對應哪些分段寫在 `tests/affected.mjs`，新增原始檔要補一筆（`test:sim` 會提醒）。一段一個檔在 `tests/parts/`，放進去就會跑，共用的工具在 `kit.mjs`，調度在 `run.mjs`；同時最多三個瀏覽器，不要另外再開。
 - 分段預設**不畫 3D**，快很多：要看畫面的那幾項前後用 `g.draw(1)`、`g.draw(0)` 包起來，忘了會直接失敗。看畫面的主力是 `render`、`core`、`exotic`，改了外觀一定要跑。
 - 畫面上只印沒過的項目，全文在 `.cache/logs/分段.log`。失敗會附亂數種子，`WK_SEED=種子 npm test -- 分段` 可以照樣重來；偶爾才失敗的用 `npm test -- 分段 --repeat 6` 抓。**偶發失敗要找根因**，不要重跑到過為止。

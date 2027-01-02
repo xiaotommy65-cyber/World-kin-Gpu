@@ -14,8 +14,8 @@ export const KIN = { render: 'ultra skins fine stills vistas', core: 'pace', lea
 const js = {
   // 底層：誰都會用到，壞了到處都壞
   'core state space three main wire bus glsl range pool spring': ALL,
-  render: LOOK + ' lean photo',
-  'aaa ibl render-graph compute ocean-fft pbr-pack post-aaa gpu-fx cloud3d gpu-embers lava-compute gpu-cull cinematic-luts': LOOK + ' lean photo',
+  render: LOOK + ' lean photo passes',
+  'aaa ibl render-graph compute ocean-fft pbr-pack post-aaa gpu-fx cloud3d gpu-embers lava-compute gpu-cull cinematic-luts': LOOK + ' lean photo passes',
   wear: LOOK + ' wear lean photo universe',
   'planet scars': LOOK + ' weapons collapse lean mend',
   crew: 'save weapons collapse mend',
@@ -75,7 +75,7 @@ const js = {
   exodus: 'exodus react',
   'damage ruin shutter': 'camera collapse weapons arsenal foes save replay',
   // 聲音
-  sound: 'files collapse music feel models',
+  'sound synth': 'files collapse music feel models',
   'music stream': 'music models files',
   'feel radio haptics': 'feel react fingers',
   // 操作與介面
@@ -156,10 +156,11 @@ const data = {
   ride: 'flight ship helm view',
   tracks: 'music models',
   radio: 'feel',
+  sounds: 'files collapse music feel models',
   shots: 'photo replay camera',
   vfx: 'lance rack replay',
   cine: 'cine lance',
-  'assist sounds': 'assist',
+  'assist syllables': 'assist',
   paints: 'ship rack',
 };
 const table = new Map();
@@ -172,7 +173,7 @@ const RULES = [
   [/^src\/.*\.d\.ts$|^src\/sim\/tsconfig\.json$|^tsconfig\.json$/, NONE], // 只影響型別檢查
   [/^(src\/)?assist\/|^tests\/hand\.jpg$/, 'assist'],
   [/^src\/js\/armory\//, 'menu touch phone arsenal course fit'], // 武器庫的造型，一把一檔
-  [/^src\/tsl\//, LOOK + ' photo'],
+  [/^src\/tsl\//, LOOK + ' photo passes'],
   [/^src\/[\w-]*phone[\w-]*\.css$/, 'hush phone touch thumbs menu fit'],
   [/^src\/guide\.css$/, 'guide feel'],
   [/^src\/.*\.css$/, 'hush touch phone menu weapons photo fit'],

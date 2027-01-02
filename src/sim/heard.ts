@@ -1,10 +1,10 @@
 /* ───────────── 聽懂中文 ─────────────
    語音辨識給的是字，這裡比的是「聲音」和「意思」，不看字是否相同，全部在本機算。
-   聲音：每個字換成讀音（src/data/sounds.ts）。同音幾乎滿分；ㄣㄥ、ㄓㄗ、ㄔㄘ、ㄕㄙ、ㄌㄋ、ㄌㄖ、ㄈㄏ 分不清也算對，只扣一點。
+   聲音：每個字換成讀音（src/data/syllables.ts）。同音幾乎滿分；ㄣㄥ、ㄓㄗ、ㄔㄘ、ㄕㄙ、ㄌㄋ、ㄌㄖ、ㄈㄏ 分不清也算對，只扣一點。
    意思：先去掉「幫我」「一下」這種客氣話，再把動詞拆出來，剩下的和名詞比。所以「開啟地圖」「看星圖」「把地圖打開」是同一件事，不必一句一句列。
    judge() 回傳最像的那個動作與把握；夠不夠做、要不要反問，由 verdict() 決定。 */
 import { AIMS, ARMS, DEEDS, ORDERS, WORDS } from '../data/assist';
-import { SOUNDS } from '../data/sounds';
+import { SOUNDS } from '../data/syllables';
 
 /** o 是另一個讀音（音樂、快樂；調高、調查） */
 export type Syl = { c: string; s: string; f: string; o?: string };

@@ -153,3 +153,4 @@ body.pure :is(#rDead,#again){display:none}
 body.hush .hud:not(#helm,#radio,#foe,#end,#reel),body.hush #bZero{opacity:0!important;transition:opacity 1.4s}
 body.hush :is(#time,#worlds,#nb :is(#bJump,#bFly,#bMap),.arm,#bArms,#rail,#marks) ,body.hush :is(#time,#worlds,#marks) button{pointer-events:none!important}
 body.hush canvas#view{cursor:none}
+body.dawn .hud:not(#helm,#radio,#foe,#end,#reel,#guide){opacity:0!important;transition:opacity .5s}

@@ -5,8 +5,10 @@
 import * as THREE from './three';
 import { $, GFX, clamp } from './core';
 import { post, renderer, scene, shakeCam } from './render';
+import { aaa, aaaCfg } from './aaa';
 import { air, atmo, clouds, globe, skins } from './planet';
 import { ship } from './ship';
+import { stars } from './universe';
 import { resize, scale } from './loop';
 
 let full = false; // 連遊戲中每一格另外要準備的（機體影子、大氣表）一起量
@@ -16,25 +18,33 @@ function done() {
   if (b.device) return b.device.queue.onSubmittedWorkDone();
   b.gl.readPixels(0, 0, 1, 1, b.gl.RGBA, b.gl.UNSIGNED_BYTE, new Uint8Array(4));
 }
-// 畫 n 次的平均毫秒數
+// 連畫 n 次到真的做完，一共幾毫秒；cpu 是其中程式自己花的
+let cpu = 0;
 async function shoot(n: number) {
-  const go = (k: number) => {
-    while (k--) {
-      if (full) {
-        air.update();
-        ship.shade();
-      }
-      post.render(scene, shakeCam, 0);
-    }
-  };
-  go(1);
-  await done();
   const t = performance.now();
-  go(n);
+  for (let k = n; k--;) {
+    if (full) {
+      air.update();
+      ship.shade();
+    }
+    post.render(scene, shakeCam, 0);
+  }
+  cpu = (performance.now() - t) / n;
   await done();
-  return (performance.now() - t) / n;
+  return performance.now() - t;
 }
-const time = async () => shoot(clamp(Math.round(250 / Math.max(1, await shoot(2))), 3, 20));
+/* 一張要幾毫秒。「做完了」的通知本身會晚幾十毫秒才到，只量一次就會把它攤進去，而且越快的情況攤得越多、看起來越虛胖。
+   所以少畫幾張量一次、多畫幾張再量一次，相減之後只剩多出來的那幾張 */
+async function time() {
+  await shoot(1); // 換了畫法的第一張要編著色器，不能算進去
+  const few = 2,
+    rough = (await shoot(few)) / few;
+  if (rough > 400) return rough; // 慢成這樣，通知晚一點到已經不算什麼
+  const n = clamp(Math.round(400 / Math.max(1, rough)), 6, 30),
+    a = await shoot(few),
+    b = await shoot(few + n);
+  return Math.max(0, (b - a) / n);
+}
 const hide = (o: { visible: boolean }) => () => {
   const v = o.visible;
   o.visible = false;
@@ -63,6 +73,23 @@ const plain = () => {
   globe.material = skins.all[0];
   return () => (globe.material = m);
 };
+/* 新管線（手機、電腦都有）比原版多出來的幾層，一層一層關掉，就知道各花多少。沒有新管線的裝置關了也沒差，數字會一樣 */
+const layer = (k: 'taa' | 'volumetric' | 'anamorphic') => () => {
+  const was = aaaCfg[k];
+  aaaCfg[k] = false;
+  return () => (aaaCfg[k] = was);
+};
+const classic = () => {
+  const on = aaa.on;
+  aaa.set(false);
+  return () => on && aaa.set(true);
+};
+// 手機低空的地平線與機體邊緣有鋸齒；這一項量「每個像素取四個樣」要多少，再決定要不要換（?aa=4 看得到樣子）
+const edge = () => {
+  const was = post.rtD.samples;
+  post.edge(4);
+  return () => post.edge(was);
+};
 type Case = [string, () => () => unknown];
 const CASES: Case[] = [
   ['全部', () => () => 0],
@@ -71,9 +98,16 @@ const CASES: Case[] = [
   ['不畫雲', hide(clouds)],
   ['不畫天邊大氣', hide(atmo)],
   ['不畫機體', hide(ship.g)],
+  ['不畫星星', hide(stars.mesh)], // 一萬八千個小四方形，軟體渲染時佔掉一張畫面的三分之二
   ['不抗鋸齒', msaa(0)],
   ['通用地表', plain],
+  ['不做時間抗鋸齒', layer('taa')],
+  ['平滑邊緣', edge],
+  ['不畫星際薄霧', layer('volumetric')],
+  ['不畫鏡頭橫光', layer('anamorphic')],
+  ['原版畫面', classic],
   ['連同影子與大氣表', () => ((full = true), () => (full = false))],
+  ['全部再一次', () => () => 0], // 和第一項差很多，代表中途發燙降速，中間那幾項不能直接相減
 ];
 /** 特效滿天飛的那一刻只量和特效有關的 */
 const FIRE: Case[] = [CASES[0], ['不抗鋸齒', msaa(0)]];
@@ -115,7 +149,9 @@ export const probe = {
     const back = c[1](),
       ms = await time();
     back();
-    this.out[this.out.length - 1][1].push(`${c[0]} ${ms.toFixed(1)}`);
+    this.out[this.out.length - 1][1].push(
+      `${c[0]} ${ms.toFixed(1)}${c[0] === '全部再一次' ? `（其中程式 ${cpu.toFixed(1)}）` : ''}`,
+    );
   },
   lines() {
     return this.out.map(([at, L]) => `顯示卡實測・${at}（${this.size}，每張毫秒）：${L.join('、')}`);

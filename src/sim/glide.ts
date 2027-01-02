@@ -99,6 +99,8 @@ export interface Feel {
   heavy: number;
   assist: number;
   calm: boolean;
+  /** 轉彎時整個畫面跟著歪幾倍，沒給就是 1 */
+  tilt?: number;
   slow: number;
   /** 煞車動作做到幾成 */
   brake: number;
@@ -263,7 +265,7 @@ export class Glider {
     this.yaw += (cy - this.yaw) * e(4.2 * hv);
     this.pit += (cp - this.pit) * e(5 * hv);
     this.roll += (off * C.roll * 1.6 - this.roll) * e(5);
-    this.bank += (clamp(this.yaw + lv, -1.4, 1.4) * (F.calm ? 0 : 0.13) - this.bank) * e(3);
+    this.bank += (clamp(this.yaw + lv, -1.4, 1.4) * (F.calm ? 0 : 0.13 * (F.tilt ?? 1)) - this.bank) * e(3);
     this.q
       .multiply(this.t.setFromTurn(this.pit * dt - ly, this.yaw * dt - lx, this.roll * dt + this.bank - b0))
       .normalize();

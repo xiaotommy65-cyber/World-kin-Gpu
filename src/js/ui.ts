@@ -4,15 +4,14 @@ import { game } from './state';
 import { orbit } from './render';
 import { FEATS, store } from './store';
 import { CLS, ODD, info, rig, tint, univ } from './universe';
-import { CLASS_IDS, ODD_IDS } from '../sim/index';
+import { CLASS_IDS, ODD_IDS, type Run } from '../sim/index';
 import { backup } from './backup';
 import { WEAPONS, unwind } from './weapons';
 import { foes } from './foes';
 import { sfx } from './sound';
 import { input } from './input';
-import { bus } from './bus';
-import { emit } from './bus';
-import { late, lateFill, lateSrc, openStudio, openTuner } from './late';
+import { bus, emit } from './bus';
+import { late, lateFill, lateSrc, openDock, openStudio, openTuner } from './late';
 import { kit } from './kit';
 import { suit } from './suit';
 import { crew } from './crew';
@@ -21,6 +20,9 @@ import { fmt, hud } from './hud';
 import { bay } from './bay';
 import { guide } from './guide';
 import { map } from './map';
+import { HEADS } from './heads';
+import { mecha } from './mecha';
+import { ship } from './ship';
 import { pace } from './loop';
 import { pwa } from './touch';
 import { back } from './back';
@@ -82,7 +84,7 @@ export const chime = {
       this.last = name;
       s.buffer = b;
       s.playbackRate.value = rate;
-      v.gain.value = gain * Math.min(1, TUNE.vol as any);
+      v.gain.value = gain * Math.min(1, TUNE.vol);
       s.connect(v).connect(c.destination);
       s.start();
     } catch {}
@@ -99,7 +101,7 @@ export const chime = {
       o.type = 'triangle';
       o.frequency.setValueAtTime(a, t);
       o.frequency.exponentialRampToValueAtTime(b, t + d);
-      v.gain.setValueAtTime(g * Math.min(1, TUNE.vol as any), t);
+      v.gain.setValueAtTime(g * Math.min(1, TUNE.vol), t);
       v.gain.exponentialRampToValueAtTime(1e-4, t + d);
       o.connect(v).connect(c.destination);
       o.start(t);
@@ -119,7 +121,7 @@ export const chime = {
         const o = c.createOscillator(),
           v = c.createGain();
         o.frequency.value = k * f;
-        v.gain.setValueAtTime(g * a * Math.min(1, TUNE.vol as any), t);
+        v.gain.setValueAtTime(g * a * Math.min(1, TUNE.vol), t);
         v.gain.exponentialRampToValueAtTime(1e-4, t + d);
         o.connect(v).connect(c.destination);
         o.start(t);
@@ -193,6 +195,7 @@ interface UiShape {
   init(): void;
   open(tab: any): any;
   pace(): void;
+  heads(): void;
   close(): void;
   show(tab: any): void;
   port(): void;
@@ -249,6 +252,11 @@ export const ui: UiShape = {
     this.skin();
     document.querySelectorAll<any>('#tabs [data-tab]').forEach(b => (b.onclick = () => this.show(b.dataset.tab)));
     $('#sx').onclick = () => this.close();
+    $('#bDock').onclick = () => {
+      this.close();
+      if (rig.mode === 'warp') return hud.tip('躍遷中不能停進改裝所', true);
+      openDock();
+    };
     $('#bMenu').onclick = () => this.open(this.last);
     suit.init();
     $('#sbody').addEventListener('scroll', () => spot(), { passive: true });
@@ -321,6 +329,17 @@ export const ui: UiShape = {
         this.pace();
       };
     this.pace();
+    $('#heads').innerHTML = HEADS.map(h => `<button data-h="${h.id}">${h.name}<small>${h.note}</small></button>`).join(
+      '',
+    );
+    document.querySelectorAll<any>('#heads button').forEach((b, i) => {
+      b.onclick = () => {
+        store.s.head = i;
+        store.mark = '';
+        ship.head(HEADS[i].id);
+        this.heads();
+      };
+    });
     const bar = (id: string) => {
         const k = KNOBS.find(k => k[1] === id);
         return `<label for="s-${id}"><span>${k![2]}</span><input id="s-${id}" type="range" min="${k![4]}" max="${k![5]}" step=".05"><output for="s-${id}"></output></label>`;
@@ -470,6 +489,10 @@ export const ui: UiShape = {
     this.port();
     this.jumps(); // 打開之後才量得到標題
     $(`#tabs [data-tab=${tab}]`).focus();
+  },
+  heads() {
+    for (const b of document.querySelectorAll<any>('#heads button'))
+      b.setAttribute('aria-pressed', b.dataset.h === mecha.top);
   },
   pace() {
     for (const b of document.querySelectorAll<any>('#pace button'))
@@ -784,6 +807,7 @@ export const ui: UiShape = {
     backup.reset();
     this.drag();
     this.aid();
+    this.heads();
     for (const i of document.querySelectorAll<any>('.vols input')) {
       i.value = TUNE[i.id.slice(2)];
       this.pct(i);
@@ -834,7 +858,7 @@ export const ui: UiShape = {
   /* 毀滅結算 */
   result() {
     const p = game.planet,
-      r = p.st.run || { t: 0, w: {} as Record<string, any> },
+      r: Run = p.st.run || { t: 0, w: {} },
       w = WEAPONS.filter(w => r.w[w.id]).sort((a, b) => r.w[b.id] - r.w[a.id]),
       f = (this.fresh || []).filter((f: any) => store.s.feats[f.id] >= (r.at || 0));
     this.q = this.q.filter((x: any) => !f.includes(x)); // 已經列在結算的，之後不再跳一次

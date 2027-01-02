@@ -254,7 +254,7 @@ export const fort = new (class extends Sim.Garrison {
       a = foes.a * s!.size,
       pd = this.u.uPd.value;
     for (const [e, j] of Sim.PARTS) {
-      if (s!.part[e] || (!pd[j] && !s!.die) || Math.random() > dt * 26 * (TUNE.parts as any)) continue;
+      if (s!.part[e] || (!pd[j] && !s!.die) || Math.random() > dt * 26 * TUNE.parts) continue;
       const [x, y, z] = FLAG.parts[j].aim,
         w = this.spot(x, y, z),
         d = rvec(0.12 * a).addScaledVector(this.vx.copy(w).normalize(), 0.12 * a);

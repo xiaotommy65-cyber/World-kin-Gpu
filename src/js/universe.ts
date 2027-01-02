@@ -46,6 +46,7 @@ import {
   createFlowMat,
   createSkyBakeMat,
   createSkyDetailMat,
+  createSkyHuskMat,
   createSkyMat,
   createStarsMat,
   createSunBallMat,
@@ -398,8 +399,71 @@ export const heaven = {
     renderer.setRenderTarget(null);
   },
 };
+/* 最近的超新星殘骸：自己一張圖，直接貼在天空上。離得夠近（佔滿天空）時交還給底圖畫 */
+export const husk = {
+  rt: new THREE.WebGLRenderTarget(768, 768, {
+    depthBuffer: false,
+    generateMipmaps: true,
+    minFilter: THREE.LinearMipmapLinearFilter,
+    magFilter: THREE.LinearFilter,
+  }),
+  m: createSkyHuskMat({
+    uX: { value: new V3() },
+    uY: { value: new V3() },
+    uD: { value: new V3() },
+    uS: { value: new V3() },
+    uCa: { value: new V3() },
+    uCb: { value: new V3() },
+    uF: { value: 2.6 },
+  }),
+  u: {
+    uHd: { value: new V3(0, 0, -1) },
+    uHx: { value: new V3() },
+    uHy: { value: new V3() },
+    uHa: { value: 0 },
+  },
+  n: null as null | Sim.Nebula,
+  from: new V3(),
+  z: new V3(),
+  /** 離中心幾個半徑時由底圖接手：0 全由底圖畫、1 全由這張畫 */
+  far: (n: Sim.Nebula, d: number) => sstep(1.7, 2.6, d / n.R),
+  /** 換一座，或看過去的角度偏了三度就重烤 */
+  pick(L: ReturnType<typeof Sim.nebulaeNear>) {
+    this.n = L.find(o => o.n.kind.shell)?.n || null;
+  },
+  tick(g: any) {
+    const n = this.n,
+      u = this.u;
+    if (!n) return void (u.uHa.value = 0);
+    const d = this.z.set(n.x - g.x, n.y - g.y, n.z - g.z).length(),
+      k = this.far(n, d) * sstep(Sim.FAR, Sim.FAR * 0.6, d);
+    u.uHa.value = k * 0.6;
+    if (k <= 0) return;
+    const z = this.z.divideScalar(d),
+      { uX, uY, uD, uS, uCa, uCb, uF } = this.m.uniforms,
+      t = Math.sqrt(1 - (n.R / d) ** 2) / (n.R / d);
+    uX.value.set(0, 1, 0).cross(z).normalize();
+    uY.value.copy(z).cross(uX.value);
+    u.uHd.value.copy(z).applyMatrix3(G2W);
+    u.uHx.value.copy(uX.value).applyMatrix3(G2W).multiplyScalar(t);
+    u.uHy.value.copy(uY.value).applyMatrix3(G2W).multiplyScalar(t);
+    if (this.done === n && z.dot(this.from) > 0.9986) return;
+    this.done = n;
+    this.from.copy(z);
+    uD.value.copy(z);
+    uS.value.copy(n.seed);
+    uCa.value.set(...n.kind.col[0]);
+    uCb.value.set(...n.kind.col[1]);
+    uF.value = n.kind.freq * 0.62;
+    blit(this.m, this.rt);
+    renderer.setRenderTarget(null);
+  },
+  done: null as null | Sim.Nebula,
+};
 export const skyU = {
   ...viewU,
+  ...husk.u,
+  tHk: { value: husk.rt.texture },
   tK: { value: heaven.rt.texture },
   uDeep: { value: 1 },
   t0: { value: skies[0].texture },
@@ -431,7 +495,9 @@ export const skyJob = {
     );
     u.uNn.value = L.length;
     // 遠的先畫，近的疊在前面
-    L.sort((a, b) => b.d - a.d).forEach(({ n, k }, i) => {
+    husk.pick(L);
+    L.sort((a, b) => b.d - a.d).forEach(({ n, d, k: k0 }, i) => {
+      const k = n === husk.n ? k0 * (1 - husk.far(n, d)) : k0;
       const { kind: K, R, seed: s } = n;
       u.uNo.value[i].set((g.x - n.x) / R, (g.y - n.y) / R, (g.z - n.z) / R, k);
       u.uNs.value[i].set(s.x, s.y, s.z, K.freq);
@@ -456,7 +522,8 @@ export const skyJob = {
     }
   },
   update(g: any, rd: number, all?: any) {
-    skyU.uDeep.value = TUNE.deep as any;
+    skyU.uDeep.value = TUNE.deep;
+    husk.tick(g);
     if (this.fade < 1) {
       this.fade = Math.min(1, this.fade + rd * 5);
       skyU.uMix.value = this.cur ? this.fade : 1 - this.fade;
@@ -1143,7 +1210,7 @@ export const univ: UnivShape = {
         fit: rise ? new V3().copy(rise).length() : fit(p) * camwork.gap(),
         r0: this.focus?.R || 1,
         r1: p.R,
-        rate: TUNE.warp as any,
+        rate: TUNE.warp,
         round: !!rise,
       });
     const O = new V3();
@@ -1636,7 +1703,7 @@ export function niceDir(p: any) {
   return s
     .normalize()
     .applyAxisAngle(new V3(0, 1, 0), info(p.star).kind && !TALL.matches ? -2.68 : -1.29) // 特殊恆星：寬螢幕背光停靠，恆星與星球同框；直向放不下恆星，改看亮面
-    .setY(0.17)
+    .setY(p.ring ? (TALL.matches ? 0.36 : 0.42) : 0.17) // 有環的站高一點：平視時整片環會疊成一條線，從星球中間劃過去
     .normalize();
 }
 export let baked = null;

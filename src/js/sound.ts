@@ -1183,7 +1183,7 @@ export class SoundManager {
       tag = name,
     } = {},
   ): Voice {
-    gain *= TUNE.vol as any;
+    gain *= TUNE.vol;
     const file = this.source[name] === 'file',
       level = file ? ((BALANCE as any)[name] ?? 0.7) : 1,
       fit = (v: number) => (file && !exact ? tame(v) : v); // exact：爆點要對準畫面，照給的倍速放，不加隨機
@@ -1250,7 +1250,7 @@ export class SoundManager {
         if (spot) ((spot.x = w.x), (spot.y = w.y), (spot.z = w.z));
       },
       vol(v: number) {
-        g.gain.setTargetAtTime(v * level * even * (TUNE.vol as any), c.currentTime, 0.12);
+        g.gain.setTargetAtTime(v * level * even * TUNE.vol, c.currentTime, 0.12);
       },
       set(k: number) {
         s.playbackRate.value = fit(rate * jitter * k);

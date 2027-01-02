@@ -9,7 +9,7 @@ export { PLANETS, typeOf }; // 純邏輯在 src/sim，不碰畫面
 export const $ = (s: string): any => document.querySelector(s),
   V3 = THREE.Vector3;
 export const rvec = (s = 1) => new V3().copy(Sim.rdir(s) as V3);
-export const tangent = (n: any) => {
+export const tangent = (n: V3) => {
   const t = rvec();
   return t.addScaledVector(n, -t.dot(n)).normalize();
 };
@@ -52,8 +52,7 @@ export const saveTune = () => {
 };
 try {
   const s = JSON.parse(localStorage.getItem('worldkiln.tune') || '{}');
-  for (const k of KNOBS)
-    if (Number.isFinite(s[k[1]])) TUNE[k[1]] = Math.min(k[5] as any, Math.max(k[4] as any, s[k[1]]));
+  for (const k of KNOBS) if (Number.isFinite(s[k[1]])) TUNE[k[1]] = Math.min(k[5], Math.max(k[4], s[k[1]]));
 } catch {}
 /* 畫質分級：scale 解析度、msaa 抗鋸齒、sky 天空貼圖寬、star 天空細節圖一面幾格、air 大氣取樣數、detail 近看地表細節、swarm 爆炸碎屑最多幾顆、
    map 地表貼圖寬、wear 地形沖刷一面幾格（粗的那層決定大河走向，所以每一檔的河都在同樣的地方）。
@@ -94,7 +93,7 @@ export const QUALITY = {
     aniso: 4,
     swarm: 0,
     map: 4096,
-    wear: 256,
+    wear: 512, // 河谷要和精緻一樣細：只有一半細的話河會變寬、山脊會糊，從軌道就看得出來。背景算一次，不佔每張畫面的時間
     town: 0.6,
     cars: 6,
     real: 0,
@@ -149,8 +148,8 @@ export const gfxPref = (() => {
     return want in QUALITY ? want : 'auto';
   }
 })();
-export const GFX =
-  (QUALITY as Record<string, typeof QUALITY.high>)[gfxPref] ||
-  (matchMedia('(pointer:coarse)').matches ? QUALITY.mid : QUALITY.high);
+/** 手機、平板（主要用手指操作的） */
+export const TOUCH = matchMedia('(pointer:coarse)').matches;
+export const GFX = (QUALITY as Record<string, typeof QUALITY.high>)[gfxPref] || (TOUCH ? QUALITY.mid : QUALITY.high);
 
 /* 星球外觀配方在 src/data/planets.ts，每種星球一筆 */

@@ -1,0 +1,20 @@
+// 地形沖刷：背景算、晚到時換上、和存檔與傷痕無關
+import { ok, open } from '../kit.mjs';
+
+export default async function wear() {
+  const hash = async () => { const W = WORLDKILN, S = W.scars; await S.wait(); let h = 7; for (const a of [S.nA, S.nB]) for (let i = 0; i < a.length; i += 3) h = Math.imul(h ^ a[i], 16777619); return [h, S.popK, W.univ.focus.key]; };
+  const o = await open({ query: '?q=low&wear=0' }); await o.hold(); const h0 = await o.ev(hash), off = await o.ev(() => WORLDKILN.U.uWear.value); await o.close('不沖刷');
+  const g = await open({ query: '?q=low&wear=1' }), { ev } = g; await g.hold();
+  // 一邊推進一邊讓瀏覽器喘氣，背景的結果才進得來
+  await ev(() => { window.go = async (f, ms = 60000) => { const t = performance.now(); while (!f() && performance.now() - t < ms) { WORLDKILN.advance(1 / 60); await new Promise(r => setTimeout(r, 4)); } return !!f(); }; window.pix = k => { const W = WORLDKILN, t = W.land.on[k], b = new Uint8Array(t.width * 64 * 4); W.renderer.readRenderTargetPixels(t, 0, t.height * .55 | 0, t.width, 64, b); let h = 7; for (const v of b) h = Math.imul(h ^ v, 16777619); return h; }; });
+  const a = await ev(async () => { const W = WORLDKILN, S = W.scars; S.stamp({ x: 0, y: .3, z: .95 }, { r: .2 }); const d = S.scar.d.slice(), up = await go(() => W.U.uWear.value > 0 && !W.univ.job); return { up, same: d.every((v, i) => v === S.scar.d[i]), back: W.land.back === null, ms: W.wear.ms }; });
+  ok(!off && a.up && a.back, '開場先給看，背景算好就換上有河谷的地表，備用貼圖還給顯示卡', `背景算了 ${(a.ms / 1000).toFixed(1)} 秒`); ok(a.same, '換上時，炸出來的坑一個像素都沒動');
+  const h1 = await ev(hash), folk = () => { const W = WORLDKILN, S = W.scars; return { era: W.store.s.been.home, sum: S.pop.reduce((n, v) => n + v, 0) * S.popK / W.univ.focus.pop }; }, f1 = await ev(folk); ok(h1[0] === h0[0] && h1[1] !== h0[1] && f1.era === 2 && Math.abs(f1.sum - 1) < .01, '新玩家的城市沿著河長：住的地方變了，總人口與坑洞的雜訊不變', h1.join('、'));
+  // 去過的恆星系（紀錄是 1）維持舊的城市，死傷才和以前一樣
+  const h2 = await ev(async () => { const W = WORLDKILN, was = W.scars.pop.slice(); W.store.s.been.home = 1; W.univ.finish(W.univ.focus); for (const _ of W.univ.census(W.univ.focus)); await W.scars.wait(); const moved = was.some((v, i) => v !== W.scars.pop[i]); return moved; }); const h3 = await ev(hash); ok(h2 && h0.join() === h3.join(), '去過的恆星系城市不動，舊紀錄對得上', h3.join('、')); await ev(async () => { const W = WORLDKILN; W.store.s.been.home = 2; for (const _ of W.univ.census(W.univ.focus)); await W.scars.wait(); });
+  ok(await ev(() => { const W = WORLDKILN, p = W.univ.focus, t = W.wear.got.get(p.key), R = W.eroder()(W.wear.job(p)); return R.every((r, f) => r.every((v, i) => v === t.image[f].image.data[i])); }), '背景算的和當場算的一模一樣');
+  const cut = await ev(() => { const W = WORLDKILN, p = W.univ.focus, a = [0, 1, 2].map(pix), t = W.wear.got.get(p.key); W.wear.got.delete(p.key); W.wear.keep(p.key, t.image.map(f => f.image.data)); for (let k = 0; k < 3; k++) W.bake(W.land.on[k], p, k, 0, 1, 0, W.wear.of(p), true); W.renderer.setRenderTarget(null); return [a, [0, 1, 2].map(pix)]; }); ok(cut[0].join() === cut[1].join(), '河谷資料分批送進顯示卡，和一次送完一模一樣');
+  const w = await ev(async () => { const W = WORLDKILN, u = W.univ, q = u.planets.find(p => p !== u.focus && W.wear.job(p)), home = u.focus; const land = async p => { u.jump(p); const r = await go(() => W.rig.mode === 'orbit' && u.focus === p); return r && W.U.uWear.value > 0; }; const one = await land(q); await go(() => !u.job); const k1 = pix(0); await land(home); const hop = [...W.wear.got.keys()].length; W.wear.got.clear(); await land(q); const on = await go(() => W.U.uWear.value > 0 && !u.job), k2 = pix(0); return { one, same: k2 === k1, hop, log: [on, k1, k2, pix(0), W.wear.got.has(q.key), u.focus === q] }; });
+  ok(w.one, '飛過去的路上就算好，抵達時已經有河谷'); ok(w.same, '離開再回來，長得一模一樣', w.log.join('、')); ok(w.hop <= 3, '最多只留三顆的結果', w.hop);
+  const gas = await ev(async () => { const W = WORLDKILN, u = W.univ, q = u.planets.find(p => !W.wear.job(p)); u.jump(q); await go(() => W.rig.mode === 'orbit' && u.focus === q); return W.U.uWear.value; }); ok(gas === 0, '沒有沖刷資料的星球維持原樣'); await g.close('沖刷段');
+}

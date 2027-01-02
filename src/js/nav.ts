@@ -15,6 +15,7 @@ import { input } from './input';
 import { hud } from './hud';
 import { LOW, TALL, ui } from './ui';
 import { guide } from './guide';
+import { hush } from './hush';
 import { map } from './map';
 import { course } from './course';
 import { instant } from './keys';
@@ -32,16 +33,31 @@ let boxes: number[][] = [],
   again = Infinity;
 const measure = () => {
   const f = univ.focus,
-    k = [innerWidth, innerHeight, ui.z, rig.mode, !!f, game.mode, ship.mech, $('#worlds').className].join();
+    k = [
+      innerWidth,
+      innerHeight,
+      ui.z,
+      rig.mode,
+      !!f,
+      game.mode,
+      ship.mech,
+      $('#worlds').className,
+      document.body.classList.contains('hush'),
+    ].join();
   const now = performance.now();
   if (k === boxKey && now < again) return;
-  again = k === boxKey ? Infinity : now + 500;
+  const fresh = k !== boxKey;
   boxKey = k;
   boxes = [...document.querySelectorAll<HTMLElement>(BLOCKS)]
     .filter(e => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
     .map(e => e.getBoundingClientRect())
     .filter(r => r.width)
     .map(r => [r.left, r.top, r.right, r.bottom]);
+  // 還在滑就晚點再量：慢的裝置半秒內常常還沒滑到定位
+  const moving = document
+    .getAnimations()
+    .some(a => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity);
+  again = fresh || moving ? now + 500 : Infinity;
 };
 const block = (x0: number, x1: number, y: number) =>
   boxes.find(b => x1 > b[0] - 4 && x0 < b[2] + 4 && y + 12 > b[1] && y - 12 < b[3]);
@@ -106,6 +122,7 @@ const NAV: Record<string, any> & ThisType<typeof hud> = {
   // 一行提示，兩秒後消失（長的照字數多留一會兒）；同一句不會連續出現
   tip(s: any, now?: boolean) {
     // now：回應玩家剛按下的操作，蓋過還在顯示的那一句
+    if (hush.live() && !now) return void (this.later = s);
     if ((this.tq || guide.i >= 0) && !now) return; // 開場引導時一次只說一句
     if (now) document.querySelectorAll('.toast.tip').forEach(e => e.remove());
     clearTimeout(this.tq);
@@ -119,6 +136,12 @@ const NAV: Record<string, any> & ThisType<typeof hud> = {
     }, ms + 1800);
     setTimeout(() => e.classList.add('off'), ms);
     setTimeout(() => e.remove(), ms + 500);
+  },
+  // 看日出時攢著的那一句，停好再說
+  told() {
+    const s = this.later;
+    this.later = null;
+    if (s && guide.i < 0) this.tip(s, true);
   },
   jump() {
     const t = course.goal();

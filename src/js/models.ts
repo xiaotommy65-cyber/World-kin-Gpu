@@ -9,6 +9,7 @@ import { FILES } from './files';
 import { late } from './late';
 import { camera, post, renderer, scene } from './render';
 import { univ, comp, rig } from './universe';
+import { frames } from './frames';
 import { ship } from './ship';
 import { foes } from './foes';
 import { fort } from './fort';
@@ -136,7 +137,8 @@ const hosts: Record<SlotName, Host> = {
      標了骨頭的模型整個取代星艦的零件，變形時跟著收合；沒標的只在星艦形態出現，一變形就換回內建零件 */
   ship: {
     mesh: () => ship.hull,
-    fit({ solid: s }, { geometry: g }) {
+    fit({ solid: s }) {
+      const g = frames.base; // 外部造型接在共用零件上，換上後就不用內建的寬翼
       ship.arm(); // 裝甲還在慢慢算的話，先算完再接上去
       const n = s.index.length,
         from = s.rigged ? ship.cut[0] : 0,

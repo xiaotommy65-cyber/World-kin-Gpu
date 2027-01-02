@@ -1,7 +1,7 @@
 /* ───────────── 尺寸、畫質自適應、主迴圈 ───────────── */
 import * as THREE from './three';
 import * as Sim from '../sim/index';
-import { Q, CALM, GFX, PI, QUALITY, TUNE, V3, clamp, gfxPref, lerp, sstep, typeOf } from './core';
+import { Q, CALM, GFX, PI, QUALITY, TOUCH, TUNE, V3, clamp, gfxPref, lerp, sstep, typeOf } from './core';
 import { game } from './state';
 import { NOLOOK, SUN, camera, orbit, post, renderer, scene, shakeCam } from './render';
 import { U, air, deck, ring, ringU, scars, surf, world } from './planet';
@@ -85,7 +85,7 @@ export function resize(refit?: any) {
   const w = innerWidth,
     h = innerHeight,
     dp = devicePixelRatio || 1,
-    pr = Math.min(dp, GFX.real || aaa.isWebGPU ? 2 : 1.75) * scale * vast, // WebGPU 桌機跑滿原生螢幕解析度（最高 DPR 2）
+    pr = Math.min(dp, GFX.real || (aaa.isWebGPU && !TOUCH) ? 2 : 1.75) * scale * vast, // WebGPU 桌機跑滿原生解析度；手機照原版 1.75，多算的三成像素在小螢幕上看不出來
     op = Math.max(pr, Math.min(dp, GFX === QUALITY.low ? 1.5 : 2));
   if (renderer.getPixelRatio() !== op || w !== canvasAt.w || h !== canvasAt.h) {
     canvasAt.w = w;
@@ -179,7 +179,7 @@ export const pace = {
     this.was = hz;
   },
   skip(now: number) {
-    this.rest = !map.on && !benching() && (ui.on || (!game.time && now - this.act > 1200));
+    this.rest = !map.on && !late.dock.now?.dock.on && !benching() && (ui.on || (!game.time && now - this.act > 1200));
     const n = this.div(this.rest);
     if (n > 1 && now - this.last < ((n - 0.5) * 1000) / this.hz) return true;
     this.last = now;
@@ -389,6 +389,11 @@ function frame(now: number) {
     perf.due = false;
     resize();
   }
+  const Y = late.dock.now?.dock; // 改裝所開著：遊戲停住，整張畫面歸它
+  if (Y?.on) {
+    Y.frame(WORLDKILN.hold ? 0 : rd);
+    return Y.ready ? perf.tick(raw, performance.now() - c0) : perf.relax();
+  }
   if (!WORLDKILN.hold) advance(rd);
   shakeCam.copy(camera);
   if (!late.drone.now?.drone.on) shot.apply(shakeCam);
@@ -423,8 +428,10 @@ function frame(now: number) {
   }
   shakeCam.updateMatrixWorld();
   const C = post.comp.uniforms;
+  // 閃光與色散是慢慢淡掉的，淡到看不出來（不到千分之一、不到十分之一個像素）就當作沒有，調色才換得回精簡版
   C.uFlash.value.copy(fx.flash);
-  C.uCA.value = fx.ca;
+  if (Math.max(...fx.flash) < 8e-4) C.uFlash.value.set(0, 0, 0);
+  C.uCA.value = fx.ca < 1.5e-4 ? 0 : fx.ca;
   C.uTime.value = clock % 10;
   C.uBloom.value = 0.55 * (TUNE.bloom as any);
   C.uExpo.value = TUNE.expo;

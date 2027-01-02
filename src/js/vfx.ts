@@ -74,7 +74,7 @@ function sparks(o: Layer, S: Spot, x: number, n: number) {
     [l0, l1] = o.life || [0.3, 0.6],
     r = at(o.r, x) * S.s,
     hold = v0 === -1 && v1 === -1;
-  n *= (TUNE.parts as any) * (GFX.detail ? 1 : 0.6);
+  n *= TUNE.parts * (GFX.detail ? 1 : 0.6);
   for (; n > 0; n--) {
     if (n < 1 && Math.random() > n) return;
     const life = rnd(l0, l1);

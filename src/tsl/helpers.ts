@@ -15,6 +15,10 @@ export const modelWorldMatrix = Fn(([_]: any, builder: any) =>
     : (TSL as any).modelWorldMatrix,
 )(float(0));
 
+/** 平方。不要寫 pow(x, 2.0)：底數是負的時候 WGSL 沒有規定結果，高通手機會算成 0，
+    於是 exp(-pow(…)) 變成 1，該只有一條線的光整顆星球都亮（2027-01-01 使用者手機上整顆星變成薄荷綠） */
+export const square = (x: any): any => x.mul(x);
+
 /** 「有幾個跑幾個」的迴圈攤開成一段一段：最多 max 段，只跑前 count 段。結果和迴圈一樣，但編號是寫死的。
     用變數當編號去讀 uniform 陣列，在 Intel 顯示卡上很慢（舊引擎在 UHD 770 量過，地表加雲省 2.7 毫秒）。
     body 裡可以用 Continue() 跳過這一段。迴圈外先算好、幾段都會用到的值要加 .toVar()，否則只有第一段算過 */

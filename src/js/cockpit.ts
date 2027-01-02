@@ -11,7 +11,7 @@ import { createShipMat } from '../tsl/craft/ship';
 import { CALM, PI, TUNE, V3, clamp, lerp, sstep } from './core';
 import { game } from './state';
 import { spring, sprung } from './spring';
-import { SUN, camera, post, renderer } from './render';
+import { SUN, camera, post, renderer, whole } from './render';
 import { fx } from './fx';
 import { store } from './store';
 import { rig, univ } from './universe';
@@ -339,7 +339,7 @@ export const cockpit = new (class {
       if (!tall)
         for (const s of [-1, 1])
           add(box, 3, s * (dx + r * 2.1 + 0.06), rim - 0.045, -0.948, -0.3, 0, 0, 0.16, 0.005, 0.004);
-    } else if (kind === 2) this.shell(quad, seal, soft, { W, top, bot, tall, low });
+    } else if (kind === 2) this.shell(quad, seal, soft, { W, top, bot, tall });
     else {
       // 機甲：頭盔的窄目鏡框，外厚內薄往眼前收
       const by = rim - 0.012,
@@ -503,22 +503,21 @@ export const cockpit = new (class {
     const K = this.bu.uKeep.value.fill(0);
     for (const i of kind ? [2, 3, 11, 12, 13, 14, 19, 28, 29, 40, 41, 42, 43, 44, 45] : [0, 2, 3]) K[i] = 1;
   }
-  /* 頭盔：貼著臉的面罩內緣，眉心往下壓、兩頰收窄；兩片甲闔上之後就是螢幕。
-     材質 10 是細細的冰藍燈，戴上時才亮 */
-  shell(quad: any, seal: any, soft: any, s: { W: number; top: number; bot: number; tall: boolean; low: boolean }) {
-    const { W, top, bot, tall, low } = s,
+  /* 頭盔：兩片甲闔上之後就是螢幕。只有直向畫面有貼著臉的面罩內緣（眉心往下壓、兩頰收窄）；
+     橫向與電腦的畫面開到滿版，四周不做邊框（使用者指定）。材質 10 是細細的冰藍燈，戴上時才亮 */
+  shell(quad: any, seal: any, soft: any, s: { W: number; top: number; bot: number; tall: boolean }) {
+    const { W, top, bot, tall } = s,
       N = 112,
       cy = (top + bot) / 2,
-      hx = W * (tall ? 1.0 : 0.985),
-      hy = ((top - bot) / 2) * (tall ? 1.0 : 0.985),
+      hy = (top - bot) / 2,
       p = (i: number, k: number, z: number) => {
         const a = (i / N) * PI * 2,
           c = Math.cos(a),
           n = Math.sin(a),
           f = (v: number) => Math.sign(v) * Math.pow(Math.abs(v), 0.34),
-          x = hx * f(c),
-          brow = n > 0 ? (tall ? 0.016 : 0.03) * Math.exp(-Math.pow(x / (W * 0.2), 2)) : 0,
-          jaw = n < 0 ? Math.pow(Math.abs(x) / hx, 3) * (low ? 0.03 : 0.05) : 0;
+          x = W * f(c),
+          brow = n > 0 ? 0.016 * Math.exp(-Math.pow(x / (W * 0.2), 2)) : 0,
+          jaw = n < 0 ? Math.pow(Math.abs(x) / W, 3) * 0.05 : 0;
         return [x * k, cy + (hy * f(n) - brow + jaw) * k, z];
       },
       R: [number, number, number][] = [
@@ -530,8 +529,9 @@ export const cockpit = new (class {
         [1.6, -0.7, 0],
         [2.6, -0.6, 0],
       ];
+    const rim = tall ? N : 0; // 這一圈要幾片
     for (let j = 0; j + 1 < R.length; j++)
-      for (let i = 0; i < N; i++)
+      for (let i = 0; i < rim; i++)
         quad(
           p(i, R[j][0], R[j][1]),
           p(i + 1, R[j][0], R[j][1]),
@@ -545,7 +545,7 @@ export const cockpit = new (class {
       [0.94, 0.985, 0, 0.5],
       [0.985, 1.013, 0.5, 1],
     ])
-      for (let i = 0; i < N; i++) {
+      for (let i = 0; i < rim; i++) {
         const v = [p(i, k0, -1.05), p(i + 1, k0, -1.05), p(i + 1, k1, -1.04), p(i, k1, -1.04)];
         for (const j of [0, 1, 2, 0, 2, 3]) soft(v[j], j < 2 ? q0 : q1, (i + (j === 1 || j === 2 ? 1 : 0)) / N);
       }
@@ -587,7 +587,7 @@ export const cockpit = new (class {
       seal(d > 0 ? 4 : 5);
     }
     // 玻璃本身：靠近邊框的一圈有防眩鍍膜（材質 12）。最後畫，才不會擋掉後面的甲片
-    for (let i = 0; i < N; i++) {
+    for (let i = 0; i < rim; i++) {
       const z = -1.036 - i * 1e-5, // 兩頰接頭處有一小段重疊，一片比一片遠一點，才不會疊成兩倍亮
         v = [p(i, 0.87, z), p(i + 1, 0.87, z), p(i + 1, 1, z), p(i, 1, z)];
       for (const j of [0, 1, 2, 0, 2, 3]) soft(v[j], j < 2 ? 0 : 1, (i + (j === 1 || j === 2 ? 1 : 0)) / N, 12);
@@ -650,7 +650,7 @@ export const cockpit = new (class {
       X = motion,
       sh = X.shake.x,
       o = (1 - e) * 1.5,
-      a = fx.shake * fx.shake * (CALM ? 0.1 : 1) * (TUNE.shake as any),
+      a = fx.shake * fx.shake * (CALM ? 0.1 : 1) * TUNE.shake,
       t = clock * 41;
     g.position.set(
       -this.sx.x * 0.55 + a * 0.012 * Math.sin(t),
@@ -725,15 +725,15 @@ export const cockpit = new (class {
     g.updateMatrixWorld();
     this.mask.matrixWorld.copy(g.matrixWorld);
     this.mask.matrixWorldAutoUpdate = false;
-    if (hel) return; // 頭盔幾乎不擋視線，不值得先佔深度
+    if (hel) return false; // 頭盔幾乎不擋視線，不值得先佔深度
     // depthNode = 0.0 已在 TSL 階段壓在最近深度面，無需呼叫 gl.depthRange
     renderer.render(this.mask, this.cam);
+    return true;
   }
   // 疊在主畫面上
   draw() {
     if (!this.ready) return;
-    renderer.clearDepth();
-    renderer.render(this.scene, this.cam);
+    whole(true, () => renderer.render(this.scene, this.cam), false);
   }
   top() {
     helm.draw();

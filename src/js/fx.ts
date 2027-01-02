@@ -329,11 +329,11 @@ export const fx: FxShape = {
     this.shake = Math.min(1.7, this.shake + shake);
     // 連續命中時，0.25 秒內不再重複停頓，除非這一下明顯更重，否則會變成卡頓
     if (stop && (this.rest <= 0 || stop > this.held * 1.4)) {
-      this.stop = Math.max(this.stop, stop * (TUNE.stop as any));
+      this.stop = Math.max(this.stop, stop * TUNE.stop);
       this.held = stop;
       this.rest = 0.25;
     }
-    const k = flash * (CALM ? 0.25 : 1) * (TUNE.flash as any);
+    const k = flash * (CALM ? 0.25 : 1) * TUNE.flash;
     this.flash.x += c[0] * k;
     this.flash.y += c[1] * k;
     this.flash.z += c[2] * k;

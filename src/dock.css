@@ -1,0 +1,23 @@
+/* 改裝所：3D 畫在遊戲的畫布上，這裡只有蓋在上面的字與按鈕 */
+body.dock :is(.hud,#toasts,#guide,#tune,#title,#end){visibility:hidden!important}body.dock .hud *{visibility:hidden!important}
+#dock{--dim:#a4b1b8;--b:min(126px,24vh);position:fixed;inset:0;z-index:20;overflow:hidden;color:var(--bone);font-size:15px;line-height:1.4;user-select:none;-webkit-user-select:none;touch-action:none}#dock[hidden]{display:none}#dock:focus{outline:0}#dock.wait{background:#06090c}
+#dock .pad,#dock svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none}#dock svg{opacity:0;pointer-events:none}#dock path{fill:none;stroke:#f1f5f4;stroke-width:1.2}#dock circle{fill:#f1f5f4}
+#dock button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}#dock button:focus-visible{outline:2px solid #8fd0ff;outline-offset:3px;border-radius:4px}
+#dock .load{position:absolute;inset:0;display:grid;place-content:center;color:var(--dim);font-size:16px;pointer-events:none;opacity:0;transition:opacity .4s}#dock.wait .load{opacity:1}
+#dock :is(.deck,.bye){opacity:0;transition:opacity .35s,transform .45s cubic-bezier(.2,.8,.2,1)}#dock.in :is(.deck,.bye){opacity:1;animation:dock-in .9s 1.4s backwards}@keyframes dock-in{0%{opacity:0}}
+#dock.near .deck,#dock.go :is(.deck,.bye){opacity:0;pointer-events:none;transform:translateY(14px)}#dock.wait .deck,#dock.near .deck button,#dock.go button{pointer-events:none}
+#dock .bye{position:absolute;left:calc(8px + var(--sl));top:calc(6px + var(--st));min-width:60px;min-height:48px;padding:0 10px;font:17px var(--head);color:#d5dde0;text-shadow:0 1px 6px #000c}
+#dock .deck{position:absolute;left:0;right:0;bottom:calc(14px + var(--sb));padding:0 14px;display:grid;gap:10px}
+#dock .say{text-shadow:0 1px 10px #000a}#dock .say b{font:25px/1.1 var(--head);display:block}#dock .say span{font-size:14px;color:#c9d3d8}
+#dock .chips{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;max-width:460px}
+#dock .chip{position:relative;height:102px;display:block}#dock .chip span{position:absolute;left:0;right:0;bottom:-21px;font-size:13px;color:var(--dim);transition:color .2s}#dock .chip[aria-checked=true] span{color:var(--bone)}
+#dock .chip::after{content:"";position:absolute;left:50%;bottom:-27px;width:18px;height:2px;margin-left:-9px;background:#7cc6ff;box-shadow:0 0 8px #2f8cff;transform:scaleX(0);transition:transform .3s}#dock .chip[aria-checked=true]::after{transform:none}
+#dock .act{display:flex;align-items:center;gap:10px;margin-top:36px}
+#dock .env{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;flex:1;min-width:0}#dock .env button{min-height:48px;padding:0 3px;font-size:13px;color:var(--dim);white-space:nowrap}
+#dock .env button::before{content:"";display:block;width:7px;height:7px;border-radius:50%;margin:0 auto 5px;background:#39444b;box-shadow:inset 0 1px 1px #0008;transition:.25s}#dock .env button[aria-checked=true]{color:var(--bone)}#dock .env button[aria-checked=true]::before{background:#eaf6ff;box-shadow:0 0 9px 1px #4aa8ff}
+#dock .fire{min-height:50px;padding:0 20px;font:17px var(--head);color:#0b0f11;border-radius:5px;background:linear-gradient(172deg,#ff7a45,#ff4f14 34%,#dd3f0b);box-shadow:inset 0 1px 0 #ffc2a1,inset 0 -2px 0 #8f2605,inset 1px 0 0 #ff9468,0 3px 0 #2a0d03,0 6px 14px #0009}#dock .fire:active{transform:translateY(2px);box-shadow:inset 0 1px 0 #ffc2a1,inset 0 -1px 0 #8f2605,0 1px 0 #2a0d03}
+#dock .tag{position:absolute;left:54%;bottom:calc(13% + var(--sb));opacity:0;pointer-events:none;text-shadow:0 1px 8px #000,0 0 2px #000}#dock .tag b{font:25px/1.2 var(--head);display:block}#dock .tag span,#dock .tag i{display:block;font-style:normal;font-size:15px}#dock .tag i{color:var(--dim);font-size:14px}
+@media(max-width:359px){#dock .env button{font-size:12px}#dock .fire{padding:0 13px}}
+@media(min-aspect-ratio:85/100){#dock .deck{left:auto;right:calc(28px + var(--sr));bottom:auto;top:50%;transform:translateY(-50%);width:min(430px,42vw);gap:14px;padding:0}#dock.near .deck,#dock.go .deck{transform:translateY(-46%)}#dock .say b{font-size:36px}#dock .say span{font-size:16px}#dock .chip{height:var(--b)}#dock .tag{left:66%;bottom:auto;top:30%}#dock .tag b{font-size:32px}}
+@media(min-aspect-ratio:85/100) and (max-height:520px){#dock .say b{font-size:24px}#dock .say span{font-size:13px}#dock .deck{gap:8px;width:min(360px,44vw);right:calc(16px + var(--sr))}#dock .act{margin-top:34px}}
+@media(prefers-reduced-motion:reduce){#dock *{transition-duration:.01s!important;animation-duration:.01s!important;animation-delay:0s!important}}

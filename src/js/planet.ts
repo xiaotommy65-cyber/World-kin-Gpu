@@ -1,7 +1,7 @@
 /* ───────────── 星球材質 ───────────── */
 import { DENSE, GRID, NL, NW } from './glsl';
 import * as THREE from './three';
-import { GFX, PI, QUALITY, V3, clamp, sstep } from './core';
+import { GFX, PI, QUALITY, TOUCH, V3, clamp, sstep } from './core';
 import { SUN, blit, mapOpt, renderer, scene } from './render';
 import { ScarField } from './scars';
 import { BORES, FROST, prng } from '../sim/index';
@@ -13,7 +13,7 @@ import { createAuroraMat } from '../tsl/cosmos/aurora';
 import { createRingMat } from '../tsl/cosmos/ring';
 import { aaa, aaaCfg } from './aaa';
 
-// 低空立體雲只給精緻以上的畫質：VOL 是沿視線分幾段
+// 低空立體雲只給精緻以上的畫質：VOL 是沿視線分幾段。舊引擎標準檔也開（4 段），這裡等真顯示卡的數字再決定
 const VOL = GFX === QUALITY.high ? 6 : GFX.real ? 8 : 0;
 export const vec4s = (n: number) => Array.from({ length: n }, () => new THREE.Vector4(0, 0, 0, 0)); // w 預設是 1，會被當成啟用中
 // 地表三層：顏色與高度、燈火與水面、雲與坡度
@@ -178,7 +178,7 @@ export const air = {
     if (s.lengthSq() < 1e-6) s.set(0.31, 0.2, 0.93).cross(n); // 太陽正好在星球正後方或背後：往哪邊都一樣
     s.normalize();
     U.tSky.value = null;
-    blit(this.v, this.view, 0, true);
+    blit(this.v, this.view);
     renderer.setRenderTarget(null);
     U.tSky.value = this.view.texture;
     const d = U.uCam.value.length();
@@ -254,6 +254,8 @@ export const skins = {
   ok: [true, false, false, false],
   /** 關掉只為了比較（lab.ts） */
   on: true,
+  /** 遠看要不要換成沒有近看細節的那支：電腦的新管線遠看也有微浮雕，不能換；手機照原版 */
+  lean: () => !aaa.on || (TOUCH && !GFX.real),
   pick(d: number) {
     const v = (l: any, f: (x: any) => boolean) => l.value.some(f),
       w = (x: any) => x.w > 0,
@@ -266,7 +268,7 @@ export const skins = {
         !v(U.uFz, w) &&
         !v(U.uWB, w) &&
         !v(U.uLB, x => x.x + x.z > 0),
-      far = !aaa.on && d >= 2.7;
+      far = skins.lean() && d >= 2.7;
     const L = [(quiet ? 1 : 0) + (far ? 2 : 0), far ? 2 : 0];
     return this.all[this.on ? (L.find(i => this.ok[i]) ?? 0) : 0];
   },
@@ -344,8 +346,12 @@ export const deck = {
 };
 if (VOL)
   clouds.onBeforeRender = () => {
+    // 氣態星整顆就是雲，地平線上再長一排白雲牆反而假
     const d = U.uCam.value.length();
-    U.uVol.value = U.uCloud.value > 0.01 ? deck.k * sstep(1.7, 1.3, d) * sstep(1.035, 1.08, d) : 0;
+    U.uVol.value =
+      U.uCloud.value > 0.01 && Math.abs(U.uLook.value.w - 4) > 0.5
+        ? deck.k * sstep(1.7, 1.3, d) * sstep(1.035, 1.08, d)
+        : 0;
   };
 // 位置在 limb.vert 裡算；網格切得密，環的內外緣才夠圓。排在雲之前：雲自己已經套過大氣
 export const atmo = new THREE.Mesh(new THREE.PlaneGeometry(1, PI * 2, 6, 192).translate(0.5, PI, 0), atmoMat);

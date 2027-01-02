@@ -11,7 +11,7 @@
 - 宇宙生成的亂數取用順序不能動，要加東西用獨立雜湊（`seed` 分段守著），否則每顆星都會變。`UNIVERSE_ALGORITHMS.md`、`RENDERING.md` 記著取捨，改那兩塊之前先讀。
 - 寫進存檔的 id（武器、成就、星球、事件、恆星型態）不能改名。
 - 第一版的舊存檔（`worldkiln.save`、資料庫 `worldkiln`）不讀、不改、不刪。
-- 音檔只收 CC0，出處寫 `sfx/CREDITS.md`。
+- 音效只收 CC0，出處寫 `sfx/CREDITS.md`。使用者自己用 AI 生成的配樂可以放 `music/`，要在設定頁與出處標明是 AI 生成，不可寫成 CC0。
 - 每個功能一個 commit。不要開 PR，除非使用者要求。推 `main` 會自動上線，要不要上線不確定就先問。
 - 沒指定的細節由你挑最爽快的做法，不必停下來問。沒驗證過的事要明說。
 - 不要再新增 `.md`：現況與坑寫 `HANDOFF.md`，規則寫 `SPEC.md`，做完的事寫在 commit。
@@ -48,7 +48,7 @@
 - `npm run check` 會沿用內容一模一樣、以前或在 GitHub 上通過的分段（全新的容器也是），所以修好再跑只會跑還沒過的。要全部真的跑，設 `WK_FRESH=1`。
 - 一段在 GitHub 上超過三分鐘就拆開，並寫進 `affected.mjs` 的 `KIN`：整體時間由最慢的那台決定，而每台快慢會差到四倍。
 - `stills`、`vistas` 是固定鏡位的畫面比對：沒過代表畫面變了，不代表做錯。先看 `.shots/stills/`，故意改的就照提示用 `WK_KEEP` 更新樣張、一起 commit，並在回報裡附上新舊對照。
-- 哪個檔案對應哪些分段寫在 `tests/affected.mjs`，新增原始檔要補一筆（`test:sim` 會提醒）。分段在 `verify.mjs` 的 `PARTS`，調度在 `run.mjs`；同時最多三個瀏覽器，不要另外再開。
+- 哪個檔案對應哪些分段寫在 `tests/affected.mjs`，新增原始檔要補一筆（`test:sim` 會提醒）。一段一個檔在 `tests/parts/`，放進去就會跑，共用的工具在 `kit.mjs`，調度在 `run.mjs`；同時最多三個瀏覽器，不要另外再開。
 - 分段預設**不畫 3D**，快很多：要看畫面的那幾項前後用 `g.draw(1)`、`g.draw(0)` 包起來，忘了會直接失敗。看畫面的主力是 `render`、`core`、`exotic`，改了外觀一定要跑。
 - 畫面上只印沒過的項目，全文在 `.cache/logs/分段.log`。失敗會附亂數種子，`WK_SEED=種子 npm test -- 分段` 可以照樣重來；偶爾才失敗的用 `npm test -- 分段 --repeat 6` 抓。**偶發失敗要找根因**，不要重跑到過為止。
 - **寫檢查要等條件，不要等秒數**：用 `waitForFunction` 等到那件事發生（至少肯等一分鐘），量「沒有在做某事」就數幀。本機過、GitHub 沒過時，用 `WK_SLOW=1 npm test -- 分段 另外兩段` 模擬慢機器（全部擠在一個核心，要湊三段一起跑才夠慢）。
@@ -72,6 +72,7 @@
 - **WebGPU Mipmap 陷阱**：多條帶或立方體烘焙（`render.ts`、`universe.ts`）**不可**在 `s===0` 時把 `T.generateMipmaps` 設為 `false`，否則 WebGPU 會永久建立 `mipLevelCount=1` 的不可變貼圖；必須常駐 `true` 並改用 Three.js r188 原生 `T.mipmapsAutoUpdate = (最後一條)`。
 - **WebGPU Sampler 上限（≤ 16）**：片元著色器多生態貼圖一律打包成 `DataArrayTexture`（如 `tBioDiff`、`tBioNorm`），`planet.ts` 目前總計 15 張（含 `tLava` ≤ 16）。動態分支內取樣一律加顯式 `.level(lod)` 確保 WGSL uniform control flow 合法。
 - **TSL 用到才展開**：先用 `v` 算好的 `const`，若 `v` 之後被 `.assign()`、`.mulAssign()` 改寫，拿到的是改寫後的值。這種 `const` 一律加 `.toVar()`。整組都是數字的 `mat3`、`mat4` 走 `glMat3`，直接寫會被轉置。
+- **平方用 `square()`**：WGSL 沒規定 `pow(負數, 2.0)` 是多少，高通手機會算成 0，雲端與電腦卻正常，所以只在手機上壞。其餘的 `pow` 底數先 `max(…, 0.0)`。
 - **佔位貼圖**：晚一點才換上真貼圖的地方，佔位的那張要先過 `helpers.ts` 的 `soft()`（平滑取樣、可重複）。取樣方式在編譯時就定死，預設的最近點會讓之後的真貼圖變成一格一格的大方塊。
 - **實例模型的頂點**：`positionLocal`、`normalLocal` 已經乘過每個實例的位置，`modelWorldMatrix` 卻沒有。起點一律用 `helpers.ts` 給的三個，不要直接拿引擎的。
 - **立方體貼圖的左右**：WebGPU 取樣時一律左右相反，WebGL2 只有「不是自己烤的」才相反，而且自己烤的上下顛倒。要轉就照 `sky.ts` 的 `uGL` 做，兩種後端都拍過。
@@ -114,7 +115,7 @@
 - **武器**：
   1. `weapons.ts` 的 `WEAPONS` 加一列，時間與威力寫 `src/data/arms.ts`、`hits.ts`。
   2. `sim/shots.ts` 寫一個 `Strike`（星球沒了就 `return this.end('off')`）；`tests/sim.mjs` 的 `ACTS` 加一筆。
-  3. `armory.ts` 加同 id 的模型，`rack.ts` 的 `RACK` 加一列，`tools/gallery.mjs` 的 `SHOT` 加拍攝時間。第一人稱的拿法在 `grips.ts` 加一筆，橫向、直向都拍過。
+  3. `src/js/armory/` 加一個同 id 的檔案放模型，登記在 `armory/specs.ts`；`rack.ts` 的 `RACK` 加一列，`tools/gallery.mjs` 的 `SHOT` 加拍攝時間。第一人稱的拿法在 `grips.ts` 加一筆，橫向、直向都拍過。
      機位在 `src/data/cine.ts` 的 `CINE` 加一筆（沒寫就不運鏡），橫向、直向都拍過再定。
   4. 改 `weapons` 與 `menu` 分段的數量；超過 17 把要在 `hud.keys` 補快捷鍵。
 - **特效**：`src/data/vfx.ts` 加一筆配方，十種零件疊起來，不必寫著色器；用 `vfx.play()`、`vfx.ground()` 播，持續的每幀 `vfx.draw()`。先在 `?vfx=代號` 看過再接武器。原料貼圖由 `tools/bake-vfx.py` 產生。

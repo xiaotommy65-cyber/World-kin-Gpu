@@ -44,6 +44,7 @@ import { drift } from './drift';
 import { comet } from './comet';
 import { moves, soon } from './moves';
 import { motion } from './motion';
+import { HEADS } from './heads';
 import { mecha } from './mecha';
 import { entities, range, refit } from './range';
 import { ink } from './ink';
@@ -55,12 +56,14 @@ import { plasma, plasmaC } from './plasma';
 import { vfx } from './vfx';
 import { laser, ship } from './ship';
 import { cockpit } from './cockpit';
+import { ride } from './ride';
+import { frames } from './frames';
 import { helm } from './helm';
 import { suit } from './suit';
 import { flight } from './flight';
 import { pike } from './pike';
 import { rack } from './rack';
-import { WEAPONS, missiles } from './weapons';
+import { WEAPONS, missiles, shell } from './weapons';
 import { blade, crescent } from './blade';
 import { foes } from './foes';
 import { exodus } from './exodus';
@@ -104,6 +107,7 @@ import { aaa } from './aaa';
 import { gpuCompute } from './compute';
 import { spaceIBL } from './ibl';
 import { aaaU } from './aaa';
+import { paint } from './paint';
 
 BOOT.to(0.62, '正在準備畫面…');
 await renderer.init();
@@ -123,9 +127,12 @@ cockpit.init();
 helm.init();
 fort.join(foes);
 await store.open();
+paint.wear(store.meta?.paint);
+frames.init();
 BOOT.to(0.65, '正在準備畫面…');
 const testing = sessionTake('bench') || Q.get('bench') === '1';
 if (testing) store.guest();
+if (!Q.has('head')) mecha.pick(HEADS[store.s.head]?.id ?? '');
 FEATS.find(f => f.id === 'arms')!.goal = WEAPONS.length;
 for (const w of WEAPONS) refit(w.id);
 refit('blade');
@@ -211,6 +218,8 @@ window.WORLDKILN = {
   detail,
   deck,
   cockpit,
+  ride,
+  frames,
   helm,
   suit,
   foes,
@@ -257,6 +266,7 @@ window.WORLDKILN = {
   plasma,
   plasmaC,
   vfx,
+  shell,
   sway,
   shot,
   dof,
@@ -342,6 +352,7 @@ window.WORLDKILN = {
   neb: Sim.nebulaeNear,
   compute: gpuCompute,
   aaaU,
+  paint,
   get oceanFFT() {
     return late.gpuFx.now?.gpuFx.oceanFFT;
   },

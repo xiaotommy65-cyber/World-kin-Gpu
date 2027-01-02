@@ -1,12 +1,12 @@
 /* ───────────── 顯示卡中斷與復原（WebGPU / WebGL2 雙後端） ───────────── */
 import * as THREE from './three';
-import { $, PLANETS, typeOf } from './core';
+import { Q, $, PLANETS, typeOf } from './core';
 import { bakeMat, camera, canvas, cook, post, quad, renderer, scene } from './render';
 import { aaa } from './aaa';
 import { city } from './city';
 import { air, detail, globe, land, skins } from './planet';
 import { store } from './store';
-import { EXO, heaven, rig, skyBake, univ } from './universe';
+import { EXO, heaven, husk, rig, skyBake, univ } from './universe';
 import { ship } from './ship';
 import { dof } from './dof';
 import { cockpit } from './cockpit';
@@ -102,6 +102,7 @@ export const gpu = {
       .every(Boolean);
   },
   async first(p: any) {
+    if (Q.get('aa') === '4') post.edge(4);
     const q = (m: any) => new THREE.Mesh(quad.geometry, m);
     const L: any[] = [detail.m, air.m, air.v, skyBake, heaven.m].map(q);
     const B = [0, 1, 2, 3].map(k => this.cook(bakeMat(typeOf(p).surface, k)));
@@ -142,6 +143,7 @@ export const gpu = {
       }
       await post.rehearse();
     }
+    if (aaa.isWebGPU) await post.simmer().catch(e => console.warn('調色精簡版編譯失敗', e));
     await Promise.allSettled([
       this.send([...scene.children]),
       this.send([g]),
@@ -149,7 +151,7 @@ export const gpu = {
     ]);
     // 地表有好幾支（沒受傷、受傷……），編好一支才准換上一支：第一次開火就會從沒受傷的換成什麼都會畫的
     for (let i = 0; i < skins.all.length; i++) {
-      if (aaa.on && i > 1) break; // 遠看的那兩支新管線不用
+      if (!skins.lean() && i > 1) break; // 遠看的那兩支，電腦的新管線不用
       const m = globe.material;
       globe.material = skins.all[i];
       const job = this.send([globe]);
@@ -161,7 +163,7 @@ export const gpu = {
     renderer.setRenderTarget(post.stage);
     await Promise.allSettled([dof.warm(camera) as Promise<any>]);
     renderer.setRenderTarget(null);
-    await Promise.allSettled([helm.warm(), cook(air.h, air.halo), cook(air.b, air.blow)]); // 後兩支是岩漿餘光與震波推雲，第一次開火才用到
+    await Promise.allSettled([helm.warm(), cook(air.h, air.halo), cook(air.b, air.blow), cook(husk.m, husk.rt)]); // 後三支是岩漿餘光、震波推雲與超新星殘骸，用到才畫
     renderer.setRenderTarget(rt);
     if (!now) this.stock();
   },

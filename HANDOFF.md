@@ -149,7 +149,7 @@
 
 **新星球與新災變**：規則在 `SPEC.md`，內容在 `data/planets.ts`、`data/events.ts`。
 - 事件欄位：`zone`（只算打在某一帶，或種子放的一處要害）、`when:'low'`、`hot`、`sign`、`hint`、`leaves`（之後空氣變成什麼樣，由 `omens.ts` 畫）。`once` 的事件記在星球存檔的 `ev`。
-- `near` 是近看時借用哪一種舊地表的規矩：`src/tsl/cosmos/planet.ts` 只認得 0～7。
+- `near` 是近看時借用哪一種舊地表的規矩：`src/tsl/cosmos/surf/` 只認得 0～7。
 
 **星球大小**：規則在 `SPEC.md`，數字在 `data/sizes.ts`，換算只在 `sim/size.ts`。
 - 入軌後渲染單位永遠是星球半徑，所以光改 `R` 看不出差別。鏡頭距離一律用 `fit(星球)` 或 `Sim.snug()`，不要直接用 `fitD`；武器的火光與坑洞經過 `Range` 會自己縮，直接呼叫 `fx`、`burst` 的要自己乘 `range.fine`。災變是整顆星球的事，不縮。
@@ -212,7 +212,7 @@
 **特效工廠**：配方在 `data/vfx.ts`、播放在 `vfx.ts`、零件畫在 `src/tsl/combat/vfx.ts` 的 `createPlasmaMat`，紋理與噴發的連續畫面是 `tools/bake-vfx.py` 算好的 `src/vfx/`。
 - 全部是同一次繪圖（最多 32 條帶子），不要另開網格：最滿的畫面已經約 50 道（上限 51）。衝擊球、切割環、火焰尾共用 `weapons.ts` 的 `blasts`。
 - 一般武器的爆炸由 `wire.ts` 的 `cloud()` 照坑的大小與火花顏色挑配方，敵機炸毀是 `foePop`；帶子用到一半左右（`vfx.room()`）小爆炸就只剩粒子，疊太多片會白成一整塊。反物質是 `antimatterPull`、`antimatterBurst`，自己播、不走 `cloud()`。
-- 光束、粒子的火與煙、尾焰都讀 `render.ts` 的 `fxTex`，不要再載一份。地表衝擊波的光（`src/tsl/cosmos/planet.ts` 的 `uWB`）是所有武器共用的。
+- 光束、粒子的火與煙、尾焰都讀 `render.ts` 的 `fxTex`，不要再載一份。地表衝擊波的光（`src/tsl/cosmos/surf/wounds.ts` 的 `uWB`）是所有武器共用的。
 - 設定 →「特效工廠」（`?vfx=代號`）可以單獨播；使用者貼回「星窯特效 {…}」時，把倍率乘進那一筆配方。
 - 畫風：寫實冷峻的太空電影，深湛藍→冰藍白→純白；**不要霓虹紫、不要漫畫線稿、不要亂繞的細絲**。使用者嫌粗糙的根因是平滑漸層：要有紋理、煙塵、餘波。亮度調高紋理就會糊成一片白，先降亮度再加細節。煙的細節用 `flow` 的 G，用 R 會像指紋。
 - 黑白閃（`ink.ts`）只給滿三段的長槍，擊破星球不閃，至少隔 0.8 秒，「減弱動態」不閃。

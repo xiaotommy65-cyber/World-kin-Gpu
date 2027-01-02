@@ -4,6 +4,7 @@
    用哪支麥克風由瀏覽器與系統決定，網頁選不了：Android 上多半是手機本身的，藍牙耳機的不會用到。
    也不要為了量音量另外開麥克風：藍牙耳機會因此切成通話模式，音樂變得很悶，還可能和辨識搶。有沒有聲音看辨識自己的事件。
    噗聲、吹氣不需要辨識文字，直接在本機聽音量與音色。 */
+import { line } from './line';
 import { AcousticMicroTriggerSensor } from '../assist/acousticWorkletSensor';
 
 export type EarState = '' | 'ask' | 'live' | 'no' | 'none' | 'net';
@@ -86,8 +87,13 @@ export const ear = {
   /** 戴著耳機：喇叭的聲音不會跑進麥克風 */
   buds: false,
   echo: () => !ear.buds && performance.now() < ear.deaf,
-  /** 麥克風現在真的開著、正有聲音 */
-  mic: false,
+  /** 麥克風現在真的開著（記在 line，聲音的報告也要看）、正有聲音 */
+  get mic() {
+    return line.mic;
+  },
+  set mic(v: boolean) {
+    line.mic = v;
+  },
   loud: false,
   /** 開始聽的時刻、上次有聲音的時刻、有聲音卻沒有字的次數、收過幾句 */
   t0: 0,
@@ -145,10 +151,13 @@ export const ear = {
     r.maxAlternatives = 4;
     if (this.local) r.processLocally = true;
     if (this.state !== 'live') this.put('ask');
+    let t1 = 0, // 什麼時候真的開始聽
+      some = false; // 這一次有沒有聽到東西
     const noise = () => {
       if (!this.loud) (this.blank++, this.jot('有聲音'));
-      this.loud = this.mic = true;
+      this.loud = this.mic = some = true;
       this.heard = performance.now();
+      this.idle = 0;
     };
     r.onaudiostart = () => {
       this.mic = true;
@@ -157,7 +166,7 @@ export const ear = {
     r.onsoundstart = r.onspeechstart = noise;
     r.onsoundend = r.onspeechend = () => void (this.loud = false);
     r.onstart = () => {
-      this.tries = 0;
+      t1 = performance.now();
       this.mic = true;
       this.t0 ||= performance.now();
       this.put('live');
@@ -165,7 +174,8 @@ export const ear = {
     r.onresult = e => {
       clearTimeout(this.calm);
       this.heard = performance.now();
-      this.blank = 0;
+      this.blank = this.idle = 0;
+      some = true;
       this.got++;
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const fin = e.results[i].isFinal,
@@ -200,7 +210,11 @@ export const ear = {
       this.next();
       if (this.mic) ((this.end = performance.now()), this.jot('停了'));
       this.mic = this.loud = false;
-      if (this.want) this.timer = +setTimeout(() => this.go(), Math.min(8000, 30 * 2.2 ** this.tries++));
+      // 聽了一陣子才停是正常的，馬上接；一開就停代表接不穩，越接越慢，免得一直搶走聲音、讓耳機斷斷續續
+      if (t1 && (performance.now() - t1 > 2500 || some)) this.tries = 0;
+      this.redo.push(performance.now());
+      if (this.redo.length > 60) this.redo.shift();
+      if (this.want) this.timer = +setTimeout(() => this.go(), Math.min(t1 ? 1500 : 8000, 30 * 2.2 ** this.tries++));
     };
     try {
       r.start();
@@ -225,10 +239,25 @@ export const ear = {
   /** 很久沒有任何動靜：有些手機會默默斷掉又不說，重接一次 */
   watch() {
     const t = performance.now();
-    if (this.rec && this.state === 'live' && t - Math.max(this.heard, this.fresh) > 25000) {
-      this.fresh = t;
-      this.plug();
-    }
+    const r = this.rec;
+    if (!r || this.state !== 'live') return;
+    // 一直都很安靜就越隔越久：25、50、100 秒
+    if (t - Math.max(this.heard, this.fresh) < 25000 * 2 ** Math.min(2, this.idle)) return;
+    this.idle++;
+    this.fresh = t;
+    this.jot('太安靜，重接');
+    // 好的時候一停就會馬上接回來，只空幾十毫秒；真的斷了的收不到「停了」，才整個重來
+    try {
+      r.abort();
+    } catch {}
+    setTimeout(() => this.want && this.rec === r && this.plug(), 400);
+  },
+  idle: 0,
+  /** 最近每次停下的時刻：看重開得多密 */
+  redo: [] as number[],
+  often() {
+    const t = performance.now();
+    return this.redo.filter(x => t - x < 60000).length;
   },
   fresh: 0,
   end: 0,

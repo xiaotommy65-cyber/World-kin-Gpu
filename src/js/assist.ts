@@ -23,6 +23,8 @@ import { hud } from './hud';
 import { hitAt, input, mid, press } from './input';
 import { pace } from './loop';
 import { late } from './late';
+import { line } from './line';
+import { music } from './music';
 import { map } from './map';
 import { soon } from './moves';
 import { store } from './store';
@@ -504,6 +506,7 @@ export const assist = {
       '星窯語音診斷',
       `${navigator.userAgent}`,
       `在哪辨識 ${assist.where}，狀態 ${ear.state}，聽到 ${ear.got} 次字，認得耳機 ${ear.buds ? '是' : '否'}，音效 ${Math.round(TUNE.vol * 100)}%，配樂 ${Math.round(TUNE.music * 100)}%，壓低遊戲聲 ${on('duck') ? '開' : '關'}`,
+      `最近一分鐘重接 ${ear.often()} 次。${line.report(sfx.ctx, music.c)}`,
       ...ear.log.slice(-160),
     ].join('\n'),
   nameOf(g: Guess) {

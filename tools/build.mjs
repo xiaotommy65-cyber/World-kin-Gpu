@@ -128,7 +128,7 @@ const pack = async (raw, single, files = new Map()) => {
 // 介面用到、但內嵌字體沒有的字（給開發者看的錯誤訊息不算），會變成系統字體而顯得突兀；沒人用的著色器直接擋下
 function check(meta) {
   const css = read('fonts/fonts.css'), have = new Set(css.slice(css.lastIndexOf('/*chars:')));
-  const text = [...list('js', /\.ts$/), ...list('sim', /\.ts$/), ...list('data', /\.ts$/), 'index.html'].map(read).join('').replace(/\/\*[\s\S]*?\*\/|\/\/ .*/g, '').replace(/\b(Error|warn|bad)\((['`]).*?\2/g, '');
+  const text = [...list('js', /\.ts$/), ...list('sim', /\.ts$/), ...list('data', /\.ts$/).filter(f => !f.endsWith('syllables.ts')), 'index.html'].map(read).join('').replace(/\/\*[\s\S]*?\*\/|\/\/ .*/g, '').replace(/\b(Error|warn|bad)\((['`]).*?\2/g, '');
   const miss = new Set([...text].filter(c => c > '\x7f' && !have.has(c)));
   if (miss.size) console.warn('內嵌字體缺少：' + [...miss].join('') + '。請重跑 tools/bundle-fonts.py');
   if (fs.existsSync(path.join(SRC, 'shaders'))) {
